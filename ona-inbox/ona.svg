@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" rx="56" fill="#2f6f5e"/>
+  <!-- A wave (ona) riding into an envelope -->
+  <rect x="48" y="76" width="160" height="112" rx="14" fill="none" stroke="#f4efe6" stroke-width="14"/>
+  <path d="M54 84 L128 140 L202 84" fill="none" stroke="#f4efe6" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M40 214 C64 196 88 196 112 214 S160 232 184 214 S208 200 222 206" fill="none" stroke="#9fd8c4" stroke-width="12" stroke-linecap="round"/>
+</svg>

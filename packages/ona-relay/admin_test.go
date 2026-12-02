@@ -1,0 +1,159 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip19"
+)
+
+func TestSettingsStore(t *testing.T) {
+	dir := t.TempDir()
+	owner := newKey()
+	t.Setenv("ONA_OWNERS", owner.pk)
+	t.Setenv("ONA_RELAY_URL", "wss://ona.example/")
+	t.Setenv("ONA_MIN_POW", "")
+	// No settings.json yet: the environment is the starting point
+	store, err := OpenSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := store.Get(); len(s.Owners) != 1 || s.Owners[0] != owner.pk || s.RelayURL != "wss://ona.example" {
+		t.Fatalf("from the environment: %+v", s)
+	}
+	for _, bad := range []Settings{{RelayURL: "https://ona.example"}, {RelayURL: "wss://ona.example/path"}, {MinPow: 40}} {
+		if _, err := store.Save(bad); err == nil {
+			t.Errorf("Save(%+v): want an error", bad)
+		}
+	}
+	if _, err := store.Save(Settings{Owners: []string{owner.pk}, RelayURL: "wss://ona.galetaire", MinPow: 12}); err != nil {
+		t.Fatal(err)
+	}
+	// Once saved, the file wins over the environment
+	t.Setenv("ONA_RELAY_URL", "wss://elsewhere")
+	again, err := OpenSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := again.Get(); s.RelayURL != "wss://ona.galetaire" || s.MinPow != 12 {
+		t.Fatalf("reopened: %+v", s)
+	}
+	if info, err := os.Stat(filepath.Join(dir, "settings.json")); err != nil || info.Size() == 0 {
+		t.Fatalf("settings.json: %v", err)
+	}
+}
+
+type adminFixture struct {
+	admin    *Admin
+	rules    *Rules
+	restarts atomic.Int32
+}
+
+func newAdmin(t *testing.T, trusted bool) *adminFixture {
+	t.Helper()
+	t.Setenv("ONA_OWNERS", "")
+	t.Setenv("ONA_RELAY_URL", "")
+	t.Setenv("ONA_MIN_POW", "")
+	t.Setenv("ONA_ALLOW_ANY_SOURCE", "")
+	t.Setenv("ONA_TRUSTED_IPS", "")
+	store, err := OpenSettings(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &adminFixture{rules: NewRules(nil, 0)}
+	source := NewSourceCheck()
+	if !trusted {
+		// Only a made-up address counts as Umbrel's
+		source = &SourceCheck{static: map[string]bool{"10.99.99.99": true}, proxyIPs: map[string]bool{}, logged: map[string]bool{}}
+	}
+	f.admin = &Admin{settings: store, rules: f.rules, source: source, hostPort: "4848",
+		count:   func(context.Context, nostr.Filter) (int64, error) { return 2, nil },
+		restart: func() { f.restarts.Add(1) }}
+	return f
+}
+
+func (f *adminFixture) do(method, path, body string, headers map[string]string) (int, map[string]any) {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.RemoteAddr = "127.0.0.1:5555"
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	f.admin.ServeHTTP(rec, req)
+	var out map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec.Code, out
+}
+
+func TestAdminSavesAndAppliesOwners(t *testing.T) {
+	f := newAdmin(t, true)
+	owner := newKey()
+	npub, _ := nip19.EncodePublicKey(owner.pk)
+	wrap := wrapFor(t, owner.pk)
+
+	// No owners yet: the relay takes nothing
+	if reject, _ := f.rules.RejectEvent(context.Background(), &wrap); !reject {
+		t.Fatal("a wrap was accepted before any owner was set")
+	}
+	body := `{"owners": "` + npub + `", "relayUrl": "", "minPow": 0}`
+	if code, out := f.do("PUT", "/api/settings", body, nil); code != http.StatusForbidden {
+		t.Fatalf("without X-Ona: %d %v", code, out)
+	}
+	code, out := f.do("PUT", "/api/settings", body, map[string]string{"X-Ona": "1"})
+	if code != http.StatusOK {
+		t.Fatalf("save: %d %v", code, out)
+	}
+	owners := out["owners"].([]any)
+	if len(owners) != 1 || owners[0].(map[string]any)["hex"] != owner.pk || owners[0].(map[string]any)["messages"] != float64(2) {
+		t.Fatalf("status after saving: %v", out)
+	}
+	// Applied at once, without a restart
+	if reject, msg := f.rules.RejectEvent(context.Background(), &wrap); reject {
+		t.Fatalf("a wrap for the new owner was refused: %s", msg)
+	}
+	time.Sleep(700 * time.Millisecond)
+	if f.restarts.Load() != 0 || out["restartNeeded"] != false {
+		t.Fatalf("restart for an owner change: %d, %v", f.restarts.Load(), out["restartNeeded"])
+	}
+
+	if code, out := f.do("PUT", "/api/settings", `{"owners": "nsec1abc"}`, map[string]string{"X-Ona": "1"}); code != http.StatusBadRequest || !strings.Contains(out["error"].(string), "secret key") {
+		t.Fatalf("an nsec: %d %v", code, out)
+	}
+}
+
+func TestAdminRestartsForANewAddress(t *testing.T) {
+	f := newAdmin(t, true)
+	code, out := f.do("PUT", "/api/settings", `{"owners": "", "relayUrl": "wss://ona.galetaire", "minPow": 0}`, map[string]string{"X-Ona": "1"})
+	if code != http.StatusOK || out["restartNeeded"] != true {
+		t.Fatalf("save: %d %v", code, out)
+	}
+	// The restart runs just after the answer is sent
+	for tries := 0; f.restarts.Load() == 0 && tries < 30; tries++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := f.restarts.Load(); n != 1 {
+		t.Fatalf("restarts: %d, want 1", n)
+	}
+}
+
+func TestAdminOnlyThroughUmbrel(t *testing.T) {
+	f := newAdmin(t, false)
+	for _, path := range []string{"/", "/api/status"} {
+		if code, _ := f.do("GET", path, "", nil); code != http.StatusForbidden {
+			t.Errorf("GET %s from outside Umbrel: %d, want 403", path, code)
+		}
+	}
+	ok := newAdmin(t, true)
+	if code, _ := ok.do("GET", "/", "", nil); code != http.StatusOK {
+		t.Errorf("GET / through Umbrel: %d", code)
+	}
+}

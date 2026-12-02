@@ -1,0 +1,22 @@
+{
+  "name": "ona-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Send and read NIP-17 private messages to Handshake addresses like hola@galetaire, from the command line",
+  "author": "galetaire",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "ona": "bin/ona.js"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "nostr-tools": "^2.26.1",
+    "ona-resolve": "file:../ona-resolve"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

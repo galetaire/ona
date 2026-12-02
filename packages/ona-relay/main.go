@@ -1,0 +1,117 @@
+// ona-relay: Ona's inbox relay, built on khatru. It keeps private messages
+// (NIP-17 gift wraps) for its owner keys and hands them only to the owner,
+// signed in with NIP-42. See README.md and docs/ona-design.md.
+//
+// Two ports: the relay itself (ONA_LISTEN, public, served by Castell as
+// wss://ona.<name>) and the setup page (ONA_ADMIN_LISTEN, behind the Umbrel login).
+package main
+
+import (
+	"log"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/fiatjaf/eventstore"
+	"github.com/fiatjaf/eventstore/badger"
+	"github.com/fiatjaf/khatru"
+	"github.com/fiatjaf/khatru/policies"
+	"github.com/nbd-wtf/go-nostr/nip11"
+)
+
+func env(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
+}
+
+// buildRelay sets up khatru with Ona's rules; relayURL is the address sign-in
+// events must name ("" = from each request, only for local testing).
+func buildRelay(relayURL string, rules *Rules) *khatru.Relay {
+	relay := khatru.NewRelay()
+	// khatru compares sign-in events against this, with http(s) for ws(s)
+	relay.ServiceURL = strings.Replace(relayURL, "ws", "http", 1)
+	relay.Info.Name = "Ona inbox"
+	relay.Info.Description = "Private messages (NIP-17) for this relay's owner. Writes: gift wraps addressed to the owner. Reads: the owner, signed in (NIP-42)."
+	relay.Info.SupportedNIPs = []any{1, 11, 13, 17, 42, 59}
+	relay.Info.Software = "https://github.com/galetaire/ones"
+	relay.Info.Limitation = &nip11.RelayLimitationDocument{RestrictedWrites: true, MinPowDifficulty: rules.state.Load().minPow}
+
+	// Send the NIP-42 challenge on connect, so clients can sign in first
+	relay.OnConnect = append(relay.OnConnect, khatru.RequestAuth)
+
+	relay.RejectConnection = append(relay.RejectConnection, policies.ConnectionRateLimiter(1, time.Minute, 30))
+	relay.RejectEvent = append(relay.RejectEvent,
+		policies.EventIPRateLimiter(10, time.Minute, 60),
+		// Wraps carry random times up to two days back (NIP-59), so only the future is checked
+		policies.PreventTimestampsInTheFuture(30*time.Minute),
+		rules.RejectEvent,
+	)
+	relay.RejectFilter = append(relay.RejectFilter,
+		policies.FilterIPRateLimiter(20, time.Minute, 100),
+		rules.RejectFilter,
+	)
+	relay.PreventBroadcast = append(relay.PreventBroadcast, rules.PreventBroadcast)
+
+	// A browser opening the relay's address sees what it is
+	relay.Router().HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte("Ona inbox: a Nostr relay for private messages (NIP-17). Connect with a Nostr client.\n"))
+	})
+	return relay
+}
+
+// attachStore keeps the relay's events in db (Badger in production, memory in tests).
+func attachStore(relay *khatru.Relay, db eventstore.Store) {
+	relay.StoreEvent = append(relay.StoreEvent, db.SaveEvent)
+	relay.QueryEvents = append(relay.QueryEvents, db.QueryEvents)
+	if counter, ok := db.(eventstore.Counter); ok {
+		relay.CountEvents = append(relay.CountEvents, counter.CountEvents)
+	}
+	relay.DeleteEvent = append(relay.DeleteEvent, db.DeleteEvent)
+	relay.ReplaceEvent = append(relay.ReplaceEvent, db.ReplaceEvent)
+}
+
+func main() {
+	dataDir := env("ONA_DATA", "data")
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		log.Fatal(err)
+	}
+	settings, err := OpenSettings(dataDir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	cur := settings.Get()
+
+	db := &badger.BadgerBackend{Path: dataDir + "/events"}
+	if err := db.Init(); err != nil {
+		log.Fatalf("opening the store in %s: %v", dataDir, err)
+	}
+	defer db.Close()
+
+	rules := NewRules(cur.Owners, cur.MinPow)
+	relay := buildRelay(cur.RelayURL, rules)
+	attachStore(relay, db)
+
+	admin := &Admin{
+		settings:   settings,
+		rules:      rules,
+		source:     NewSourceCheck(),
+		runningURL: cur.RelayURL,
+		count:      db.CountEvents,
+		hostPort:   env("ONA_HOST_PORT", "4848"),
+		restart:    exitForRestart,
+	}
+
+	listen, adminListen := env("ONA_LISTEN", ":4848"), env("ONA_ADMIN_LISTEN", ":3000")
+	url := cur.RelayURL
+	if url == "" {
+		url = "not set yet (set it on the setup page)"
+	}
+	log.Printf("Ona inbox relay on %s (address %s) for %d owner key(s), proof of work %d; setup page on %s",
+		listen, url, len(cur.Owners), cur.MinPow, adminListen)
+	go func() { log.Fatal(http.ListenAndServe(adminListen, admin)) }()
+	log.Fatal(http.ListenAndServe(listen, relay))
+}

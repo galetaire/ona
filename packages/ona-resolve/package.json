@@ -1,0 +1,33 @@
+{
+  "name": "ona-resolve",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turn a Handshake address like hola@galetaire into a Nostr public key and inbox relays, from its DNSSEC-validated _nostr record",
+  "keywords": [
+    "handshake",
+    "hns",
+    "nostr",
+    "nip-05",
+    "nip-17",
+    "dnssec"
+  ],
+  "author": "galetaire",
+  "license": "MIT",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "bin": {
+    "ona-resolve": "bin/ona-resolve.js"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "lib/dns.js",
+    "bin/ona-resolve.js"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

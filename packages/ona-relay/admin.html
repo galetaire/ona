@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ona inbox</title>
+<style>
+  :root { color-scheme: light dark; --ink: #1d2433; --muted: #667085; --line: #d6dae3; --bg: #f7f8fa; --card: #fff; --accent: #2f6f5e; --bad: #b42318; --ok: #2f6f5e; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e7e9ee; --muted: #98a2b3; --line: #344054; --bg: #12151c; --card: #1a1f29; --accent: #6fc2a8; --bad: #f97066; --ok: #6fc2a8; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .lead { color: var(--muted); margin: 0 0 24px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  .hint { display: block; color: var(--muted); font-size: 13px; margin-bottom: 6px; font-weight: 400; }
+  input, textarea { width: 100%; font: 14px/1.4 ui-monospace, "Cascadia Mono", Menlo, monospace; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  textarea { min-height: 84px; resize: vertical; }
+  input[type=number] { width: 110px; }
+  button { margin-top: 16px; font: inherit; font-weight: 600; padding: 8px 18px; border: 0; border-radius: 6px; background: var(--accent); color: var(--card); cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  code, .mono { font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
+  .record { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  td:last-child { text-align: right; white-space: nowrap; color: var(--muted); }
+  .msg { margin-top: 12px; min-height: 1.5em; }
+  .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
+  ol { padding-left: 20px; margin: 0; } li { margin: 6px 0; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ona inbox</h1>
+  <p class="lead">Your own relay for private messages (NIP-17). It keeps messages addressed to your keys and hands them only to you, after you sign in.</p>
+
+  <section aria-labelledby="status-h">
+    <h2 id="status-h">Messages waiting</h2>
+    <div id="owners"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section aria-labelledby="settings-h">
+    <h2 id="settings-h">Settings</h2>
+    <form id="form">
+      <label for="owners-input">Owner keys
+        <span class="hint">The npub of each identity whose messages this relay keeps, one per line. Never an nsec.</span></label>
+      <textarea id="owners-input" spellcheck="false" autocomplete="off" placeholder="npub1…"></textarea>
+      <label for="url-input">Relay address
+        <span class="hint">The address Castell serves this relay at, e.g. <code>wss://ona.galetaire</code>. Sign-ins must name it. Changing it restarts the relay.</span></label>
+      <input id="url-input" spellcheck="false" autocomplete="off" placeholder="wss://ona.galetaire">
+      <label for="pow-input">Proof of work
+        <span class="hint">Leading zero bits a sender must compute for each message (NIP-13). 0 = none; 16 slows bulk senders without bothering people.</span></label>
+      <input id="pow-input" type="number" min="0" max="32" value="0">
+      <button type="submit" id="save">Save</button>
+      <div class="msg" id="msg" role="status"></div>
+    </form>
+  </section>
+
+  <section aria-labelledby="publish-h">
+    <h2 id="publish-h">Publishing it</h2>
+    <ol id="steps"></ol>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+let loaded = false;
+
+function render(s) {
+  $('owners').innerHTML = s.owners.length
+    ? `<table>${s.owners.map(o => `<tr><td class="mono" title="${esc(o.hex)}">${esc(o.npub)}</td><td>${o.messages == null ? '' : `${o.messages} message${o.messages === 1 ? '' : 's'}`}</td></tr>`).join('')}</table>`
+    : '<p class="muted">No owner keys yet: until you add one, the relay accepts no messages.</p>';
+  if (!loaded) {
+    $('owners-input').value = s.owners.map(o => o.npub).join('\n');
+    $('url-input').value = s.relayUrl;
+    $('pow-input').value = s.minPow;
+    loaded = true;
+  }
+  const host = s.relayUrl ? s.relayUrl.replace(/^wss?:\/\//, '') : 'ona.<your name>';
+  const url = s.relayUrl || 'wss://ona.<your name>';
+  $('steps').innerHTML = `
+    <li>In Castell, add the site <code>${esc(host)}</code>, forward it to <code>&lt;your Umbrel's address&gt;:${esc(s.hostPort)}</code>, and publish the A and TLSA records it gives you.</li>
+    <li>Make port 443 of your network reach Castell, so senders outside it can deliver (port forwarding on your router).</li>
+    <li>In each owner's <code>_nostr</code> record, list this relay next to one public relay, for senders that can't resolve Handshake names:
+      <div class="record mono">inbox=${esc(url)},wss://nos.lol</div></li>
+    ${s.restartNeeded ? '<li><strong>The relay address changes when Ona restarts.</strong></li>' : ''}`;
+}
+
+async function load() {
+  const res = await fetch('api/status', {cache: 'no-store'});
+  if (!res.ok) throw new Error(await res.text());
+  render(await res.json());
+}
+
+$('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const msg = $('msg');
+  msg.className = 'msg'; msg.textContent = 'Saving…';
+  $('save').disabled = true;
+  try {
+    const res = await fetch('api/settings', {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json', 'X-Ona': '1'},
+      body: JSON.stringify({owners: $('owners-input').value, relayUrl: $('url-input').value, minPow: Number($('pow-input').value) || 0}),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Not saved.');
+    loaded = false;
+    render(body);
+    msg.className = 'msg ok';
+    msg.textContent = body.restartNeeded ? 'Saved. The relay is restarting with its new address; this page reloads in a few seconds.' : 'Saved.';
+    if (body.restartNeeded) setTimeout(() => location.reload(), 6000);
+  } catch (e) {
+    msg.className = 'msg bad'; msg.textContent = e.message;
+  } finally {
+    $('save').disabled = false;
+  }
+});
+
+load().catch(e => { $('owners').innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; });
+setInterval(() => load().catch(() => {}), 15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      # The format here is: <app-id>_<docker-service-name>_1
+      APP_HOST: ona-inbox_relay_1
+      APP_PORT: 3000
+
+  relay:
+    image: ghcr.io/galetaire/ona-relay:0.1.0
+    # Changing the relay address on the setup page exits with code 3 to apply
+    # it, and this policy starts the relay again
+    restart: on-failure
+    environment:
+      - TZ=Etc/UTC
+      # The setup page only accepts connections routed by Umbrel (source.go).
+      # Older umbrelOS versions route through this app_proxy container.
+      - ONA_PROXY_HOST=ona-inbox_app_proxy_1
+      # The host port below, shown in the setup page
+      - ONA_HOST_PORT=4848
+    ports:
+      # The relay itself, for Castell to serve over TLS at your inbox's name
+      # (e.g. wss://ona.galetaire). The setup page stays behind the Umbrel login.
+      - "4848:4848"
+    volumes:
+      # settings.json (owner keys, relay address, proof of work) and events/
+      # (the stored messages, encrypted end to end)
+      - ${APP_DATA_DIR}/data:/data

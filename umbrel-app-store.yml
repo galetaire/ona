@@ -1,0 +1,2 @@
+id: "ona" # Prefix for every app in this store (a-z and dashes only).
+name: "Ona" # Shows up in umbrelOS as "Ona App Store".
