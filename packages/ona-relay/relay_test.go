@@ -173,83 +173,48 @@ func startRelay(t *testing.T, owners ...string) string {
 	return "ws" + strings.TrimPrefix(server.URL, "http")
 }
 
-func connect(t *testing.T, url string, as *key) *nostr.Relay {
+// connect opens a client, signed in as `as` unless it's nil.
+func connect(t *testing.T, url string, as *key) *client {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	r, err := nostr.RelayConnect(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { r.Close() })
+	c := dial(t, url)
 	if as != nil {
-		// The relay sends its challenge on connect; give it a moment to arrive
-		time.Sleep(100 * time.Millisecond)
-		if err := r.Auth(ctx, func(ev *nostr.Event) error { return ev.Sign(as.sk) }); err != nil {
-			t.Fatalf("auth: %v", err)
-		}
+		c.signIn(*as)
 	}
-	return r
-}
-
-// The events a REQ returns, or the reason it was CLOSED
-func query(t *testing.T, r *nostr.Relay, filter nostr.Filter) ([]*nostr.Event, string) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	sub, err := r.Subscribe(ctx, nostr.Filters{filter})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sub.Unsub()
-	var events []*nostr.Event
-	for {
-		select {
-		case ev := <-sub.Events:
-			events = append(events, ev)
-		case <-sub.EndOfStoredEvents:
-			return events, ""
-		case reason := <-sub.ClosedReason:
-			return events, reason
-		case <-ctx.Done():
-			t.Fatal("no EOSE or CLOSED")
-		}
-	}
+	return c
 }
 
 func TestRelayEndToEnd(t *testing.T) {
 	owner, stranger := newKey(), newKey()
 	url := startRelay(t, owner.pk)
-	ctx := context.Background()
 
 	// Anyone may deliver a wrap for the owner, without signing in
 	sender := connect(t, url, nil)
 	wrap := wrapFor(t, owner.pk)
-	if err := sender.Publish(ctx, wrap); err != nil {
+	if err := sender.publish(wrap); err != nil {
 		t.Fatalf("publishing a wrap for the owner: %v", err)
 	}
 	// But not for anyone else, nor anything else
-	if err := sender.Publish(ctx, wrapFor(t, stranger.pk)); err == nil || !strings.Contains(err.Error(), "blocked") {
+	if err := sender.publish(wrapFor(t, stranger.pk)); err == nil || !strings.Contains(err.Error(), "blocked") {
 		t.Fatalf("a wrap for a stranger: got %v, want blocked", err)
 	}
-	if err := sender.Publish(ctx, signed(t, stranger, nostr.Event{Kind: 1, Content: "spam"})); err == nil {
+	if err := sender.publish(signed(t, stranger, nostr.Event{Kind: 1, Content: "spam"})); err == nil {
 		t.Fatal("a kind 1 note was accepted")
 	}
 
 	filter := nostr.Filter{Kinds: []int{kindGiftWrap}, Tags: nostr.TagMap{"p": {owner.pk}}}
 
 	// Not signed in: CLOSED with auth-required, so clients know to sign in
-	if events, reason := query(t, sender, filter); len(events) != 0 || !strings.HasPrefix(reason, "auth-required:") {
+	if events, reason := sender.query(filter); len(events) != 0 || !strings.HasPrefix(reason, "auth-required:") {
 		t.Fatalf("not signed in: got %d events, reason %q", len(events), reason)
 	}
 	// Signed in as someone else: restricted
 	snoop := connect(t, url, &stranger)
-	if events, reason := query(t, snoop, filter); len(events) != 0 || !strings.HasPrefix(reason, "restricted:") {
+	if events, reason := snoop.query(filter); len(events) != 0 || !strings.HasPrefix(reason, "restricted:") {
 		t.Fatalf("signed in as a stranger: got %d events, reason %q", len(events), reason)
 	}
 	// Signed in as the owner: the wrap
 	me := connect(t, url, &owner)
-	events, reason := query(t, me, filter)
+	events, reason := me.query(filter)
 	if reason != "" || len(events) != 1 || events[0].ID != wrap.ID {
 		t.Fatalf("the owner: got %d events, reason %q", len(events), reason)
 	}
@@ -260,38 +225,23 @@ func TestRelayEndToEnd(t *testing.T) {
 func TestLiveWrapsOnlyReachTheirRecipient(t *testing.T) {
 	owner := newKey()
 	url := startRelay(t, owner.pk)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 	live := nostr.Filter{Kinds: []int{kindGiftWrap}, Tags: nostr.TagMap{"p": {owner.pk}}, LimitZero: true}
 
 	snooper := connect(t, url, nil)
-	snoopSub, err := snooper.Subscribe(ctx, nostr.Filters{live})
-	if err != nil {
-		t.Fatal(err)
-	}
+	snoopSub := snooper.subscribe(live)
 	me := connect(t, url, &owner)
-	mySub, err := me.Subscribe(ctx, nostr.Filters{live})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mySub := me.subscribe(live)
 	time.Sleep(200 * time.Millisecond)
 
 	wrap := wrapFor(t, owner.pk)
-	if err := connect(t, url, nil).Publish(ctx, wrap); err != nil {
+	if err := connect(t, url, nil).publish(wrap); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case ev := <-mySub.Events:
-		if ev.ID != wrap.ID {
-			t.Fatalf("the owner got %s, want %s", ev.ID, wrap.ID)
-		}
-	case <-ctx.Done():
-		t.Fatal("the owner didn't get the new wrap")
+	if ev, got := me.event(mySub, 5*time.Second); !got || ev.ID != wrap.ID {
+		t.Fatalf("the owner didn't get the new wrap (got %v)", got)
 	}
-	select {
-	case ev := <-snoopSub.Events:
+	if ev, got := snooper.event(snoopSub, 500*time.Millisecond); got {
 		t.Fatalf("a client that never signed in got wrap %s", ev.ID)
-	case <-time.After(500 * time.Millisecond):
 	}
 }
 

@@ -125,7 +125,8 @@ go test ./...
 - `admin_test.go` tests settings, saving owners (applied without a restart),
   the restart for a new address, and refusing connections from outside Umbrel.
 - `relay_test.go` tests the rules on their own, then runs a real relay
-  in-process with go-nostr's client: delivering, refused writes, reading not
+  in-process with a small client (`client_test.go`; go-nostr's own client
+  has a data race of its own under `-race`): delivering, refused writes, reading not
   signed in, as a stranger and as the owner, and live delivery.
 - `ona-cli` was also run against the built binary: two owners exchanged
   messages and read them back, a non-owner couldn't store a message there, and
