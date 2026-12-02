@@ -7,6 +7,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"github.com/fiatjaf/eventstore/badger"
 	"github.com/fiatjaf/khatru"
 	"github.com/fiatjaf/khatru/policies"
+	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip11"
 )
 
@@ -74,6 +77,21 @@ func attachStore(relay *khatru.Relay, db eventstore.Store) {
 	relay.ReplaceEvent = append(relay.ReplaceEvent, db.ReplaceEvent)
 }
 
+// localDelivery stores a wrap for an owner and pushes it to them, as if it
+// had come over the relay (the inbox sending to this relay's own owners).
+func localDelivery(relay *khatru.Relay, db eventstore.Store, rules *Rules) func(context.Context, *nostr.Event) error {
+	return func(ctx context.Context, wrap *nostr.Event) error {
+		if ps := pTags(wrap); len(ps) != 1 || !rules.isOwner(ps[0]) {
+			return RelayError{"blocked: not addressed to an owner of this relay"}
+		}
+		if err := db.SaveEvent(ctx, wrap); err != nil && !errors.Is(err, eventstore.ErrDupEvent) {
+			return err
+		}
+		relay.BroadcastEvent(wrap)
+		return nil
+	}
+}
+
 func main() {
 	dataDir := env("ONA_DATA", "data")
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
@@ -95,6 +113,20 @@ func main() {
 	relay := buildRelay(cur.RelayURL, rules)
 	attachStore(relay, db)
 
+	lookup, err := DNSLookup(env("ONA_RESOLVER", "host.docker.internal:5300"))
+	if err != nil {
+		log.Fatalf("ONA_RESOLVER: %v", err)
+	}
+	inbox, err := NewInbox(dataDir, lookup, db, rules, cur.RelayURL, localDelivery(relay, db, rules))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if signer, err := SavedBunker(dataDir, nil); err != nil {
+		log.Printf("The saved Clau session couldn't be used: %v", err)
+	} else if signer != nil {
+		inbox.UseSigner(signer)
+	}
+
 	admin := &Admin{
 		settings:   settings,
 		rules:      rules,
@@ -103,6 +135,7 @@ func main() {
 		count:      db.CountEvents,
 		hostPort:   env("ONA_HOST_PORT", "4848"),
 		restart:    exitForRestart,
+		inbox:      inbox,
 	}
 
 	listen, adminListen := env("ONA_LISTEN", ":4848"), env("ONA_ADMIN_LISTEN", ":3000")
@@ -110,7 +143,7 @@ func main() {
 	if url == "" {
 		url = "not set yet (set it on the setup page)"
 	}
-	log.Printf("Ona inbox relay on %s (address %s) for %d owner key(s), proof of work %d; setup page on %s",
+	log.Printf("Ona inbox relay on %s (address %s) for %d owner key(s), proof of work %d; inbox and setup page on %s",
 		listen, url, len(cur.Owners), cur.MinPow, adminListen)
 	go func() { log.Fatal(http.ListenAndServe(adminListen, admin)) }()
 	log.Fatal(http.ListenAndServe(listen, relay))

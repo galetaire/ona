@@ -8,7 +8,7 @@ services:
       APP_PORT: 3000
 
   relay:
-    image: ghcr.io/galetaire/ona-relay:0.1.0
+    image: ghcr.io/galetaire/ona-relay:0.2.0
     # Changing the relay address on the setup page exits with code 3 to apply
     # it, and this policy starts the relay again
     restart: on-failure
@@ -19,11 +19,16 @@ services:
       - ONA_PROXY_HOST=ona-inbox_app_proxy_1
       # The host port below, shown in the setup page
       - ONA_HOST_PORT=4848
+      # Dit's DNS port on this Umbrel, for looking up Handshake names
+      - ONA_RESOLVER=host.docker.internal:5300
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       # The relay itself, for Castell to serve over TLS at your inbox's name
       # (e.g. wss://ona.galetaire). The setup page stays behind the Umbrel login.
       - "4848:4848"
     volumes:
-      # settings.json (owner keys, relay address, proof of work) and events/
-      # (the stored messages, encrypted end to end)
+      # settings.json (owner keys, relay address, proof of work), events/ (the
+      # stored messages, encrypted end to end), signer.json (Ona's session with
+      # Clau) and inbox.json (your address and the names you've confirmed)
       - ${APP_DATA_DIR}/data:/data

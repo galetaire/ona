@@ -1,9 +1,38 @@
 # ona-relay
 
-Ona's inbox relay: the first part of phase 3 in the
-[design doc](../../docs/ona-design.md). It's a small Nostr relay built on
-[khatru](https://github.com/fiatjaf/khatru) that keeps private messages
-(NIP-17 gift wraps) for its owner keys, and hands them only to the owner.
+Ona on the Umbrel, phase 3 in the [design doc](../../docs/ona-design.md):
+
+- **the inbox relay**, a small Nostr relay built on
+  [khatru](https://github.com/fiatjaf/khatru) that keeps private messages
+  (NIP-17 gift wraps) for its owner keys, and hands them only to the owner;
+- **the web inbox**, behind the Umbrel login, to read and write messages with
+  the key in Clau.
+
+## The web inbox
+
+The app's page (`/`). Connect Clau once with a bunker link from Clau's Nostr
+page; Ona keeps the session in `signer.json` (a client key Clau approved,
+never your key) and reconnects after a restart. Then:
+
+- **Reading.** Messages for your key come from this relay's store, and from
+  your other inbox relays, the `inbox=` list of your address's record (such as
+  `wss://nos.lol`), where Ona signs in (NIP-42) through Clau. Your address's
+  record is checked again with DNSSEC each time. Clau opens every message (two
+  NIP-44 decryptions); the opened text stays in memory only, so on disk there
+  are only the encrypted gift wraps. The store is read every 10 seconds, other
+  relays every 5 minutes or on Refresh.
+- **Writing.** To Handshake addresses (looked up through Dit; anything not
+  validated with DNSSEC is refused) or npubs (their kind 10050 list says
+  where). Clau seals the message; Ona wraps it with a fresh key, adds the proof
+  of work a recipient's relay asks for in its NIP-11 document (up to 24 bits),
+  and publishes it. Your own copy goes straight into this relay's store, as do
+  messages to its other owners.
+- **Names.** People you write to by address are remembered by that address.
+  A sender known only by key can be named: Ona checks that the address you
+  give names that key. Names and your address live in `inbox.json`.
+
+Its API, under `/api/inbox`, takes the same Umbrel-only and `X-Ona: 1` checks
+as the settings, for reads too.
 
 ## The rules
 
@@ -47,9 +76,10 @@ The relay listens on two ports:
 
 - **4848, the relay** (`ONA_LISTEN`). The public one: Castell serves it over
   TLS as `wss://ona.<your name>`.
-- **3000, the setup page** (`ONA_ADMIN_LISTEN`). Owner keys, the relay's
-  address, proof of work, and how many messages wait for each owner. On Umbrel
-  it's what the app icon opens, behind the Umbrel login. It only answers
+- **3000, the inbox and the setup page** (`ONA_ADMIN_LISTEN`). The setup page
+  (`/setup`, "Settings" in the inbox) has the owner keys, the relay's address,
+  proof of work, and how many messages wait for each owner. On Umbrel it's
+  what the app icon opens, behind the Umbrel login. It only answers
   connections routed by Umbrel (its gateway, its app proxy, or loopback), and
   saving needs an `X-Ona: 1` header that another site's page can't send.
 
@@ -61,9 +91,10 @@ that file exists, they come from the environment:
 | `ONA_OWNERS` | none | Owner keys, npub or hex. With none, the relay accepts nothing |
 | `ONA_RELAY_URL` | from each request | The relay's public address, e.g. `wss://ona.galetaire`. Sign-in events must name it |
 | `ONA_MIN_POW` | `0` | NIP-13 difficulty required on gift wraps |
-| `ONA_DATA` | `data` (`/data` in Docker) | `settings.json` and the Badger store (`events/`) |
+| `ONA_DATA` | `data` (`/data` in Docker) | `settings.json`, the Badger store (`events/`), `signer.json` and `inbox.json` |
 | `ONA_LISTEN` | `:4848` | The relay |
-| `ONA_ADMIN_LISTEN` | `:3000` | The setup page |
+| `ONA_ADMIN_LISTEN` | `:3000` | The inbox and setup page |
+| `ONA_RESOLVER` | `host.docker.internal:5300` | The validating resolver for Handshake names (Dit on the Umbrel), `host:port` |
 | `ONA_HOST_PORT` | `4848` | The host port the relay is published on, shown in the setup page |
 | `ONA_PROXY_HOST` | none | Umbrel's app proxy container, trusted by the setup page |
 | `ONA_TRUSTED_IPS` | none | More addresses the setup page trusts, comma separated |
@@ -119,9 +150,18 @@ Upgrade on purpose, and re-run the tests.
 go test ./...
 ```
 
+- `inbox.go` and `inbox.html`: the web inbox. `signer.go`: Clau (NIP-46) and
+  local keys. `nip17.go`: sealing and opening messages, as `ona-cli` does.
+  `resolve.go`: Handshake addresses, the Go port of `ona-resolve`.
+  `nostrclient.go`: the client the inbox uses to talk to relays.
 - `rules.go`: the rules above. `main.go`: storage, khatru setup, the two
   listeners. `settings.go`: `settings.json` and parsing owner keys.
   `admin.go` and `admin.html`: the setup page. `source.go`: who may reach it.
+- `resolve_test.go` runs `ona-resolve`'s cases, over a fake DNS resolver too.
+  `inbox_test.go` tests NIP-17 (forged senders included), the NIP-46 client
+  against a fake Clau answering over a real relay, and the inbox: reading this
+  relay and another one that needs sign-in, sending by address and by npub
+  with proof of work, refusing names that aren't validated, and its API.
 - `admin_test.go` tests settings, saving owners (applied without a restart),
   the restart for a new address, and refusing connections from outside Umbrel.
 - `relay_test.go` tests the rules on their own, then runs a real relay
@@ -134,3 +174,6 @@ go test ./...
 - The Docker image was run with an empty data volume: the folder went to
   user 1000, the relay ran as 1000, and saving an address on the setup page
   restarted it once with the new address.
+- The inbox was run against the real Clau and Dit, as belikebill: it read the
+  earlier messages with fuckyea from nos.lol (signed in through Clau),
+  confirmed the sender as fuckyea, and sent a reply that nos.lol accepted.

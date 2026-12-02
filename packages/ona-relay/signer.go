@@ -1,0 +1,426 @@
+package main
+
+// Who the inbox signs and decrypts as. In production that's Clau's remote
+// signer (NIP-46 "bunker"): the key stays in Clau, and Ona only holds a
+// client key that Clau approved once (with a passkey, when you made the
+// bunker:// link) and can revoke. The tests use local keys.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip44"
+)
+
+type Signer interface {
+	PublicKey() string
+	// Sign fills in the event's pubkey, id and signature
+	Sign(ctx context.Context, ev *nostr.Event) error
+	// NIP-44 with peer
+	Encrypt(ctx context.Context, peer, text string) (string, error)
+	Decrypt(ctx context.Context, peer, payload string) (string, error)
+}
+
+// ---------- a local key ----------
+
+type localSigner struct{ sk, pk string }
+
+func newLocalSigner(sk string) (*localSigner, error) {
+	pk, err := nostr.GetPublicKey(sk)
+	if err != nil {
+		return nil, err
+	}
+	return &localSigner{sk, pk}, nil
+}
+
+func (l *localSigner) PublicKey() string { return l.pk }
+
+func (l *localSigner) Sign(_ context.Context, ev *nostr.Event) error { return ev.Sign(l.sk) }
+
+func (l *localSigner) Encrypt(_ context.Context, peer, text string) (string, error) {
+	key, err := nip44.GenerateConversationKey(peer, l.sk)
+	if err != nil {
+		return "", err
+	}
+	return nip44.Encrypt(text, key)
+}
+
+func (l *localSigner) Decrypt(_ context.Context, peer, payload string) (string, error) {
+	key, err := nip44.GenerateConversationKey(peer, l.sk)
+	if err != nil {
+		return "", err
+	}
+	return nip44.Decrypt(payload, key)
+}
+
+// ---------- NIP-46 ----------
+
+const (
+	bunkerCallTimeout = 45 * time.Second
+	// Connecting may wait for an approval in Clau
+	bunkerConnectTimeout = 3 * time.Minute
+)
+
+type BunkerLink struct {
+	Remote string
+	Relays []string
+	Secret string
+}
+
+// ParseBunkerLink reads bunker://<remote pubkey>?relay=wss://…&secret=…
+func ParseBunkerLink(link string) (BunkerLink, error) {
+	u, err := url.Parse(strings.TrimSpace(link))
+	if err != nil || u.Scheme != "bunker" {
+		return BunkerLink{}, errors.New("that isn't a bunker:// link: make one on Clau's Nostr page")
+	}
+	remote := strings.ToLower(u.Host)
+	if !hexKeyRE.MatchString(remote) {
+		return BunkerLink{}, errors.New("the bunker:// link doesn't start with a public key")
+	}
+	var relays []string
+	for _, r := range u.Query()["relay"] {
+		for _, clean := range relayList(r) {
+			if !contains(relays, clean) {
+				relays = append(relays, clean)
+			}
+		}
+	}
+	if len(relays) == 0 {
+		return BunkerLink{}, errors.New("the bunker:// link names no relay")
+	}
+	return BunkerLink{Remote: remote, Relays: relays, Secret: u.Query().Get("secret")}, nil
+}
+
+type bunkerResponse struct {
+	ID     string `json:"id"`
+	Result string `json:"result"`
+	Error  string `json:"error"`
+}
+
+// Bunker talks to a remote signer over its relays. It keeps a connection to
+// each relay (reconnecting as needed) and listens for answers addressed to
+// its client key.
+type Bunker struct {
+	clientSK, clientPK, remote string
+	relays                     []string
+	convKey                    [32]byte
+	onAuth                     func(url string)
+	prefix                     string
+	seq                        atomic.Uint64
+
+	mu      sync.Mutex
+	conns   map[string]*RelayConn
+	ready   chan struct{} // closed once any relay is connected
+	pending map[string]chan bunkerResponse
+
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+func NewBunker(clientSK, remote string, relays []string, onAuth func(string)) (*Bunker, error) {
+	clientPK, err := nostr.GetPublicKey(clientSK)
+	if err != nil {
+		return nil, err
+	}
+	key, err := nip44.GenerateConversationKey(remote, clientSK)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	b := &Bunker{clientSK: clientSK, clientPK: clientPK, remote: remote, relays: relays, convKey: key, onAuth: onAuth,
+		prefix: "ona-" + strconv.Itoa(rand.IntN(1<<20)), conns: map[string]*RelayConn{}, ready: make(chan struct{}),
+		pending: map[string]chan bunkerResponse{}, ctx: ctx, cancel: cancel}
+	for _, r := range relays {
+		go b.keep(r)
+	}
+	return b, nil
+}
+
+func (b *Bunker) Close() { b.cancel() }
+
+// keep stays connected to one relay, listening for answers.
+func (b *Bunker) keep(relay string) {
+	backoff := time.Second
+	for b.ctx.Err() == nil {
+		conn, err := DialRelay(b.ctx, relay)
+		if err == nil {
+			since := nostr.Now() - 10
+			var events <-chan nostr.Event
+			events, err = conn.Subscribe(b.ctx, nostr.Filter{Kinds: []int{nostr.KindNostrConnect}, Tags: nostr.TagMap{"p": {b.clientPK}}, Since: &since})
+			if err == nil {
+				b.mu.Lock()
+				b.conns[relay] = conn
+				select {
+				case <-b.ready:
+				default:
+					close(b.ready)
+				}
+				b.mu.Unlock()
+				backoff = time.Second
+				b.listen(events)
+				b.mu.Lock()
+				delete(b.conns, relay)
+				b.mu.Unlock()
+			}
+			conn.Close()
+		}
+		select {
+		case <-b.ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		if backoff < time.Minute {
+			backoff *= 2
+		}
+	}
+}
+
+func (b *Bunker) listen(events <-chan nostr.Event) {
+	for {
+		select {
+		case <-b.ctx.Done():
+			return
+		case ev, open := <-events:
+			if !open {
+				return
+			}
+			if ev.PubKey != b.remote {
+				continue
+			}
+			plain, err := nip44.Decrypt(ev.Content, b.convKey)
+			if err != nil {
+				continue
+			}
+			var resp bunkerResponse
+			if json.Unmarshal([]byte(plain), &resp) != nil {
+				continue
+			}
+			b.mu.Lock()
+			ch := b.pending[resp.ID]
+			b.mu.Unlock()
+			if ch == nil {
+				continue
+			}
+			// The signer wants this approved first: show where, keep waiting
+			if resp.Result == "auth_url" {
+				if b.onAuth != nil {
+					b.onAuth(resp.Error)
+				}
+				continue
+			}
+			select {
+			case ch <- resp:
+			default:
+			}
+		}
+	}
+}
+
+// Call sends one request and waits for its answer.
+func (b *Bunker) Call(ctx context.Context, method string, params ...string) (string, error) {
+	if params == nil {
+		params = []string{}
+	}
+	id := fmt.Sprintf("%s-%d", b.prefix, b.seq.Add(1))
+	body, _ := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
+	content, err := nip44.Encrypt(string(body), b.convKey)
+	if err != nil {
+		return "", err
+	}
+	ev := nostr.Event{Kind: nostr.KindNostrConnect, CreatedAt: nostr.Now(), Tags: nostr.Tags{{"p", b.remote}}, Content: content}
+	if err := ev.Sign(b.clientSK); err != nil {
+		return "", err
+	}
+	ch := make(chan bunkerResponse, 1)
+	b.mu.Lock()
+	b.pending[id] = ch
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		delete(b.pending, id)
+		b.mu.Unlock()
+	}()
+
+	select {
+	case <-b.ready:
+	case <-ctx.Done():
+		return "", fmt.Errorf("couldn't reach the signer's relays (%s)", strings.Join(b.relays, ", "))
+	}
+	b.mu.Lock()
+	conns := make([]*RelayConn, 0, len(b.conns))
+	for _, c := range b.conns {
+		conns = append(conns, c)
+	}
+	b.mu.Unlock()
+	for _, c := range conns {
+		go c.Publish(ctx, ev)
+	}
+
+	select {
+	case resp := <-ch:
+		if resp.Error != "" {
+			return "", fmt.Errorf("the signer says: %s", resp.Error)
+		}
+		return resp.Result, nil
+	case <-ctx.Done():
+		return "", fmt.Errorf("the signer didn't answer %s in time", method)
+	}
+}
+
+// BunkerSigner is a Signer backed by a Bunker, for one user key.
+type BunkerSigner struct {
+	bunker *Bunker
+	user   string
+}
+
+func (s *BunkerSigner) PublicKey() string { return s.user }
+
+func callCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, has := ctx.Deadline(); has {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, bunkerCallTimeout)
+}
+
+func (s *BunkerSigner) Sign(ctx context.Context, ev *nostr.Event) error {
+	ctx, cancel := callCtx(ctx)
+	defer cancel()
+	template, _ := json.Marshal(map[string]any{"kind": ev.Kind, "content": ev.Content, "tags": ev.Tags, "created_at": ev.CreatedAt})
+	result, err := s.bunker.Call(ctx, "sign_event", string(template))
+	if err != nil {
+		return err
+	}
+	var signed nostr.Event
+	if err := json.Unmarshal([]byte(result), &signed); err != nil {
+		return errors.New("the signer sent back something that isn't an event")
+	}
+	// Check it's what we asked for, signed by the right key
+	if signed.PubKey != s.user || signed.Kind != ev.Kind || signed.Content != ev.Content || signed.CreatedAt != ev.CreatedAt || !signed.CheckID() {
+		return errors.New("the signer signed something other than what was asked")
+	}
+	if ok, _ := signed.CheckSignature(); !ok {
+		return errors.New("the signer's signature is invalid")
+	}
+	*ev = signed
+	return nil
+}
+
+func (s *BunkerSigner) Encrypt(ctx context.Context, peer, text string) (string, error) {
+	ctx, cancel := callCtx(ctx)
+	defer cancel()
+	return s.bunker.Call(ctx, "nip44_encrypt", peer, text)
+}
+
+func (s *BunkerSigner) Decrypt(ctx context.Context, peer, payload string) (string, error) {
+	ctx, cancel := callCtx(ctx)
+	defer cancel()
+	return s.bunker.Call(ctx, "nip44_decrypt", peer, payload)
+}
+
+func (s *BunkerSigner) Close() { s.bunker.Close() }
+
+// ---------- the saved session ----------
+
+// signerSession is what Ona keeps in <data>/signer.json to reconnect after
+// a restart. The client key only lets Ona ask Clau; Clau can revoke it.
+type signerSession struct {
+	Client string `json:"client"`
+	Bunker struct {
+		PubKey string   `json:"pubkey"`
+		Relays []string `json:"relays"`
+	} `json:"bunker"`
+	User string `json:"user"`
+}
+
+func sessionPath(dataDir string) string { return filepath.Join(dataDir, "signer.json") }
+
+// ConnectBunker uses a bunker:// link (single use), finds the user's key and
+// saves the session. onAuth gets an approval URL if the signer asks for one.
+func ConnectBunker(ctx context.Context, dataDir, link string, onAuth func(string)) (*BunkerSigner, error) {
+	parsed, err := ParseBunkerLink(link)
+	if err != nil {
+		return nil, err
+	}
+	clientSK := nostr.GeneratePrivateKey()
+	b, err := NewBunker(clientSK, parsed.Remote, parsed.Relays, onAuth)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, bunkerConnectTimeout)
+	defer cancel()
+	if _, err := b.Call(ctx, "connect", parsed.Remote, parsed.Secret); err != nil {
+		b.Close()
+		return nil, err
+	}
+	user, err := b.Call(ctx, "get_public_key")
+	if err != nil {
+		b.Close()
+		return nil, err
+	}
+	user = strings.ToLower(strings.TrimSpace(user))
+	if !hexKeyRE.MatchString(user) {
+		b.Close()
+		return nil, fmt.Errorf("the signer gave %q as your public key", user)
+	}
+	var session signerSession
+	session.Client, session.Bunker.PubKey, session.Bunker.Relays, session.User = clientSK, parsed.Remote, parsed.Relays, user
+	if err := writeJSONFile(sessionPath(dataDir), session); err != nil {
+		b.Close()
+		return nil, err
+	}
+	return &BunkerSigner{bunker: b, user: user}, nil
+}
+
+// SavedBunker reconnects with the saved session; nil if there's none.
+func SavedBunker(dataDir string, onAuth func(string)) (*BunkerSigner, error) {
+	data, err := os.ReadFile(sessionPath(dataDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var session signerSession
+	if err := json.Unmarshal(data, &session); err != nil {
+		return nil, fmt.Errorf("signer.json: %w", err)
+	}
+	b, err := NewBunker(session.Client, session.Bunker.PubKey, session.Bunker.Relays, onAuth)
+	if err != nil {
+		return nil, fmt.Errorf("signer.json: %w", err)
+	}
+	return &BunkerSigner{bunker: b, user: session.User}, nil
+}
+
+func ForgetBunker(dataDir string) error {
+	err := os.Remove(sessionPath(dataDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// writeJSONFile writes atomically (a temporary file, then rename), readable
+// only by the owner.
+func writeJSONFile(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}

@@ -1,0 +1,778 @@
+package main
+
+// The web inbox, behind the Umbrel login: read and send Ona messages with the
+// key in Clau. Messages addressed to the owner are read straight from this
+// relay's store, and from the owner's other inbox relays (the inbox= list in
+// their _nostr record, such as wss://nos.lol) after signing in there. Every
+// message is opened through Clau (two NIP-44 decryptions per message). The
+// opened messages are kept in memory only: on disk there are only the
+// encrypted gift wraps, as before.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/fiatjaf/eventstore"
+	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip11"
+	"github.com/nbd-wtf/go-nostr/nip13"
+	"github.com/nbd-wtf/go-nostr/nip19"
+)
+
+// Where to look for a key's kind 10050 inbox list when nothing else says
+var defaultRelays = []string{"wss://nos.lol", "wss://relay.damus.io", "wss://relay.primal.net"}
+
+const (
+	unwrapWorkers = 4
+	relayWait     = 20 * time.Second
+	// The most proof of work Ona computes for a recipient's relay
+	maxPowBits = 24
+	// Reading other relays signs in through Clau, so not on every look
+	remoteEvery = 5 * time.Minute
+	localEvery  = 10 * time.Second
+)
+
+type Message struct {
+	ID        string   `json:"id"`
+	From      string   `json:"from"`
+	To        []string `json:"to"`
+	Subject   string   `json:"subject,omitempty"`
+	Content   string   `json:"content"`
+	CreatedAt int64    `json:"createdAt"`
+	ReplyTo   string   `json:"replyTo,omitempty"`
+}
+
+func messageFrom(rumor nostr.Event) Message {
+	m := Message{ID: rumor.ID, From: rumor.PubKey, To: []string{}, Content: rumor.Content, CreatedAt: int64(rumor.CreatedAt)}
+	for _, tag := range rumor.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "p":
+			if hexKeyRE.MatchString(tag[1]) && !contains(m.To, tag[1]) {
+				m.To = append(m.To, tag[1])
+			}
+		case "subject":
+			m.Subject = tag[1]
+		case "e":
+			if m.ReplyTo == "" {
+				m.ReplyTo = tag[1]
+			}
+		}
+	}
+	return m
+}
+
+// inboxState is <data>/inbox.json: your address and the names you know.
+type inboxState struct {
+	Address string `json:"address"`
+	// Public key (hex) -> the Handshake address it was confirmed for
+	Contacts map[string]string `json:"contacts"`
+}
+
+type Inbox struct {
+	dataDir string
+	lookup  LookupTXT
+	db      eventstore.Store
+	rules   *Rules
+	// The address this relay runs at ("" = not set): sending there means
+	// storing here, and reading it is reading the store
+	ownURL string
+	// Stores a wrap for an owner, as if it arrived over the relay
+	deliverLocal func(ctx context.Context, wrap *nostr.Event) error
+	// Replaceable in tests
+	connect func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error)
+
+	mu          sync.Mutex
+	signer      Signer
+	state       inboxState
+	connecting  bool
+	authURL     string
+	connectErr  string
+	selfCheck   *Resolution
+	messages    map[string]Message // by rumor id
+	opened      map[string]bool    // wrap ids already opened (or failed)
+	failed      int
+	refreshing  bool
+	progress    [2]int // done, total
+	relayErrors map[string]string
+	lastLocal   time.Time
+	lastRemote  time.Time
+	refreshDone chan struct{}
+}
+
+func NewInbox(dataDir string, lookup LookupTXT, db eventstore.Store, rules *Rules, ownURL string, deliverLocal func(context.Context, *nostr.Event) error) (*Inbox, error) {
+	in := &Inbox{dataDir: dataDir, lookup: lookup, db: db, rules: rules, ownURL: normalizeURL(ownURL), deliverLocal: deliverLocal,
+		state: inboxState{Contacts: map[string]string{}}}
+	in.connect = func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error) {
+		return ConnectBunker(ctx, dataDir, link, onAuth)
+	}
+	in.reset()
+	data, err := os.ReadFile(in.statePath())
+	if err == nil {
+		if err := json.Unmarshal(data, &in.state); err != nil {
+			return nil, fmt.Errorf("inbox.json: %w", err)
+		}
+		if in.state.Contacts == nil {
+			in.state.Contacts = map[string]string{}
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	return in, nil
+}
+
+func (in *Inbox) statePath() string { return filepath.Join(in.dataDir, "inbox.json") }
+
+// reset forgets every opened message (a new signer, or none). Callers hold mu
+// or haven't shared in yet.
+func (in *Inbox) reset() {
+	in.messages, in.opened, in.relayErrors = map[string]Message{}, map[string]bool{}, map[string]string{}
+	in.failed, in.progress, in.lastLocal, in.lastRemote, in.selfCheck = 0, [2]int{}, time.Time{}, time.Time{}, nil
+}
+
+func (in *Inbox) saveState() error { return writeJSONFile(in.statePath(), in.state) }
+
+// UseSigner switches to signer (nil = none).
+func (in *Inbox) UseSigner(signer Signer) {
+	in.mu.Lock()
+	old := in.signer
+	in.signer = signer
+	in.reset()
+	in.mu.Unlock()
+	if closer, ok := old.(interface{ Close() }); ok && old != signer {
+		closer.Close()
+	}
+}
+
+func normalizeURL(u string) string {
+	u = strings.TrimRight(strings.TrimSpace(u), "/")
+	if at := strings.Index(u, "://"); at > 0 {
+		return strings.ToLower(u[:at+3]) + strings.ToLower(u[at+3:])
+	}
+	return u
+}
+
+func (in *Inbox) isOwnRelay(u string) bool { return in.ownURL != "" && normalizeURL(u) == in.ownURL }
+
+// ---------- connecting Clau ----------
+
+// Connect starts connecting with a bunker:// link; Status shows how it goes.
+func (in *Inbox) Connect(link string) error {
+	if _, err := ParseBunkerLink(link); err != nil {
+		return err
+	}
+	in.mu.Lock()
+	if in.connecting {
+		in.mu.Unlock()
+		return errors.New("already connecting: wait for that to finish")
+	}
+	in.connecting, in.authURL, in.connectErr = true, "", ""
+	in.mu.Unlock()
+	go func() {
+		signer, err := in.connect(context.Background(), in.dataDir, link, func(url string) {
+			in.mu.Lock()
+			in.authURL = url
+			in.mu.Unlock()
+		})
+		in.mu.Lock()
+		in.connecting, in.authURL = false, ""
+		if err != nil {
+			in.connectErr = err.Error()
+		}
+		in.mu.Unlock()
+		if err == nil {
+			in.UseSigner(signer)
+			in.StartRefresh(true)
+		}
+	}()
+	return nil
+}
+
+func (in *Inbox) Disconnect() error {
+	in.UseSigner(nil)
+	return ForgetBunker(in.dataDir)
+}
+
+// ---------- your address and contacts ----------
+
+// SetAddress checks that address names the signer's key (with DNSSEC) and
+// keeps it; its inbox relays are read too. "" forgets it.
+func (in *Inbox) SetAddress(ctx context.Context, address string) (Resolution, error) {
+	in.mu.Lock()
+	signer := in.signer
+	in.mu.Unlock()
+	if strings.TrimSpace(address) == "" {
+		in.mu.Lock()
+		defer in.mu.Unlock()
+		in.state.Address, in.selfCheck = "", nil
+		return Resolution{}, in.saveState()
+	}
+	if signer == nil {
+		return Resolution{}, errors.New("connect Clau first")
+	}
+	res := Resolve(ctx, in.lookup, address)
+	if !res.OK {
+		return res, errors.New(res.Reason)
+	}
+	if res.PubKey != signer.PublicKey() {
+		return res, fmt.Errorf("%s names the key %s, but Clau signs as %s. Use the address whose record has your key.", res.Address, shortKey(res.PubKey), shortKey(signer.PublicKey()))
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.state.Address, in.selfCheck = res.Address, &res
+	in.lastRemote = time.Time{}
+	return res, in.saveState()
+}
+
+// NameContact confirms that address names pubkey (with DNSSEC) and keeps the
+// name for showing that key.
+func (in *Inbox) NameContact(ctx context.Context, pubkey, address string) (Resolution, error) {
+	res := Resolve(ctx, in.lookup, address)
+	if !res.OK {
+		return res, errors.New(res.Reason)
+	}
+	if res.PubKey != pubkey {
+		return res, fmt.Errorf("%s names another key (%s), so this sender isn't %s.", res.Address, shortKey(res.PubKey), res.Address)
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.state.Contacts[pubkey] = res.Address
+	return res, in.saveState()
+}
+
+func shortKey(hex string) string {
+	npub, err := nip19.EncodePublicKey(hex)
+	if err != nil || len(npub) < 20 {
+		return hex
+	}
+	return npub[:12] + "…" + npub[len(npub)-6:]
+}
+
+// ---------- reading ----------
+
+// StartRefresh opens new messages in the background; remote also reads the
+// other inbox relays. It does nothing if a refresh is running.
+func (in *Inbox) StartRefresh(remote bool) <-chan struct{} {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.refreshing {
+		return in.refreshDone
+	}
+	done := make(chan struct{})
+	if in.signer == nil {
+		close(done)
+		return done
+	}
+	in.refreshing, in.refreshDone, in.progress = true, done, [2]int{}
+	signer := in.signer
+	go func() {
+		defer close(done)
+		in.refresh(signer, remote)
+		in.mu.Lock()
+		in.refreshing = false
+		in.mu.Unlock()
+	}()
+	return done
+}
+
+// Tick refreshes when it's time: the store often, other relays now and then.
+func (in *Inbox) Tick() {
+	in.mu.Lock()
+	local, remote := time.Since(in.lastLocal) > localEvery, time.Since(in.lastRemote) > remoteEvery
+	in.mu.Unlock()
+	if local || remote {
+		in.StartRefresh(remote)
+	}
+}
+
+func (in *Inbox) refresh(signer Signer, remote bool) {
+	ctx := context.Background()
+	me := signer.PublicKey()
+	filter := nostr.Filter{Kinds: []int{kindGiftWrap}, Tags: nostr.TagMap{"p": {me}}}
+	wraps := map[string]nostr.Event{}
+
+	// This relay's store
+	if ch, err := in.db.QueryEvents(ctx, nostr.Filter{Kinds: filter.Kinds, Tags: filter.Tags, Limit: 100_000}); err == nil {
+		for ev := range ch {
+			wraps[ev.ID] = *ev
+		}
+	}
+	in.mu.Lock()
+	in.lastLocal = time.Now()
+	address := in.state.Address
+	in.mu.Unlock()
+
+	// Your other inbox relays, from your record (validated again each time)
+	if remote {
+		var relays []string
+		if address != "" {
+			res := Resolve(ctx, in.lookup, address)
+			in.mu.Lock()
+			in.selfCheck = &res
+			in.mu.Unlock()
+			if res.OK && res.PubKey == me {
+				for _, r := range res.Inbox {
+					if !in.isOwnRelay(r) {
+						relays = append(relays, r)
+					}
+				}
+			}
+		}
+		errs := map[string]string{}
+		var emu sync.Mutex
+		var wg sync.WaitGroup
+		for _, r := range relays {
+			wg.Add(1)
+			go func(r string) {
+				defer wg.Done()
+				events, err := fetchWraps(ctx, r, signer, filter)
+				emu.Lock()
+				defer emu.Unlock()
+				if err != nil {
+					errs[r] = err.Error()
+				}
+				for _, ev := range events {
+					wraps[ev.ID] = ev
+				}
+			}(r)
+		}
+		wg.Wait()
+		in.mu.Lock()
+		in.relayErrors, in.lastRemote = errs, time.Now()
+		in.mu.Unlock()
+	}
+
+	// Open the new ones
+	var todo []nostr.Event
+	in.mu.Lock()
+	for id, w := range wraps {
+		if !in.opened[id] {
+			todo = append(todo, w)
+		}
+	}
+	in.progress = [2]int{0, len(todo)}
+	in.mu.Unlock()
+	jobs := make(chan nostr.Event)
+	var wg sync.WaitGroup
+	for i := 0; i < unwrapWorkers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for w := range jobs {
+				rumor, err := Unwrap(ctx, signer, w)
+				in.mu.Lock()
+				if in.signer != signer {
+					in.mu.Unlock()
+					continue // switched signer meanwhile
+				}
+				in.opened[w.ID] = true
+				in.progress[0]++
+				switch {
+				case err != nil:
+					in.failed++
+				case rumor.Kind == kindPrivateMessage:
+					in.messages[rumor.ID] = messageFrom(rumor)
+				}
+				in.mu.Unlock()
+			}
+		}()
+	}
+	for _, w := range todo {
+		jobs <- w
+	}
+	close(jobs)
+	wg.Wait()
+}
+
+// fetchWraps reads the wraps for the signer's key from one relay, signing in.
+func fetchWraps(ctx context.Context, url string, signer Signer, filter nostr.Filter) ([]nostr.Event, error) {
+	ctx, cancel := context.WithTimeout(ctx, relayWait)
+	defer cancel()
+	conn, err := DialRelay(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	// Inbox relays send their challenge on connect; sign in before asking
+	if err := conn.SignIn(ctx, signer, 1500*time.Millisecond); err != nil {
+		return nil, fmt.Errorf("signing in: %w", err)
+	}
+	events, err := conn.Query(ctx, filter)
+	if isAuthRequired(err) {
+		if err := conn.SignIn(ctx, signer, 3*time.Second); err != nil {
+			return nil, fmt.Errorf("signing in: %w", err)
+		}
+		events, err = conn.Query(ctx, filter)
+	}
+	return events, err
+}
+
+// ---------- status ----------
+
+type InboxStatus struct {
+	Connected   bool              `json:"connected"`
+	PubKey      string            `json:"pubkey,omitempty"`
+	Npub        string            `json:"npub,omitempty"`
+	IsOwner     bool              `json:"isOwner"`
+	Connecting  bool              `json:"connecting"`
+	AuthURL     string            `json:"authUrl,omitempty"`
+	ConnectErr  string            `json:"connectError,omitempty"`
+	Address     string            `json:"address"`
+	AddressOK   *bool             `json:"addressOk,omitempty"`
+	AddressWhy  string            `json:"addressReason,omitempty"`
+	Refreshing  bool              `json:"refreshing"`
+	Progress    [2]int            `json:"progress"`
+	Failed      int               `json:"failed"`
+	RelayErrors map[string]string `json:"relayErrors"`
+	Contacts    map[string]string `json:"contacts"`
+	Messages    []Message         `json:"messages"`
+}
+
+func (in *Inbox) Status() InboxStatus {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address,
+		Refreshing: in.refreshing, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
+		Contacts: map[string]string{}, Messages: []Message{}}
+	for k, v := range in.relayErrors {
+		s.RelayErrors[k] = v
+	}
+	for k, v := range in.state.Contacts {
+		s.Contacts[k] = v
+	}
+	if in.signer != nil {
+		s.Connected, s.PubKey = true, in.signer.PublicKey()
+		s.Npub, _ = nip19.EncodePublicKey(s.PubKey)
+		s.IsOwner = in.rules.isOwner(s.PubKey)
+	}
+	if in.selfCheck != nil && in.state.Address != "" {
+		ok := in.selfCheck.OK && in.selfCheck.PubKey == s.PubKey
+		s.AddressOK = &ok
+		if !in.selfCheck.OK {
+			s.AddressWhy = in.selfCheck.Reason
+		} else if !ok {
+			s.AddressWhy = fmt.Sprintf("%s now names another key (%s).", in.state.Address, shortKey(in.selfCheck.PubKey))
+		}
+	}
+	for _, m := range in.messages {
+		s.Messages = append(s.Messages, m)
+	}
+	sort.Slice(s.Messages, func(i, j int) bool {
+		if s.Messages[i].CreatedAt != s.Messages[j].CreatedAt {
+			return s.Messages[i].CreatedAt < s.Messages[j].CreatedAt
+		}
+		return s.Messages[i].ID < s.Messages[j].ID
+	})
+	return s
+}
+
+// ---------- sending ----------
+
+type SendRequest struct {
+	To      string `json:"to"`
+	Subject string `json:"subject"`
+	Text    string `json:"text"`
+	ReplyTo string `json:"replyTo"`
+}
+
+type RelayResult struct {
+	Relay   string `json:"relay"`
+	OK      bool   `json:"ok"`
+	Message string `json:"message,omitempty"`
+}
+
+type Delivery struct {
+	Label   string        `json:"label"`
+	PubKey  string        `json:"pubkey"`
+	Source  string        `json:"source"`
+	Results []RelayResult `json:"results"`
+}
+
+type SendResult struct {
+	ID         string     `json:"id"`
+	Delivered  bool       `json:"delivered"`
+	Deliveries []Delivery `json:"deliveries"`
+}
+
+type recipient struct {
+	label, pubkey, source, address string
+	inbox                          []string
+}
+
+// splitTargets: addresses, npubs or hex keys, separated by commas or spaces
+func splitTargets(text string) []string {
+	var out []string
+	for _, t := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' || r == '\t' }) {
+		if !contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (in *Inbox) findRecipient(ctx context.Context, target string) (recipient, error) {
+	if key, err := bareKey(target); err != nil {
+		return recipient{}, err
+	} else if key != "" {
+		inbox := inboxList(ctx, key, defaultRelays)
+		r := recipient{label: shortKey(key), pubkey: key, inbox: inbox, source: "their kind 10050 list"}
+		in.mu.Lock()
+		if name := in.state.Contacts[key]; name != "" {
+			r.label = name
+		}
+		in.mu.Unlock()
+		return r, nil
+	}
+	res := Resolve(ctx, in.lookup, target)
+	if !res.OK {
+		return recipient{}, fmt.Errorf("%s: %s", strings.TrimSpace(target), res.Reason)
+	}
+	r := recipient{label: res.Address, address: res.Address, pubkey: res.PubKey, inbox: res.Inbox, source: "their name's record (DNSSEC)"}
+	if len(r.inbox) == 0 {
+		// The name gives the key but no inbox: the key's own kind 10050 list
+		from := res.Relays
+		if len(from) == 0 {
+			from = defaultRelays
+		}
+		r.inbox, r.source = inboxList(ctx, res.PubKey, from), "their kind 10050 list"
+	}
+	return r, nil
+}
+
+// bareKey: an npub or 64 hex characters ("" if target is neither)
+func bareKey(target string) (string, error) {
+	t := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(target)), "nostr:")
+	if hexKeyRE.MatchString(t) {
+		return t, nil
+	}
+	if strings.HasPrefix(t, "npub1") {
+		prefix, data, err := nip19.Decode(t)
+		if err != nil || prefix != "npub" {
+			return "", fmt.Errorf("%q isn't a valid npub", target)
+		}
+		return data.(string), nil
+	}
+	return "", nil
+}
+
+// inboxList: the relays in a key's kind 10050 list, found on any of relays
+func inboxList(ctx context.Context, pubkey string, relays []string) []string {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	results := make(chan *nostr.Event, len(relays))
+	for _, r := range relays {
+		go func(r string) {
+			conn, err := DialRelay(ctx, r)
+			if err != nil {
+				results <- nil
+				return
+			}
+			defer conn.Close()
+			events, _ := conn.Query(ctx, nostr.Filter{Kinds: []int{kindInboxList}, Authors: []string{pubkey}, Limit: 1})
+			var best *nostr.Event
+			for i := range events {
+				if events[i].PubKey == pubkey && (best == nil || events[i].CreatedAt > best.CreatedAt) {
+					best = &events[i]
+				}
+			}
+			results <- best
+		}(r)
+	}
+	var newest *nostr.Event
+	for range relays {
+		if ev := <-results; ev != nil && (newest == nil || ev.CreatedAt > newest.CreatedAt) {
+			newest = ev
+		}
+	}
+	out := []string{}
+	if newest != nil {
+		for _, tag := range newest.Tags {
+			if len(tag) >= 2 && tag[0] == "relay" {
+				for _, u := range relayList(tag[1]) {
+					if !contains(out, u) {
+						out = append(out, u)
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Send writes one message to everyone in req.To, plus your own copy, which
+// goes straight into this relay's store.
+func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) {
+	in.mu.Lock()
+	signer := in.signer
+	in.mu.Unlock()
+	if signer == nil {
+		return SendResult{}, errors.New("connect Clau first")
+	}
+	me := signer.PublicKey()
+	if strings.TrimSpace(req.Text) == "" {
+		return SendResult{}, errors.New("the message is empty")
+	}
+	targets := splitTargets(req.To)
+	if len(targets) == 0 {
+		return SendResult{}, errors.New("who to? Give an address such as hola@galetaire")
+	}
+	var recipients []recipient
+	for _, t := range targets {
+		r, err := in.findRecipient(ctx, t)
+		if err != nil {
+			return SendResult{}, err
+		}
+		if len(r.inbox) == 0 {
+			return SendResult{}, fmt.Errorf("%s has no inbox relays (no inbox= in its record, and no kind 10050 list found), so there's nowhere to deliver", r.label)
+		}
+		if r.pubkey != me && !containsRecipient(recipients, r.pubkey) {
+			recipients = append(recipients, r)
+		}
+	}
+	if len(recipients) == 0 {
+		return SendResult{}, errors.New("that's only you: add someone else")
+	}
+	to := make([]Recipient, len(recipients))
+	for i, r := range recipients {
+		to[i] = Recipient{PubKey: r.pubkey, Relay: r.inbox[0]}
+	}
+	rumor := NewRumor(me, to, req.Text, strings.TrimSpace(req.Subject), req.ReplyTo)
+	result := SendResult{ID: rumor.ID}
+
+	// Your copy, here
+	own, err := SealAndWrap(ctx, signer, rumor, me, 0)
+	if err != nil {
+		return SendResult{}, err
+	}
+	self := Delivery{Label: "your copy", PubKey: me, Source: "this relay"}
+	if err := in.deliverLocal(ctx, &own); err != nil {
+		self.Results = []RelayResult{{Relay: "this relay", Message: err.Error()}}
+	} else {
+		self.Results = []RelayResult{{Relay: "this relay", OK: true}}
+		in.mu.Lock()
+		if in.signer == signer {
+			in.opened[own.ID] = true
+			in.messages[rumor.ID] = messageFrom(rumor)
+		}
+		in.mu.Unlock()
+	}
+
+	for _, r := range recipients {
+		pow := 0
+		for _, relay := range r.inbox {
+			if !in.isOwnRelay(relay) {
+				pow = max(pow, relayMinPow(ctx, relay))
+			}
+		}
+		if pow > maxPowBits {
+			pow = maxPowBits
+		}
+		wrap, err := SealAndWrap(ctx, signer, rumor, r.pubkey, pow)
+		if err != nil {
+			return SendResult{}, err
+		}
+		d := Delivery{Label: r.label, PubKey: r.pubkey, Source: r.source, Results: make([]RelayResult, len(r.inbox))}
+		var wg sync.WaitGroup
+		for i, relay := range r.inbox {
+			wg.Add(1)
+			go func(i int, relay string) {
+				defer wg.Done()
+				res := RelayResult{Relay: relay, OK: true}
+				var err error
+				if in.isOwnRelay(relay) {
+					w := wrap
+					err = in.deliverLocal(ctx, &w)
+				} else {
+					err = publishTo(ctx, relay, signer, wrap)
+				}
+				if err != nil {
+					res.OK, res.Message = false, err.Error()
+				}
+				d.Results[i] = res
+			}(i, relay)
+		}
+		wg.Wait()
+		for _, res := range d.Results {
+			if res.OK {
+				result.Delivered = true
+			}
+		}
+		result.Deliveries = append(result.Deliveries, d)
+		if r.address != "" {
+			in.mu.Lock()
+			if in.state.Contacts[r.pubkey] != r.address {
+				in.state.Contacts[r.pubkey] = r.address
+				in.saveState()
+			}
+			in.mu.Unlock()
+		}
+	}
+	result.Deliveries = append([]Delivery{self}, result.Deliveries...)
+	return result, nil
+}
+
+func containsRecipient(list []recipient, pubkey string) bool {
+	for _, r := range list {
+		if r.pubkey == pubkey {
+			return true
+		}
+	}
+	return false
+}
+
+func publishTo(ctx context.Context, url string, signer Signer, ev nostr.Event) error {
+	ctx, cancel := context.WithTimeout(ctx, relayWait)
+	defer cancel()
+	conn, err := DialRelay(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	err = conn.Publish(ctx, ev)
+	// Some relays want a sign-in before any write
+	if isAuthRequired(err) {
+		if err := conn.SignIn(ctx, signer, 3*time.Second); err != nil {
+			return fmt.Errorf("signing in: %w", err)
+		}
+		err = conn.Publish(ctx, ev)
+	}
+	return err
+}
+
+// relayMinPow: the proof of work a relay asks for in its NIP-11 document (0 if none or unknown)
+func relayMinPow(ctx context.Context, url string) int {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	info, err := nip11.Fetch(ctx, url)
+	if err != nil || info.Limitation == nil {
+		return 0
+	}
+	return info.Limitation.MinPowDifficulty
+}
+
+// addWork adds a NIP-13 nonce to an unsigned event that wrapKey will sign.
+func addWork(ctx context.Context, ev *nostr.Event, wrapKey string, bits int) error {
+	pk, err := nostr.GetPublicKey(wrapKey)
+	if err != nil {
+		return err
+	}
+	ev.PubKey = pk
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	tag, err := nip13.DoWork(ctx, *ev, bits)
+	if err != nil {
+		return fmt.Errorf("computing proof of work (%d bits): %w", bits, err)
+	}
+	ev.Tags = append(ev.Tags, tag)
+	return nil
+}

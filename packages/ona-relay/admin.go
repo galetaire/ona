@@ -1,8 +1,9 @@
 package main
 
-// The setup page, behind the Umbrel login: owner keys, the relay's public
-// address and proof of work, plus how many messages are waiting. It listens on
-// its own port, which only Umbrel's app proxy reaches (see source.go).
+// The pages behind the Umbrel login: the inbox (/, inbox.go) and the setup
+// page (/setup: owner keys, the relay's public address and proof of work,
+// plus how many messages are waiting). They listen on their own port, which
+// only Umbrel's app proxy reaches (see source.go).
 
 import (
 	"context"
@@ -11,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -19,6 +21,9 @@ import (
 
 //go:embed admin.html
 var adminPage []byte
+
+//go:embed inbox.html
+var inboxPage []byte
 
 type Admin struct {
 	settings *SettingsStore
@@ -32,6 +37,8 @@ type Admin struct {
 	hostPort string
 	// Called after a change that needs a restart (the relay address)
 	restart func()
+	// The inbox; nil serves only the setup page
+	inbox *Inbox
 }
 
 type ownerView struct {
@@ -80,8 +87,15 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'")
 	w.Header().Set("Referrer-Policy", "no-referrer")
+	if strings.HasPrefix(r.URL.Path, "/api/inbox") {
+		a.serveInbox(w, r)
+		return
+	}
 	switch {
-	case r.URL.Path == "/" && r.Method == http.MethodGet:
+	case r.URL.Path == "/" && r.Method == http.MethodGet && a.inbox != nil:
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(inboxPage)
+	case (r.URL.Path == "/setup" || r.URL.Path == "/") && r.Method == http.MethodGet:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(adminPage)
 	case r.URL.Path == "/api/status" && r.Method == http.MethodGet:
@@ -129,3 +143,72 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // exitForRestart: Docker's restart policy (on-failure) starts the relay again.
 func exitForRestart() { os.Exit(3) }
+
+// serveInbox: the inbox's API. Every call, reads included, needs the X-Ona
+// header, which another site's page can't send.
+func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
+	if a.inbox == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Header.Get("X-Ona") != "1" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Missing X-Ona header."})
+		return
+	}
+	var body struct {
+		Link    string `json:"link"`
+		Address string `json:"address"`
+		PubKey  string `json:"pubkey"`
+		SendRequest
+	}
+	if r.Method != http.MethodGet {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&body); err != nil && err.Error() != "EOF" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Couldn't read the request."})
+			return
+		}
+	}
+	fail := func(err error) { writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()}) }
+	in := a.inbox
+	switch route := r.Method + " " + r.URL.Path; route {
+	case "GET /api/inbox":
+		in.Tick()
+		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/refresh":
+		in.StartRefresh(true)
+		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/connect":
+		if err := in.Connect(body.Link); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/disconnect":
+		if err := in.Disconnect(); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in.Status())
+	case "PUT /api/inbox/address":
+		if _, err := in.SetAddress(r.Context(), body.Address); err != nil {
+			fail(err)
+			return
+		}
+		in.StartRefresh(true)
+		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/contacts":
+		if _, err := in.NameContact(r.Context(), body.PubKey, body.Address); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/send":
+		result, err := in.Send(r.Context(), body.SendRequest)
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+	default:
+		http.NotFound(w, r)
+	}
+}

@@ -1,0 +1,570 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/fiatjaf/eventstore"
+	"github.com/fiatjaf/eventstore/slicestore"
+	"github.com/fiatjaf/khatru"
+	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip13"
+	"github.com/nbd-wtf/go-nostr/nip19"
+	"github.com/nbd-wtf/go-nostr/nip44"
+)
+
+func signerFor(t *testing.T, k key) *localSigner {
+	t.Helper()
+	s, err := newLocalSigner(k.sk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// ---------- NIP-17 ----------
+
+func TestNIP17(t *testing.T) {
+	ctx := context.Background()
+	alice, bob, eve := newKey(), newKey(), newKey()
+	as, bs, es := signerFor(t, alice), signerFor(t, bob), signerFor(t, eve)
+
+	rumor := NewRumor(alice.pk, []Recipient{{PubKey: bob.pk, Relay: "wss://ona.bob"}}, "hola", "first", "")
+	wrap, err := SealAndWrap(ctx, as, rumor, bob.pk, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wrap.PubKey == alice.pk || len(pTags(&wrap)) != 1 || pTags(&wrap)[0] != bob.pk {
+		t.Fatal("the wrap should come from a random key, addressed to bob only")
+	}
+	if wrap.CreatedAt > nostr.Now() || wrap.CreatedAt < nostr.Now()-twoDays {
+		t.Errorf("the wrap's time should be up to two days back: %d", wrap.CreatedAt)
+	}
+	got, err := Unwrap(ctx, bs, wrap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := messageFrom(got)
+	if m.ID != rumor.ID || m.From != alice.pk || m.Content != "hola" || m.Subject != "first" || len(m.To) != 1 || m.To[0] != bob.pk {
+		t.Fatalf("unwrapped: %+v", m)
+	}
+	// Someone else can't open it
+	if _, err := Unwrap(ctx, es, wrap); err == nil {
+		t.Error("eve opened bob's message")
+	}
+	// A tampered wrap fails its signature
+	bad := wrap
+	bad.Content = wrap.Content[:len(wrap.Content)-4] + "AAAA"
+	if _, err := Unwrap(ctx, bs, bad); err == nil {
+		t.Error("a tampered wrap was opened")
+	}
+	// Eve seals a message that claims to be from alice: the seal's signer wins
+	forged := NewRumor(alice.pk, []Recipient{{PubKey: bob.pk}}, "send money", "", "")
+	sealed, _ := es.Encrypt(ctx, bob.pk, forged.String())
+	seal := nostr.Event{Kind: kindSeal, CreatedAt: nostr.Now(), Tags: nostr.Tags{}, Content: sealed}
+	es.Sign(ctx, &seal)
+	wrapKey := nostr.GeneratePrivateKey()
+	ck, _ := nip44.GenerateConversationKey(bob.pk, wrapKey)
+	content, _ := nip44.Encrypt(seal.String(), ck)
+	fw := nostr.Event{Kind: kindGiftWrap, CreatedAt: nostr.Now(), Tags: nostr.Tags{{"p", bob.pk}}, Content: content}
+	fw.Sign(wrapKey)
+	if _, err := Unwrap(ctx, bs, fw); err == nil || !strings.Contains(err.Error(), "another sender") {
+		t.Errorf("a forged sender: %v", err)
+	}
+	// Proof of work on the wrap, signed after the nonce
+	worked, err := SealAndWrap(ctx, as, rumor, bob.pk, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nip13.Difficulty(worked.ID) < 10 {
+		t.Errorf("difficulty %d, want 10", nip13.Difficulty(worked.ID))
+	}
+	if _, err := Unwrap(ctx, bs, worked); err != nil {
+		t.Errorf("a wrap with work: %v", err)
+	}
+}
+
+// ---------- a fake Clau (NIP-46) ----------
+
+// fakeClau answers NIP-46 requests for user over relay. Like Clau, it answers
+// a client that connects with the right secret (or after an approval, for
+// secret "approve-me"), and refuses clients it doesn't know.
+type fakeClau struct {
+	user     key
+	secret   string
+	mu       sync.Mutex
+	approved map[string]bool
+	calls    map[string]int
+}
+
+func startFakeClau(t *testing.T, relayURL string, user key, secret string) *fakeClau {
+	t.Helper()
+	f := &fakeClau{user: user, secret: secret, approved: map[string]bool{}, calls: map[string]int{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	conn, err := DialRelay(ctx, relayURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(conn.Close)
+	since := nostr.Now() - 5
+	events, err := conn.Subscribe(ctx, nostr.Filter{Kinds: []int{kindNostrConnect}, Tags: nostr.TagMap{"p": {user.pk}}, Since: &since})
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := &localSigner{user.sk, user.pk}
+	go func() {
+		for {
+			var ev nostr.Event
+			select {
+			case <-ctx.Done():
+				return
+			case e, open := <-events:
+				if !open {
+					return
+				}
+				ev = e
+			}
+			ck, _ := nip44.GenerateConversationKey(ev.PubKey, user.sk)
+			plain, err := nip44.Decrypt(ev.Content, ck)
+			if err != nil {
+				continue
+			}
+			var req struct {
+				ID     string   `json:"id"`
+				Method string   `json:"method"`
+				Params []string `json:"params"`
+			}
+			json.Unmarshal([]byte(plain), &req)
+			reply := func(result, errText string) {
+				body, _ := json.Marshal(map[string]string{"id": req.ID, "result": result, "error": errText})
+				content, _ := nip44.Encrypt(string(body), ck)
+				out := nostr.Event{Kind: kindNostrConnect, CreatedAt: nostr.Now(), Tags: nostr.Tags{{"p", ev.PubKey}}, Content: content}
+				out.Sign(user.sk)
+				conn.Publish(ctx, out)
+			}
+			f.mu.Lock()
+			f.calls[req.Method]++
+			known := f.approved[ev.PubKey]
+			f.mu.Unlock()
+			if req.Method == "connect" {
+				switch {
+				case len(req.Params) > 1 && req.Params[1] == f.secret:
+					f.approve(ev.PubKey)
+					reply("ack", "")
+				case len(req.Params) > 1 && req.Params[1] == "approve-me":
+					reply("auth_url", "https://clau.example/#/nostr/approve?id=1")
+					time.Sleep(100 * time.Millisecond)
+					f.approve(ev.PubKey)
+					reply("ack", "")
+				default:
+					reply("", "invalid secret")
+				}
+				continue
+			}
+			if !known {
+				reply("", "unknown app: connect first")
+				continue
+			}
+			p := func(i int) string {
+				if i < len(req.Params) {
+					return req.Params[i]
+				}
+				return ""
+			}
+			switch req.Method {
+			case "get_public_key":
+				reply(user.pk, "")
+			case "sign_event":
+				var tmpl nostr.Event
+				json.Unmarshal([]byte(p(0)), &tmpl)
+				tmpl.Sign(user.sk)
+				reply(tmpl.String(), "")
+			case "nip44_encrypt":
+				out, err := local.Encrypt(ctx, p(0), p(1))
+				reply(out, errText(err))
+			case "nip44_decrypt":
+				out, err := local.Decrypt(ctx, p(0), p(1))
+				reply(out, errText(err))
+			default:
+				reply("", "unsupported")
+			}
+		}
+	}()
+	return f
+}
+
+func (f *fakeClau) approve(client string) {
+	f.mu.Lock()
+	f.approved[client] = true
+	f.mu.Unlock()
+}
+
+func errText(err error) string {
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+func TestBunker(t *testing.T) {
+	ctx := context.Background()
+	user := newKey()
+	// Clau answers apps through relays that take NIP-46 traffic to and from its key
+	relayURL := startRelay(t, user.pk)
+	clau := startFakeClau(t, relayURL, user, "s3cret")
+	dir := t.TempDir()
+	link := "bunker://" + user.pk + "?relay=" + relayURL + "&secret=s3cret"
+
+	if _, err := ConnectBunker(ctx, dir, "bunker://"+user.pk+"?relay="+relayURL+"&secret=wrong", nil); err == nil || !strings.Contains(err.Error(), "invalid secret") {
+		t.Fatalf("a wrong secret: %v", err)
+	}
+	signer, err := ConnectBunker(ctx, dir, link, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer signer.Close()
+	if signer.PublicKey() != user.pk {
+		t.Fatalf("public key %s, want %s", signer.PublicKey(), user.pk)
+	}
+	ev := nostr.Event{Kind: 1, CreatedAt: nostr.Now(), Tags: nostr.Tags{}, Content: "signed in Clau"}
+	if err := signer.Sign(ctx, &ev); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := ev.CheckSignature(); !ok || ev.PubKey != user.pk {
+		t.Fatal("bad signature from the bunker")
+	}
+	friend := newKey()
+	sealed, err := signer.Encrypt(ctx, friend.pk, "between us")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, _ := signerFor(t, friend).Decrypt(ctx, user.pk, sealed); plain != "between us" {
+		t.Fatalf("friend read %q", plain)
+	}
+	if plain, err := signer.Decrypt(ctx, friend.pk, sealed); err != nil || plain != "between us" {
+		t.Fatalf("decrypt: %q %v", plain, err)
+	}
+
+	// The session is saved, and works again after a restart
+	if info, err := os.Stat(filepath.Join(dir, "signer.json")); err != nil || info.Size() == 0 {
+		t.Fatalf("signer.json: %v", err)
+	}
+	again, err := SavedBunker(dir, nil)
+	if err != nil || again == nil {
+		t.Fatalf("saved: %v", err)
+	}
+	defer again.Close()
+	ev2 := nostr.Event{Kind: 1, CreatedAt: nostr.Now(), Tags: nostr.Tags{}, Content: "after a restart"}
+	if err := again.Sign(ctx, &ev2); err != nil {
+		t.Fatal(err)
+	}
+
+	// An approval first: the URL reaches onAuth, then the connection completes
+	var authURL string
+	var amu sync.Mutex
+	approved, err := ConnectBunker(ctx, t.TempDir(), "bunker://"+user.pk+"?relay="+relayURL+"&secret=approve-me", func(u string) {
+		amu.Lock()
+		authURL = u
+		amu.Unlock()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved.Close()
+	amu.Lock()
+	if authURL != "https://clau.example/#/nostr/approve?id=1" {
+		t.Errorf("auth URL: %q", authURL)
+	}
+	amu.Unlock()
+
+	if err := ForgetBunker(dir); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := SavedBunker(dir, nil); s != nil || err != nil {
+		t.Fatalf("after forgetting: %v %v", s, err)
+	}
+	clau.mu.Lock()
+	defer clau.mu.Unlock()
+	if clau.calls["sign_event"] != 2 {
+		t.Errorf("sign_event calls: %d", clau.calls["sign_event"])
+	}
+}
+
+func TestBunkerLinks(t *testing.T) {
+	pk := newKey().pk
+	l, err := ParseBunkerLink("bunker://" + pk + "?relay=wss%3A%2F%2Frelay.primal.net%2F&relay=wss://nos.lol&secret=abc")
+	if err != nil || l.Remote != pk || l.Secret != "abc" || len(l.Relays) != 2 || l.Relays[0] != "wss://relay.primal.net" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	for _, bad := range []string{"nostrconnect://" + pk + "?relay=wss://nos.lol", "bunker://abc?relay=wss://nos.lol", "bunker://" + pk} {
+		if _, err := ParseBunkerLink(bad); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+}
+
+// ---------- the inbox ----------
+
+type ona struct {
+	url   string
+	relay *khatru.Relay
+	db    eventstore.Store
+	rules *Rules
+}
+
+func startOna(t *testing.T, minPow int, owners ...string) ona {
+	t.Helper()
+	db := &slicestore.SliceStore{}
+	db.Init()
+	rules := NewRules(owners, minPow)
+	relay := buildRelay("", rules)
+	attachStore(relay, db)
+	server := httptest.NewServer(relay)
+	t.Cleanup(server.Close)
+	return ona{"ws" + strings.TrimPrefix(server.URL, "http"), relay, db, rules}
+}
+
+// readAs reads, signed in as k, the wraps a relay holds for k, opened.
+func readAs(t *testing.T, url string, k key) []Message {
+	t.Helper()
+	c := connect(t, url, &k)
+	events, reason := c.query(nostr.Filter{Kinds: []int{kindGiftWrap}, Tags: nostr.TagMap{"p": {k.pk}}})
+	if reason != "" {
+		t.Fatalf("reading %s: %s", url, reason)
+	}
+	var out []Message
+	for _, w := range events {
+		r, err := Unwrap(context.Background(), signerFor(t, k), w)
+		if err != nil {
+			continue // the test's junk wraps
+		}
+		out = append(out, messageFrom(r))
+	}
+	return out
+}
+
+func waitRefresh(t *testing.T, in *Inbox, remote bool) InboxStatus {
+	t.Helper()
+	select {
+	case <-in.StartRefresh(remote):
+	case <-time.After(20 * time.Second):
+		t.Fatal("the refresh didn't finish")
+	}
+	return in.Status()
+}
+
+func TestInbox(t *testing.T) {
+	ctx := context.Background()
+	me, friend, stranger := newKey(), newKey(), newKey()
+	mySigner, friendSigner := signerFor(t, me), signerFor(t, friend)
+
+	here := startOna(t, 0, me.pk)              // this Umbrel's relay
+	myOther := startOna(t, 0, me.pk)           // my second inbox relay (like nos.lol)
+	friendsRelay := startOna(t, 8, friend.pk)  // asks for 8 bits of work
+	defaultRelays = []string{friendsRelay.url} // where kind 10050 lists are looked up
+	t.Cleanup(func() { defaultRelays = []string{"wss://nos.lol", "wss://relay.damus.io", "wss://relay.primal.net"} })
+
+	lookup := mapLookup(map[string][]string{
+		"_nostr.mine":        {"v=nostr1;pk=" + me.pk + ";inbox=" + here.url + "," + myOther.url},
+		"friend._nostr.test": {"v=nostr1;pk=" + friend.pk + ";inbox=" + friendsRelay.url},
+		"_nostr.nokey.test":  {"v=nostr1;pk=" + stranger.pk},
+		"_nostr.unsigned":    {"v=nostr1;pk=" + friend.pk + ";inbox=" + friendsRelay.url},
+	}, func(a *TXTAnswer) {})
+	unsignedAware := func(ctx context.Context, owner string) (TXTAnswer, error) {
+		a, err := lookup(ctx, owner)
+		if owner == "_nostr.unsigned" {
+			a.Authenticated = false
+		}
+		return a, err
+	}
+	dir := t.TempDir()
+	in, err := NewInbox(dir, unsignedAware, here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := in.Status(); s.Connected {
+		t.Fatal("connected before any signer")
+	}
+	in.UseSigner(mySigner)
+
+	// My address must name my key
+	if _, err := in.SetAddress(ctx, "friend@test"); err == nil || !strings.Contains(err.Error(), "names the key") {
+		t.Fatalf("someone else's address: %v", err)
+	}
+	if _, err := in.SetAddress(ctx, "unsigned"); err == nil || !strings.Contains(err.Error(), "DNSSEC") {
+		t.Fatalf("an unvalidated address: %v", err)
+	}
+	if _, err := in.SetAddress(ctx, "mine"); err != nil {
+		t.Fatal(err)
+	}
+
+	// The friend writes to me, once to each of my inbox relays
+	toMe := func(text string, relayURL string) nostr.Event {
+		rumor := NewRumor(friend.pk, []Recipient{{PubKey: me.pk}}, text, "plans", "")
+		wrap, err := SealAndWrap(ctx, friendSigner, rumor, me.pk, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := connect(t, relayURL, nil).publish(wrap); err != nil {
+			t.Fatal(err)
+		}
+		return rumor
+	}
+	first := toMe("hola, here", here.url)
+	second := toMe("and on your other relay", myOther.url)
+	// Noise: a wrap I can't open
+	junk := wrapFor(t, me.pk)
+	if err := connect(t, here.url, nil).publish(junk); err != nil {
+		t.Fatal(err)
+	}
+
+	s := waitRefresh(t, in, true)
+	if !s.Connected || !s.IsOwner || s.Address != "mine" || s.AddressOK == nil || !*s.AddressOK {
+		t.Fatalf("status: %+v", s)
+	}
+	if len(s.RelayErrors) != 0 {
+		t.Fatalf("relay errors: %v", s.RelayErrors)
+	}
+	if len(s.Messages) != 2 || s.Failed != 1 {
+		t.Fatalf("got %d messages, %d failed: %+v", len(s.Messages), s.Failed, s.Messages)
+	}
+	ids := map[string]bool{s.Messages[0].ID: true, s.Messages[1].ID: true}
+	if !ids[first.ID] || !ids[second.ID] {
+		t.Fatal("missing a message")
+	}
+
+	// Replying by name: DNSSEC lookup, proof of work for the friend's relay,
+	// and my copy straight into this relay
+	res, err := in.Send(ctx, SendRequest{To: "friend@test", Text: "see you there", Subject: "plans", ReplyTo: first.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Delivered || len(res.Deliveries) != 2 || res.Deliveries[0].Label != "your copy" || !res.Deliveries[0].Results[0].OK {
+		t.Fatalf("send: %+v", res)
+	}
+	got := readAs(t, friendsRelay.url, friend)
+	if len(got) != 1 || got[0].Content != "see you there" || got[0].From != me.pk || got[0].ReplyTo != first.ID {
+		t.Fatalf("the friend got %+v", got)
+	}
+	mine := readAs(t, here.url, me)
+	found := false
+	for _, m := range mine {
+		found = found || m.ID == res.ID
+	}
+	if !found {
+		t.Fatal("my copy isn't on this relay")
+	}
+	s = in.Status()
+	if len(s.Messages) != 3 || s.Contacts[friend.pk] != "friend@test" {
+		t.Fatalf("after sending: %d messages, contacts %v", len(s.Messages), s.Contacts)
+	}
+
+	// By npub: the friend's kind 10050 list says where
+	list := nostr.Event{Kind: kindInboxList, CreatedAt: nostr.Now(), Tags: nostr.Tags{{"relay", friendsRelay.url}}}
+	list.Sign(friend.sk)
+	if err := connect(t, friendsRelay.url, nil).publish(list); err != nil {
+		t.Fatal(err)
+	}
+	npub, _ := nip19.EncodePublicKey(friend.pk)
+	if res, err := in.Send(ctx, SendRequest{To: npub, Text: "by key"}); err != nil || !res.Delivered || res.Deliveries[1].Label != "friend@test" {
+		t.Fatalf("by npub: %+v %v", res, err)
+	}
+
+	// What can't be sent
+	for to, want := range map[string]string{
+		"unsigned":   "DNSSEC",
+		"nokey.test": "no inbox relays",
+		"nobody.x":   "no v=nostr1 record",
+		"mine":       "only you",
+		"":           "who to",
+	} {
+		if _, err := in.Send(ctx, SendRequest{To: to, Text: "x"}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("to %q: %v, want %q", to, err, want)
+		}
+	}
+
+	// Naming a sender checks their address
+	if _, err := in.NameContact(ctx, stranger.pk, "friend@test"); err == nil {
+		t.Error("named a stranger after the friend's address")
+	}
+	if _, err := in.NameContact(ctx, stranger.pk, "nokey.test"); err != nil {
+		t.Fatal(err)
+	}
+	// Kept across restarts
+	again, err := NewInbox(dir, unsignedAware, here.db, here.rules, here.url, nil)
+	if err != nil || again.state.Address != "mine" || again.state.Contacts[stranger.pk] != "nokey.test" {
+		t.Fatalf("inbox.json: %+v %v", again.state, err)
+	}
+
+	// Another signer: what was opened is forgotten
+	in.UseSigner(friendSigner)
+	if s := in.Status(); len(s.Messages) != 0 || s.IsOwner {
+		t.Fatalf("after switching: %+v", s)
+	}
+}
+
+func TestInboxAPI(t *testing.T) {
+	me := newKey()
+	here := startOna(t, 0, me.pk)
+	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.connect = func(_ context.Context, _, link string, onAuth func(string)) (Signer, error) {
+		onAuth("https://clau.example/approve")
+		time.Sleep(50 * time.Millisecond)
+		return signerFor(t, me), nil
+	}
+	f := newAdmin(t, true)
+	f.admin.inbox = in
+	xona := map[string]string{"X-Ona": "1"}
+
+	if code, _ := f.do("GET", "/api/inbox", "", nil); code != http.StatusForbidden {
+		t.Fatalf("without X-Ona: %d", code)
+	}
+	if code, out := f.do("GET", "/api/inbox", "", xona); code != http.StatusOK || out["connected"] != false {
+		t.Fatalf("status: %d %v", code, out)
+	}
+	if code, out := f.do("POST", "/api/inbox/connect", `{"link": "nostrconnect://x"}`, xona); code != http.StatusBadRequest || !strings.Contains(out["error"].(string), "bunker://") {
+		t.Fatalf("a bad link: %d %v", code, out)
+	}
+	if code, out := f.do("POST", "/api/inbox/connect", `{"link": "bunker://`+me.pk+`?relay=wss://relay.example"}`, xona); code != http.StatusOK || out["connecting"] != true {
+		t.Fatalf("connect: %d %v", code, out)
+	}
+	var out map[string]any
+	for tries := 0; tries < 50; tries++ {
+		_, out = f.do("GET", "/api/inbox", "", xona)
+		if out["connected"] == true {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if out["connected"] != true || out["pubkey"] != me.pk || out["isOwner"] != true {
+		t.Fatalf("connected: %v", out)
+	}
+	if code, out := f.do("POST", "/api/inbox/send", `{"to": "", "text": "x"}`, xona); code != http.StatusBadRequest || !strings.Contains(out["error"].(string), "who to") {
+		t.Fatalf("send to nobody: %d %v", code, out)
+	}
+	if code, out := f.do("POST", "/api/inbox/disconnect", ``, xona); code != http.StatusOK || out["connected"] != false {
+		t.Fatalf("disconnect: %d %v", code, out)
+	}
+	// The pages: the inbox at /, the setup page at /setup
+	for path, want := range map[string]string{"/": "Connect Clau", "/setup": "Owner keys"} {
+		req := httptest.NewRequest("GET", path, nil)
+		req.RemoteAddr = "127.0.0.1:5555"
+		rec := httptest.NewRecorder()
+		f.admin.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("GET %s: %d, want a page with %q", path, rec.Code, want)
+		}
+	}
+}

@@ -1,10 +1,10 @@
 manifestVersion: 1
 id: ona-inbox
 name: Ona
-tagline: Your own inbox relay for private messages to your Handshake name
+tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ones/main/ona-inbox/ona.svg
 category: networking
-version: "0.1.0"
+version: "0.2.0"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -12,18 +12,19 @@ description: >-
   your inbox relays, and send an end-to-end encrypted Nostr message (NIP-17).
 
 
-  This app is that inbox relay. It keeps messages addressed to the keys you
-  list here and nothing else, and hands them only to their owner, who signs in
-  (NIP-42) with the key that can decrypt them. The relay never sees what a
-  message says or who sent it.
+  Ona is the inbox: open it to read your messages and write to any Handshake
+  address or npub. Your key stays in Clau: connect Ona once with a bunker link
+  from Clau's Nostr page, and Clau opens and seals each message. Names are
+  looked up through Dit, and only answers validated with DNSSEC are trusted.
 
 
-  To receive mail from outside your network, publish the relay with Castell
-  at a name of yours such as ona.galetaire (forwarding it to port 4848 of your
-  Umbrel), forward port 443 to Castell, and add the relay to your _nostr
-  record as inbox=wss://ona.galetaire next to a public relay. The setup page
-  walks you through it. Your key stays in Clau (or any NIP-46 signer); Ona
-  only ever needs your npub.
+  It is also your inbox relay. It keeps messages addressed to the keys you list
+  in its settings and nothing else, and hands them only to their owner, signed
+  in (NIP-42). To receive mail from outside your network, publish the relay
+  with Castell at a name such as ona.galetaire (forwarding it to port 4848 of
+  your Umbrel), forward port 443 to Castell, and add
+  inbox=wss://ona.galetaire next to a public relay in your _nostr record. The
+  settings page walks you through it.
 developer: galetaire
 website: https://github.com/galetaire/ones
 submitter: galetaire
@@ -32,8 +33,10 @@ repo: https://github.com/galetaire/ones
 support: https://github.com/galetaire/ones/issues
 gallery: []
 releaseNotes: >-
-  First release: an inbox relay for NIP-17 messages, with a setup page for
-  owner keys, the relay's address and proof of work.
+  The web inbox: read your messages and write to Handshake addresses or npubs,
+  with your key in Clau (connect with a bunker link from Clau's Nostr page). It
+  also reads your other inbox relays, such as nos.lol. The relay's settings
+  moved to Settings.
 
 dependencies: []
 path: ""
