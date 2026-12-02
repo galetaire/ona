@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ones/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.0"
+version: "0.2.1"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,10 +33,9 @@ repo: https://github.com/galetaire/ones
 support: https://github.com/galetaire/ones/issues
 gallery: []
 releaseNotes: >-
-  The web inbox: read your messages and write to Handshake addresses or npubs,
-  with your key in Clau (connect with a bunker link from Clau's Nostr page). It
-  also reads your other inbox relays, such as nos.lol. The relay's settings
-  moved to Settings.
+  A new logo, and the inbox now looks and works like a mail app: folders for
+  Inbox and Sent, a message list, a reading pane, and a compose window, in the
+  logo's navy and orange. It has a dark mode and works on phones.
 
 dependencies: []
 path: ""

@@ -4,80 +4,174 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ona</title>
+<link rel="icon" href="ona.svg" type="image/svg+xml">
 <style>
-  :root { color-scheme: light dark; --ink: #1d2433; --muted: #667085; --line: #d6dae3; --bg: #f7f8fa; --card: #fff; --accent: #2f6f5e; --accent-soft: #e3f1ec; --bad: #b42318; --warn-bg: #fff6e5; --warn-line: #f0c36d; }
-  @media (prefers-color-scheme: dark) { :root { --ink: #e7e9ee; --muted: #98a2b3; --line: #344054; --bg: #12151c; --card: #1a1f29; --accent: #6fc2a8; --accent-soft: #1f3a33; --bad: #f97066; --warn-bg: #2e2614; --warn-line: #8a6a24; } }
+  /* The logo's colours: navy #203864 and #172C51, orange #ED7D31, sky #7FB1DB, peach #FBE5D6 */
+  :root {
+    color-scheme: light dark;
+    --navy: #203864; --navy-deep: #172C51; --orange: #ED7D31; --sky: #7FB1DB; --peach: #FBE5D6;
+    --ink: #1B2A44; --muted: #5B6B85; --line: #DCE3EE; --paper: #F4F7FB; --sheet: #FFFFFF;
+    --select: #E3EEF9; --mine: #FDF1E8; --bad: #B42318; --warn: #FFF4E8;
+    --side-ink: #E8EEF8; --side-muted: #A9BCD9;
+    --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #E6ECF5; --muted: #9AACC6; --line: #2A3B5C; --paper: #121C30; --sheet: #172440;
+      --select: #24385C; --mine: #2C2A3A; --bad: #F97066; --warn: #2E2618; --navy: #0C1629; --navy-deep: #0A1323; }
+  }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
-  header h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
-  header .who { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  header nav { margin-left: auto; display: flex; gap: 8px; align-items: center; }
-  a { color: var(--accent); }
-  button, .button { font: inherit; font-weight: 600; padding: 7px 14px; border: 0; border-radius: 6px; background: var(--accent); color: var(--card); cursor: pointer; text-decoration: none; display: inline-block; }
-  button.quiet, .button.quiet { background: transparent; color: var(--accent); border: 1px solid var(--line); }
-  button:disabled { opacity: .6; cursor: default; }
-  input, textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
-  textarea { resize: vertical; min-height: 90px; }
-  .mono, code { font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
-  .muted { color: var(--muted); }
+  html, body { height: 100%; }
+  body { margin: 0; font: 15px/1.5 var(--font); background: var(--paper); color: var(--ink); }
+  a { color: inherit; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+  input, textarea { font: inherit; color: var(--ink); }
+  svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The one bold thing: orange actions with navy text */
+  .act { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; background: var(--orange); color: #172C51; font-weight: 650; padding: 9px 18px; }
+  .act:hover { background: #F38D46; }
+  .act:disabled { opacity: .6; cursor: default; }
+  .plain { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 6px 14px; color: var(--ink); }
+  .plain:hover { background: var(--select); }
+  .icon-btn { border: 0; background: transparent; padding: 6px; border-radius: 8px; color: var(--muted); display: inline-flex; }
+  .icon-btn:hover { background: var(--select); color: var(--ink); }
+
+  /* ---------- frame ---------- */
+  .app { display: grid; grid-template-columns: 232px minmax(300px, 400px) 1fr; height: 100vh; }
+  .side { background: var(--navy); color: var(--side-ink); display: flex; flex-direction: column; padding: 18px 14px; gap: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; text-decoration: none; }
+  .brand img { width: 40px; height: 40px; }
+  .brand b { display: block; font-size: 19px; letter-spacing: -0.01em; }
+  .brand span { display: block; font-size: 13px; color: var(--side-muted); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side .act { align-self: flex-start; margin-left: 4px; }
+  .folders { display: flex; flex-direction: column; gap: 2px; }
+  .folder { display: flex; align-items: center; gap: 12px; border: 0; background: transparent; color: var(--side-ink); padding: 9px 12px; border-radius: 10px; text-align: left; text-decoration: none; }
+  .folder:hover { background: rgba(127, 177, 219, .14); }
+  .folder.on { background: rgba(127, 177, 219, .24); font-weight: 650; }
+  .folder .n { margin-left: auto; font-size: 13px; font-weight: 650; }
+  .side .bottom { margin-top: auto; }
+
+  .list { background: var(--sheet); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+  .list-head { display: flex; align-items: center; gap: 8px; padding: 16px 16px 10px; }
+  .list-head h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+  .list-head .status { color: var(--muted); font-size: 13px; margin-left: auto; }
+  .notice { margin: 0 12px 10px; padding: 9px 12px; background: var(--warn); border-left: 3px solid var(--orange); border-radius: 6px; font-size: 13.5px; }
+  .notice a { color: inherit; font-weight: 600; }
+  .threads { overflow-y: auto; flex: 1; border-top: 1px solid var(--line); }
+  .thread { display: grid; grid-template-columns: 36px 1fr auto; gap: 2px 12px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 12px 16px; position: relative; }
+  .thread:hover { background: var(--paper); }
+  .thread.on { background: var(--select); }
+  .thread .av { grid-row: span 3; margin-top: 2px; }
+  .thread .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thread .when { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .thread .subj, .thread .snip { grid-column: 2 / 4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thread .snip { color: var(--muted); font-size: 13.5px; }
+  .thread .count { color: var(--muted); font-size: 12px; margin-left: 6px; font-weight: 400; }
+  .thread.unread .who, .thread.unread .subj { font-weight: 700; }
+  .thread.unread::before { content: ""; position: absolute; left: 5px; top: 22px; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
+  .empty { color: var(--muted); text-align: center; padding: 48px 24px; }
+
+  .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; }
+  .av.c0 { background: #203864; color: #FBE5D6; } .av.c1 { background: #7FB1DB; color: #172C51; }
+  .av.c2 { background: #ED7D31; color: #172C51; } .av.c3 { background: #FBE5D6; color: #203864; }
+
+  /* ---------- reading ---------- */
+  .read { display: flex; flex-direction: column; min-width: 0; overflow-y: auto; }
+  .read-head { padding: 20px 28px 8px; display: flex; gap: 12px; align-items: flex-start; }
+  .read-head h2 { margin: 0; font-size: 22px; line-height: 1.3; letter-spacing: -0.01em; flex: 1; overflow-wrap: anywhere; }
+  .back { display: none; }
+  .mails { padding: 8px 28px 0; display: flex; flex-direction: column; gap: 12px; }
+  .mail { background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; max-width: 820px; }
+  .mail.mine { background: var(--mine); }
+  .mail header { display: grid; grid-template-columns: 36px 1fr auto; gap: 0 12px; align-items: center; }
+  .mail header .from { font-weight: 650; overflow-wrap: anywhere; }
+  .mail header .to, .mail header .date { color: var(--muted); font-size: 13px; }
+  .mail header .date { grid-row: 1 / 3; grid-column: 3; align-self: start; white-space: nowrap; }
+  .mail header .av { grid-row: 1 / 3; }
+  .mail .body { margin: 14px 0 2px 48px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 68ch; line-height: 1.6; }
+  .mail .new-subject { margin: 12px 0 0 48px; font-weight: 650; }
+  .check { margin: 10px 0 0 48px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
+  .check input { border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; background: var(--paper); width: 200px; }
+  .replybox { margin: 16px 28px 28px; max-width: 820px; }
+  .replybox .card { border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); padding: 12px 16px; }
+  .replybox .to { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+  .replybox textarea { width: 100%; border: 0; background: transparent; resize: vertical; min-height: 120px; padding: 0; outline: none; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  .row .result { flex: 1; font-size: 13.5px; color: var(--muted); }
   .bad { color: var(--bad); }
-  .notice { margin: 12px 20px 0; padding: 10px 14px; border: 1px solid var(--warn-line); background: var(--warn-bg); border-radius: 8px; }
-  .card { max-width: 640px; margin: 32px auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 22px; }
-  .card h2 { margin: 0 0 8px; font-size: 18px; }
-  .card ol { padding-left: 20px; } .card li { margin: 4px 0; }
-  .row { display: flex; gap: 8px; margin-top: 10px; } .row input { flex: 1; }
-  main { display: grid; grid-template-columns: minmax(240px, 330px) 1fr; height: calc(100vh - 62px); }
-  main.with-notice { height: calc(100vh - 62px - 56px); }
-  #list { border-right: 1px solid var(--line); overflow-y: auto; background: var(--card); }
-  #list .tools { padding: 12px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
-  #list .tools .status { font-size: 13px; color: var(--muted); flex: 1; }
-  .conv { display: block; width: 100%; text-align: left; background: none; color: inherit; font-weight: 400; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 11px 14px; }
-  .conv:hover { background: var(--bg); }
-  .conv.active { background: var(--accent-soft); }
-  .conv .top { display: flex; gap: 8px; } .conv .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .conv .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
-  .conv .snippet { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .conv.unread .name { font-weight: 700; } .conv.unread .snippet { color: var(--ink); }
-  #pane { display: flex; flex-direction: column; min-width: 0; }
-  #pane .head { padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
-  #pane .head h2 { margin: 0; font-size: 17px; }
-  #thread { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; }
-  .msg { max-width: 75%; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
-  .msg.mine { align-self: flex-end; background: var(--accent-soft); }
-  .msg .meta { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
-  .msg .subject { font-weight: 600; }
-  .msg .body { white-space: pre-wrap; overflow-wrap: anywhere; }
-  #reply { border-top: 1px solid var(--line); padding: 12px 20px; background: var(--card); }
-  #reply .row { margin-top: 8px; align-items: center; } #reply .row .result { flex: 1; font-size: 13px; }
-  #compose { padding: 20px; max-width: 720px; }
-  #compose label { display: block; font-weight: 600; margin: 12px 0 4px; }
-  .hint { color: var(--muted); font-size: 13px; font-weight: 400; }
-  .deliveries { margin-top: 12px; font-size: 14px; } .deliveries li { margin: 3px 0; }
-  .empty { margin: auto; color: var(--muted); text-align: center; padding: 40px; }
-  .who-form { margin-top: 8px; display: flex; gap: 8px; } .who-form input { max-width: 280px; padding: 5px 8px; }
-  @media (max-width: 760px) { main { grid-template-columns: 1fr; height: auto; } #list { max-height: 40vh; } .msg { max-width: 92%; } }
+  .read .empty { margin: auto; }
+  .read .empty img { width: 96px; opacity: .9; display: block; margin: 0 auto 12px; }
+
+  /* ---------- compose window ---------- */
+  .compose { position: fixed; right: 24px; bottom: 0; width: min(560px, 100vw); background: var(--sheet); border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; box-shadow: 0 8px 32px rgba(23, 44, 81, .22); display: flex; flex-direction: column; z-index: 10; }
+  .compose form { display: flex; flex-direction: column; flex: 1; }
+  .compose .bar { background: var(--navy-deep); color: #E8EEF8; border-radius: 12px 12px 0 0; padding: 10px 12px 10px 16px; display: flex; align-items: center; }
+  .compose .bar b { flex: 1; font-weight: 650; }
+  .compose .bar .icon-btn { color: #A9BCD9; } .compose .bar .icon-btn:hover { background: rgba(127, 177, 219, .2); color: #fff; }
+  .field { display: flex; align-items: baseline; gap: 10px; border-bottom: 1px solid var(--line); padding: 8px 16px; }
+  .field label { color: var(--muted); font-size: 14px; min-width: 52px; }
+  .field input { flex: 1; border: 0; background: transparent; outline: none; padding: 2px 0; }
+  .compose textarea { border: 0; background: transparent; resize: none; outline: none; padding: 12px 16px; height: 260px; }
+  .compose .row { margin: 0; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
+  .hint { color: var(--muted); font-size: 12.5px; padding: 6px 16px; border-bottom: 1px solid var(--line); }
+  .deliveries { margin: 6px 0 0; padding-left: 18px; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--navy-deep); color: #E8EEF8; padding: 10px 18px; border-radius: 10px; box-shadow: 0 6px 20px rgba(23, 44, 81, .3); z-index: 20; max-width: 90vw; }
+
+  /* ---------- connecting ---------- */
+  .welcome { min-height: 100vh; display: grid; place-items: center; background: var(--navy); padding: 24px; }
+  .welcome .card { background: var(--sheet); border-radius: 16px; padding: 32px; max-width: 520px; width: 100%; }
+  .welcome img { width: 72px; height: 72px; }
+  .welcome h1 { margin: 14px 0 6px; font-size: 24px; letter-spacing: -0.01em; }
+  .welcome p, .welcome li { color: var(--muted); }
+  .welcome ol { padding-left: 20px; margin: 12px 0 18px; } .welcome li { margin: 4px 0; } .welcome li strong { color: var(--ink); }
+  .welcome input { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--paper); font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 13px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .compose { animation: rise .18s ease-out; }
+    @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+  }
+
+  /* ---------- small screens: one pane at a time ---------- */
+  @media (max-width: 820px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: 100vh; }
+    .side { flex-direction: row; align-items: center; padding: 10px 12px; gap: 10px; overflow-x: auto; }
+    .brand span, .side .label { display: none; }
+    .brand img { width: 32px; height: 32px; }
+    .side .act span { display: none; } .side .act { padding: 9px; margin: 0; }
+    .folders { flex-direction: row; } .side .bottom { margin: 0 0 0 auto; }
+    .app.reading .list, .app:not(.reading) .read { display: none; }
+    .back { display: inline-flex; }
+    .read-head, .mails { padding-left: 16px; padding-right: 16px; }
+    .replybox { margin: 16px; }
+    .mail .body, .mail .new-subject, .check { margin-left: 0; }
+    .compose { right: 0; top: 0; border-radius: 0; } .compose .bar { border-radius: 0; } .compose textarea { flex: 1; height: auto; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Ona</h1>
-  <span class="who" id="who"></span>
-  <nav>
-    <button class="quiet" id="refresh" hidden>Refresh</button>
-    <a class="button quiet" href="setup">Settings</a>
-  </nav>
-</header>
-<div id="notices"></div>
-<div id="app"><p class="empty">Loading…</p></div>
+<div id="root"><p class="empty">Loading…</p></div>
 
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
-let S = null;            // the latest status from the server
-let view = {conv: null, composing: false};
-let layoutFor = '';      // which layout is on screen, so drafts survive polling
+const ICONS = {
+  inbox: '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>',
+  sent: '<path d="M21 3 10 14"/><path d="M21 3 14 21l-4-7-7-4z"/>',
+  write: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/>',
+  back: '<path d="M15 18 9 12l6-6"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  reply: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v4"/>',
+};
+const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+
+let S = null;   // the latest status from the server
+const V = {folder: 'inbox', thread: null};
+let built = '';  // which screen is on the page, so drafts survive the polling
 
 async function api(method, path, body) {
   const res = await fetch(path, {method, cache: 'no-store', headers: {'X-Ona': '1', ...(body ? {'Content-Type': 'application/json'} : {})}, body: body ? JSON.stringify(body) : undefined});
@@ -88,15 +182,6 @@ async function api(method, path, body) {
 }
 
 // ---------- names ----------
-const npubShort = npub => npub ? `${npub.slice(0, 12)}…${npub.slice(-6)}` : '';
-// A key as people see it: its confirmed Handshake address, else a short npub (bech32 below)
-function nameOf(hex) {
-  if (S && hex === S.pubkey) return 'you';
-  return S?.contacts?.[hex] || npubShort(toNpub(hex));
-}
-// What to send to: the address if known (looked up again with DNSSEC), else the npub
-const targetOf = hex => S?.contacts?.[hex] || toNpub(hex);
-
 // bech32 for npubs (BIP-173), so the page needs no library
 const CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
 function polymod(values) {
@@ -107,225 +192,289 @@ function polymod(values) {
 }
 function toNpub(hex) {
   if (!/^[0-9a-f]{64}$/.test(hex || '')) return hex || '';
-  const bytes = hex.match(/../g).map(h => parseInt(h, 16));
   const data = []; let acc = 0, bits = 0;
-  for (const b of bytes) { acc = (acc << 8) | b; bits += 8; while (bits >= 5) { bits -= 5; data.push((acc >> bits) & 31); } }
+  for (const b of hex.match(/../g).map(h => parseInt(h, 16))) { acc = (acc << 8) | b; bits += 8; while (bits >= 5) { bits -= 5; data.push((acc >> bits) & 31); } }
   if (bits) data.push((acc << (5 - bits)) & 31);
   const hrp = 'npub', expand = [...hrp].map(c => c.charCodeAt(0) >> 5).concat([0], [...hrp].map(c => c.charCodeAt(0) & 31));
   const mod = polymod(expand.concat(data, [0, 0, 0, 0, 0, 0])) ^ 1;
-  const checksum = Array.from({length: 6}, (_, i) => (mod >> (5 * (5 - i))) & 31);
-  return hrp + '1' + data.concat(checksum).map(d => CHARSET[d]).join('');
+  return hrp + '1' + data.concat(Array.from({length: 6}, (_, i) => (mod >> (5 * (5 - i))) & 31)).map(d => CHARSET[d]).join('');
+}
+const shortNpub = hex => { const n = toNpub(hex); return `${n.slice(0, 10)}…${n.slice(-4)}`; };
+const known = hex => S.contacts?.[hex];
+const nameOf = hex => hex === S.pubkey ? 'Me' : known(hex) || shortNpub(hex);
+// Where a reply goes: the address (looked up again, with DNSSEC), else the npub
+const targetOf = hex => known(hex) || toNpub(hex);
+function avatar(hex) {
+  const name = hex === S.pubkey ? (S.address || 'me') : known(hex) || '';
+  const letter = name ? name.replace(/^_@/, '')[0].toUpperCase() : '?';
+  return `<span class="av c${parseInt(hex.slice(0, 2), 16) % 4}" aria-hidden="true">${esc(letter)}</span>`;
 }
 
-// ---------- conversations ----------
-// NIP-17: a conversation is the set of people in it (the sender and every p tag)
-function conversations() {
+// ---------- threads ----------
+// NIP-17: a conversation is the set of people in it, the sender and every p tag
+function threads() {
   const map = new Map();
   for (const m of S.messages) {
     const people = [...new Set([m.from, ...m.to])].filter(p => p !== S.pubkey).sort();
-    const key = people.length ? people.join(',') : S.pubkey;
+    const key = people.join(',') || S.pubkey;
     if (!map.has(key)) map.set(key, {key, people: people.length ? people : [S.pubkey], messages: []});
     map.get(key).messages.push(m);
   }
-  for (const c of map.values()) {
-    c.last = c.messages[c.messages.length - 1];
-    c.subject = [...c.messages].reverse().find(m => m.subject)?.subject || '';
+  for (const t of map.values()) {
+    t.last = t.messages[t.messages.length - 1];
+    t.subject = [...t.messages].reverse().find(m => m.subject)?.subject || '';
+    t.received = t.messages.filter(m => m.from !== S.pubkey);
+    t.sent = t.messages.filter(m => m.from === S.pubkey);
   }
   return [...map.values()].sort((a, b) => b.last.createdAt - a.last.createdAt);
 }
-const convTitle = c => c.people[0] === S.pubkey ? 'Notes to yourself' : c.people.map(nameOf).join(', ');
+const inFolder = (t, folder) => folder === 'sent' ? t.sent.length > 0 : t.received.length > 0;
+const title = t => t.people[0] === S.pubkey ? 'Me' : t.people.map(nameOf).join(', ');
 const readKey = key => `ona-read:${S.pubkey}:${key}`;
-const isUnread = c => c.last.from !== S.pubkey && Number(localStorage.getItem(readKey(c.key)) || 0) < c.last.createdAt;
-const markRead = c => localStorage.setItem(readKey(c.key), String(c.last.createdAt));
+const lastReceived = t => t.received.length ? t.received[t.received.length - 1].createdAt : 0;
+const isUnread = t => lastReceived(t) > Number(localStorage.getItem(readKey(t.key)) || 0);
+const markRead = t => localStorage.setItem(readKey(t.key), String(lastReceived(t)));
 
-function when(ts, long) {
+function when(ts, full) {
   const d = new Date(ts * 1000), now = new Date();
-  if (!long && d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
-  return long ? d.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : d.toLocaleDateString([], {day: 'numeric', month: 'short'});
+  const year = d.getFullYear() === now.getFullYear() ? undefined : 'numeric';
+  if (full) return d.toLocaleString([], {weekday: 'short', day: 'numeric', month: 'short', year, hour: '2-digit', minute: '2-digit'});
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  return d.toLocaleDateString([], {day: 'numeric', month: 'short', year});
 }
 
-// ---------- rendering ----------
+// ---------- screens ----------
 function render() {
-  $('who').textContent = S.connected ? (S.address || npubShort(S.npub)) : '';
-  $('refresh').hidden = !S.connected;
-  renderNotices();
-  if (!S.connected) return renderConnect();
-  if (layoutFor !== 'inbox') {
-    layoutFor = 'inbox';
-    $('app').innerHTML = `<main id="main"><section id="list"><div class="tools"><span class="status" id="status"></span><button id="new">New message</button></div><div id="convs"></div></section><section id="pane"></section></main>`;
-    $('new').onclick = () => { view = {conv: null, composing: true}; renderPane(true); renderList(); };
-  }
-  $('main').classList.toggle('with-notice', $('notices').children.length > 0);
-  const [done, total] = S.progress;
-  const failed = S.failed ? ` · ${S.failed} couldn't be opened` : '';
-  $('status').textContent = S.refreshing && total ? `Opening ${done} of ${total}…` : `${S.messages.length} message${S.messages.length === 1 ? '' : 's'}${failed}`;
-  renderList();
-  renderPane(false);
+  if (!S.connected) return renderWelcome();
+  if (built !== 'app') buildApp();
+  $('me').textContent = S.address || shortNpub(S.pubkey);
+  const all = threads();
+  const unread = all.filter(t => inFolder(t, 'inbox') && isUnread(t)).length;
+  $('n-inbox').textContent = unread || '';
+  for (const b of document.querySelectorAll('.folder[data-folder]')) b.classList.toggle('on', b.dataset.folder === V.folder);
+  renderList(all);
+  renderReading(all);
 }
 
-function renderNotices() {
+function renderWelcome() {
+  const status = S.connecting
+    ? `Waiting for Clau…${/^https:\/\//.test(S.authUrl || '') ? ` Clau asks you to approve this: <a href="${esc(S.authUrl)}" target="_blank" rel="noopener">open the approval page</a>.` : ''}`
+    : S.connectError ? `<span class="bad">${esc(S.connectError)}</span>` : '';
+  const key = `welcome:${S.connecting}:${status}`;
+  if (built === key) return;
+  const draft = $('link')?.value || '';
+  built = key;
+  $('root').innerHTML = `<div class="welcome"><div class="card">
+    <img src="ona.svg" alt="">
+    <h1>Connect Clau</h1>
+    <p>Ona reads and writes your mail with the key in Clau, which never leaves it. Connect them once:</p>
+    <ol>
+      <li>In Clau, open the <strong>Nostr</strong> page and make a <strong>bunker link</strong>. It asks for your passkey.</li>
+      <li>Paste the link below. It works once, within 10 minutes.</li>
+    </ol>
+    <form id="connect"><input id="link" placeholder="bunker://…" autocomplete="off" spellcheck="false" aria-label="Bunker link" ${S.connecting ? 'disabled' : ''}>
+      <div class="row"><span class="result" id="connect-msg">${status}</span><button class="act" ${S.connecting ? 'disabled' : ''}>Connect</button></div></form>
+  </div></div>`;
+  $('link').value = draft;
+  $('connect').onsubmit = async e => {
+    e.preventDefault();
+    try { S = await api('POST', 'api/inbox/connect', {link: $('link').value}); $('link').value = ''; render(); }
+    catch (err) { $('connect-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
+  };
+}
+
+function buildApp() {
+  built = 'app';
+  $('root').innerHTML = `<div class="app" id="app">
+    <nav class="side" aria-label="Mailboxes">
+      <a class="brand" href="./"><img src="ona.svg" alt=""><div><b>Ona</b><span id="me"></span></div></a>
+      <button class="act" id="write" aria-label="Write">${icon('write')}<span>Write</span></button>
+      <div class="folders">
+        <button class="folder" data-folder="inbox" aria-label="Inbox">${icon('inbox')}<span class="label">Inbox</span><span class="n" id="n-inbox"></span></button>
+        <button class="folder" data-folder="sent" aria-label="Sent">${icon('sent')}<span class="label">Sent</span></button>
+      </div>
+      <div class="bottom"><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
+    </nav>
+    <section class="list" aria-label="Conversations">
+      <div class="list-head"><h1 id="folder-name">Inbox</h1><span class="status" id="status"></span>
+        <button class="icon-btn" id="refresh" title="Check for new mail" aria-label="Check for new mail">${icon('refresh')}</button></div>
+      <div id="notices"></div>
+      <div class="threads" id="threads"></div>
+    </section>
+    <section class="read" id="read" aria-label="Reading"></section>
+  </div>
+  <div class="compose" id="compose" role="dialog" aria-label="New message" hidden>
+    <div class="bar"><b>New message</b><button class="icon-btn" id="compose-close" aria-label="Discard">${icon('close')}</button></div>
+    <form id="compose-form">
+      <div class="field"><label for="c-to">To</label><input id="c-to" autocomplete="off" spellcheck="false" placeholder="hola@galetaire"></div>
+      <div class="hint">Handshake addresses or npubs, separated by commas.</div>
+      <div class="field"><label for="c-subject">Subject</label><input id="c-subject" autocomplete="off"></div>
+      <textarea id="c-text" aria-label="Message"></textarea>
+      <div class="row"><span class="result" id="c-result"></span><button class="act" id="c-send">${icon('sent')}<span>Send</span></button></div>
+    </form>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>`;
+  for (const b of document.querySelectorAll('.folder[data-folder]')) b.onclick = () => { V.folder = b.dataset.folder; V.thread = null; $('app').classList.remove('reading'); render(); };
+  $('write').onclick = () => openCompose();
+  $('compose-close').onclick = () => { $('compose').hidden = true; };
+  $('compose-form').onsubmit = async e => {
+    e.preventDefault();
+    const r = await send({to: $('c-to').value, subject: $('c-subject').value, text: $('c-text').value}, $('c-send'), $('c-result'));
+    if (r) {
+      $('compose').hidden = true;
+      $('c-to').value = $('c-subject').value = $('c-text').value = '';
+      V.folder = 'sent';
+      const t = threads().find(x => x.messages.some(m => m.id === r.id));
+      if (t) openThread(t.key);
+      render();
+    }
+  };
+  $('refresh').onclick = async () => { try { S = await api('POST', 'api/inbox/refresh'); render(); } catch (e) { toast(e.message); } };
+}
+
+function openCompose() {
+  $('compose').hidden = false;
+  $('c-result').textContent = '';
+  ($('c-to').value ? $('c-text') : $('c-to')).focus();
+}
+
+function openThread(key) {
+  V.thread = key;
+  $('app').classList.add('reading');
+}
+
+function renderList(all) {
+  $('folder-name').textContent = V.folder === 'sent' ? 'Sent' : 'Inbox';
+  const [done, total] = S.progress;
+  $('status').textContent = S.refreshing && total ? `Opening ${done} of ${total}…` : S.failed ? `${S.failed} couldn't be opened` : '';
+
   const notes = [];
-  if (S.connected && !S.isOwner) notes.push(`Your key <span class="mono">${esc(npubShort(S.npub))}</span> isn't an owner of this relay, so messages to you aren't kept here. Add it on the <a href="setup">setup page</a>.`);
-  if (S.connected && !S.address) notes.push(`Set your Ona address (such as hola@galetaire) so Ona also reads your other inbox relays: <a href="#" id="set-address">set it</a>.`);
-  if (S.addressOk === false) notes.push(`<strong>${esc(S.address)}</strong>: ${esc(S.addressReason)} <a href="#" id="set-address">Change it</a>`);
-  for (const [relay, err] of Object.entries(S.relayErrors || {})) notes.push(`Couldn't read <span class="mono">${esc(relay)}</span>: ${esc(err)}`);
-  const html = notes.map(n => `<div class="notice">${n}</div>`).join('');
-  if ($('notices').innerHTML !== html) {
-    $('notices').innerHTML = html;
-    const link = $('set-address');
-    if (link) link.onclick = e => { e.preventDefault(); askAddress(); };
+  if (!S.isOwner) notes.push(`Mail to your key isn't kept here yet: add <b>${esc(shortNpub(S.pubkey))}</b> as an owner in <a href="setup">Settings</a>.`);
+  if (!S.address) notes.push(`<a href="#" data-do="address">Add your address</a> (such as hola@galetaire) so Ona also reads your other inbox relays.`);
+  if (S.addressOk === false) notes.push(`${esc(S.address)}: ${esc(S.addressReason)} <a href="#" data-do="address">Change it</a>`);
+  for (const [relay, err] of Object.entries(S.relayErrors || {})) notes.push(`Couldn't read ${esc(relay)}: ${esc(err)}`);
+  const nhtml = notes.map(n => `<div class="notice">${n}</div>`).join('');
+  if ($('notices').innerHTML !== nhtml) {
+    $('notices').innerHTML = nhtml;
+    for (const a of $('notices').querySelectorAll('[data-do="address"]')) a.onclick = e => { e.preventDefault(); askAddress(); };
+  }
+
+  const list = all.filter(t => inFolder(t, V.folder));
+  const html = list.length ? list.map(t => {
+    const mine = V.folder === 'sent';
+    const last = mine ? t.sent[t.sent.length - 1] : t.received[t.received.length - 1];
+    return `<button class="thread${t.key === V.thread ? ' on' : ''}${!mine && isUnread(t) ? ' unread' : ''}" data-key="${esc(t.key)}">
+      ${avatar(t.people[0])}
+      <span class="who">${esc(mine ? `To ${title(t)}` : title(t))}${t.messages.length > 1 ? `<span class="count">${t.messages.length}</span>` : ''}</span>
+      <span class="when">${esc(when(last.createdAt))}</span>
+      <span class="subj">${esc(t.subject || '(no subject)')}</span>
+      <span class="snip">${esc(last.content.replace(/\s+/g, ' ').slice(0, 160))}</span></button>`;
+  }).join('') : `<p class="empty">${S.refreshing ? 'Looking for mail…' : V.folder === 'sent' ? 'Nothing sent yet.' : 'No mail yet. Mail to your address lands here.'}</p>`;
+  if ($('threads').dataset.html !== html) {
+    $('threads').innerHTML = html;
+    $('threads').dataset.html = html;
+    for (const b of $('threads').querySelectorAll('.thread')) b.onclick = () => { openThread(b.dataset.key); render(); };
+  }
+}
+
+function renderReading(all) {
+  const read = $('read');
+  const t = all.find(x => x.key === V.thread);
+  if (!t) {
+    const html = `<div class="empty"><img src="ona.svg" alt="">${all.length ? 'Pick a conversation to read it.' : 'Your mail shows up here.'}</div>`;
+    if (read.dataset.key !== '' || read.dataset.html !== html) { read.dataset.key = ''; read.dataset.html = html; read.innerHTML = html; }
+    return;
+  }
+  markRead(t);
+  if (read.dataset.key !== t.key) {
+    read.dataset.key = t.key;
+    read.dataset.html = '';
+    read.innerHTML = `<div class="read-head"><button class="icon-btn back" id="back" aria-label="Back to the list">${icon('back')}</button><h2 id="r-title"></h2></div>
+      <div class="mails" id="mails"></div>
+      <div class="replybox"><button class="plain" id="reply-open">${icon('reply')} Reply</button>
+        <form class="card" id="reply" hidden><div class="to" id="reply-to"></div><textarea id="reply-text" aria-label="Reply"></textarea>
+        <div class="row"><span class="result" id="reply-result"></span><button type="button" class="plain" id="reply-cancel">Discard</button><button class="act" id="reply-send">${icon('sent')}<span>Send</span></button></div></form></div>`;
+    $('back').onclick = () => { V.thread = null; $('app').classList.remove('reading'); render(); };
+    $('reply-open').onclick = () => { $('reply').hidden = false; $('reply-open').hidden = true; $('reply-text').focus(); };
+    $('reply-cancel').onclick = () => { $('reply').hidden = true; $('reply-open').hidden = false; $('reply-text').value = ''; $('reply-result').textContent = ''; };
+    $('reply').onsubmit = async e => {
+      e.preventDefault();
+      const cur = threads().find(x => x.key === V.thread);
+      const r = await send({to: cur.people.map(targetOf).join(', '), subject: cur.subject, text: $('reply-text').value, replyTo: cur.last.id}, $('reply-send'), $('reply-result'));
+      if (r) { $('reply-cancel').onclick(); render(); }
+    };
+  }
+  $('r-title').textContent = t.subject || '(no subject)';
+  $('reply-to').textContent = `To ${t.people.map(nameOf).join(', ')}`;
+  let subject = '';
+  const html = t.messages.map((m, i) => {
+    const mine = m.from === S.pubkey;
+    const to = m.to.filter(p => p !== m.from).map(p => p === S.pubkey ? 'me' : nameOf(p)).join(', ') || 'me';
+    const changed = m.subject && subject && m.subject !== subject ? `<div class="new-subject">${esc(m.subject)}</div>` : '';
+    if (m.subject) subject = m.subject;
+    const check = !mine && !known(m.from) && i === t.messages.findIndex(x => x.from === m.from)
+      ? `<form class="check" data-key="${esc(m.from)}"><span>Who is this? Ona can check their address:</span><input placeholder="hola@their-name" autocomplete="off" spellcheck="false" aria-label="Their address"><button class="plain">Check</button></form>` : '';
+    return `<article class="mail${mine ? ' mine' : ''}"><header>${avatar(m.from)}
+        <span class="from" title="${esc(toNpub(m.from))}">${esc(mine ? 'Me' : nameOf(m.from))}</span>
+        <span class="date">${esc(when(m.createdAt, true))}</span>
+        <span class="to">to ${esc(to)}</span></header>${changed}
+      <div class="body">${esc(m.content)}</div>${check}</article>`;
+  }).join('');
+  if (read.dataset.html !== html) {
+    read.dataset.html = html;
+    $('mails').innerHTML = html;
+    for (const f of $('mails').querySelectorAll('form.check')) f.onsubmit = async e => {
+      e.preventDefault();
+      try { S = await api('POST', 'api/inbox/contacts', {pubkey: f.dataset.key, address: f.querySelector('input').value}); toast(`Confirmed: that's ${S.contacts[f.dataset.key]}.`); render(); }
+      catch (err) { toast(err.message); }
+    };
   }
 }
 
 async function askAddress() {
-  const address = prompt('Your Ona address, e.g. hola@galetaire. Its _nostr record must have the key Clau signs with.', S.address || '');
+  const address = prompt('Your address, such as hola@galetaire. Its _nostr record must have the key Clau signs with.', S.address || '');
   if (address === null) return;
-  try { S = await api('PUT', 'api/inbox/address', {address}); render(); }
-  catch (e) { alert(e.message); }
+  try { S = await api('PUT', 'api/inbox/address', {address}); render(); toast(address ? `Your address is ${S.address}.` : 'Address removed.'); }
+  catch (e) { toast(e.message); }
 }
 
-function renderConnect() {
-  layoutFor = 'connect';
-  const waiting = S.connecting
-    ? `<p><strong>Waiting for Clau…</strong> ${/^https:\/\//.test(S.authUrl || '') ? `Clau asks you to approve this: <a href="${esc(S.authUrl)}" target="_blank" rel="noopener">open the approval page</a>.` : ''}</p>`
-    : '';
-  const html = `<div class="card">
-    <h2>Connect Clau</h2>
-    <p>Ona reads and sends your messages with the key in Clau, which never leaves it. Connect them once:</p>
-    <ol>
-      <li>In Clau, open the <strong>Nostr</strong> page and make a <strong>bunker link</strong> (it asks for your passkey).</li>
-      <li>Paste the link here. It works once, within 10 minutes.</li>
-    </ol>
-    <form id="connect-form" class="row"><input id="link" class="mono" placeholder="bunker://…" autocomplete="off" spellcheck="false" ${S.connecting ? 'disabled' : ''}><button ${S.connecting ? 'disabled' : ''}>Connect</button></form>
-    ${waiting}
-    ${S.connectError ? `<p class="bad">${esc(S.connectError)}</p>` : ''}
-  </div>`;
-  if ($('app').dataset.html !== html) {
-    const draft = $('link')?.value || '';
-    $('app').innerHTML = html;
-    $('app').dataset.html = html;
-    $('link').value = draft;
-    $('connect-form').onsubmit = async e => {
-      e.preventDefault();
-      try { S = await api('POST', 'api/inbox/connect', {link: $('link').value}); $('link').value = ''; render(); }
-      catch (err) { alert(err.message); }
-    };
-  }
+let toastTimer;
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 5000);
 }
 
-function renderList() {
-  const convs = conversations();
-  if (!view.conv && !view.composing && convs.length) view.conv = convs[0].key;
-  const html = convs.length ? convs.map(c => `<button class="conv${c.key === view.conv && !view.composing ? ' active' : ''}${isUnread(c) ? ' unread' : ''}" data-key="${esc(c.key)}">
-      <div class="top"><span class="name">${esc(convTitle(c))}</span><span class="when">${esc(when(c.last.createdAt))}</span></div>
-      <div class="snippet">${c.subject ? `${esc(c.subject)} — ` : ''}${esc(c.last.content.slice(0, 140))}</div></button>`).join('')
-    : `<p class="empty">${S.refreshing ? 'Looking for messages…' : 'No messages yet.'}</p>`;
-  if ($('convs').innerHTML !== html) {
-    $('convs').innerHTML = html;
-    for (const b of $('convs').querySelectorAll('.conv')) b.onclick = () => { view = {conv: b.dataset.key, composing: false}; renderPane(true); renderList(); };
-  }
-}
-
-function renderPane(force) {
-  const pane = $('pane');
-  if (view.composing) {
-    if (force || pane.dataset.mode !== 'compose') {
-      pane.dataset.mode = 'compose';
-      pane.innerHTML = `<div class="head"><h2>New message</h2></div><form id="compose">
-        <label for="to">To <span class="hint">— Handshake addresses (hola@galetaire) or npubs, separated by commas</span></label>
-        <input id="to" autocomplete="off" spellcheck="false" placeholder="hola@galetaire">
-        <label for="subject">Subject <span class="hint">— optional</span></label>
-        <input id="subject" autocomplete="off">
-        <label for="text">Message</label>
-        <textarea id="text" rows="8"></textarea>
-        <div class="row"><button id="send">Send</button></div>
-        <div id="sent"></div></form>`;
-      $('compose').onsubmit = async e => {
-        e.preventDefault();
-        const ok = await send({to: $('to').value, subject: $('subject').value, text: $('text').value}, $('send'), $('sent'));
-        if (ok) { $('text').value = ''; $('subject').value = ''; }
-      };
-      $('to').focus();
-    }
-    return;
-  }
-  const c = conversations().find(x => x.key === view.conv);
-  if (!c) {
-    pane.dataset.mode = 'empty';
-    pane.innerHTML = `<p class="empty">${S.messages.length ? 'Pick a conversation.' : 'Messages sent to your address show up here.'}</p>`;
-    return;
-  }
-  markRead(c);
-  if (force || pane.dataset.mode !== 'thread' || pane.dataset.key !== c.key) {
-    pane.dataset.mode = 'thread'; pane.dataset.key = c.key; pane.dataset.html = '';
-    pane.innerHTML = `<div class="head"><h2 id="thread-title"></h2><div id="thread-who"></div></div><div id="thread"></div>
-      <form id="reply"><textarea id="reply-text" rows="3" placeholder="Reply…"></textarea><div class="row"><span class="result" id="reply-result"></span><button id="reply-send">Send</button></div></form>`;
-    $('reply').onsubmit = async e => {
-      e.preventDefault();
-      const conv = conversations().find(x => x.key === view.conv);
-      const ok = await send({to: conv.people.map(targetOf).join(', '), subject: conv.subject, text: $('reply-text').value, replyTo: conv.last.id}, $('reply-send'), $('reply-result'));
-      if (ok) $('reply-text').value = '';
-    };
-  }
-  $('thread-title').textContent = convTitle(c) + (c.subject ? ` · ${c.subject}` : '');
-  // Senders known only by key: offer to confirm who they are
-  const unknown = c.people.filter(p => p !== S.pubkey && !S.contacts[p]);
-  const whoHtml = unknown.map(p => `<form class="who-form" data-key="${esc(p)}"><span class="hint mono" title="${esc(toNpub(p))}">${esc(npubShort(toNpub(p)))}</span><input placeholder="Their address, to check" autocomplete="off" spellcheck="false"><button class="quiet">Check</button></form>`).join('');
-  if ($('thread-who').dataset.html !== whoHtml) {
-    $('thread-who').innerHTML = whoHtml; $('thread-who').dataset.html = whoHtml;
-    for (const f of $('thread-who').querySelectorAll('form')) f.onsubmit = async e => {
-      e.preventDefault();
-      try { S = await api('POST', 'api/inbox/contacts', {pubkey: f.dataset.key, address: f.querySelector('input').value}); render(); }
-      catch (err) { alert(err.message); }
-    };
-  }
-  let lastSubject = '';
-  const html = c.messages.map(m => {
-    const subject = m.subject && m.subject !== lastSubject ? `<div class="subject">${esc(m.subject)}</div>` : '';
-    if (m.subject) lastSubject = m.subject;
-    const mine = m.from === S.pubkey;
-    return `<div class="msg${mine ? ' mine' : ''}"><div class="meta">${mine ? 'You' : esc(nameOf(m.from))} · ${esc(when(m.createdAt, true))}</div>${subject}<div class="body">${esc(m.content)}</div></div>`;
-  }).join('');
-  if (pane.dataset.html !== html) {
-    pane.dataset.html = html;
-    $('thread').innerHTML = html;
-    $('thread').scrollTop = $('thread').scrollHeight;
-  }
-}
-
+// Sends; returns the result when at least one recipient's relay took it
 async function send(body, button, out) {
-  if (!body.text.trim()) { out.innerHTML = '<span class="bad">Write something first.</span>'; return false; }
+  if (!body.text.trim()) { out.innerHTML = '<span class="bad">Write something first.</span>'; return null; }
   button.disabled = true;
-  out.innerHTML = '<span class="muted">Looking up the names and sealing the message through Clau…</span>';
+  out.textContent = 'Looking up the names and sealing it through Clau…';
   try {
     const r = await api('POST', 'api/inbox/send', body);
-    const lines = r.deliveries.map(d => {
-      const ok = d.results.filter(x => x.ok).length;
-      const failures = d.results.filter(x => !x.ok).map(x => `${esc(x.relay)}: ${esc(x.message)}`).join('; ');
-      return `<li>${ok ? '✓' : '✗'} <strong>${esc(d.label)}</strong> — ${ok} of ${d.results.length} relay${d.results.length === 1 ? '' : 's'}${failures ? ` <span class="bad">(${failures})</span>` : ''}</li>`;
-    }).join('');
-    out.innerHTML = `<p>${r.delivered ? 'Sent.' : '<span class="bad">No recipient relay took it.</span>'}</p><ul class="deliveries">${lines}</ul>`;
+    const others = r.deliveries.filter(d => d.label !== 'your copy');
+    const failed = others.filter(d => !d.results.some(x => x.ok));
+    if (failed.length) {
+      out.innerHTML = `<span class="bad">Not delivered to ${failed.map(d => esc(d.label)).join(', ')}:</span><ul class="deliveries">${failed.flatMap(d => d.results.map(x => `<li>${esc(x.relay)}: ${esc(x.message)}</li>`)).join('')}</ul>`;
+    } else {
+      out.textContent = '';
+      toast(`Sent to ${others.map(d => d.label).join(', ')}.`);
+    }
     S = await api('GET', 'api/inbox');
-    if (view.composing && r.delivered) {
-      const convs = conversations();
-      const sent = convs.find(c => c.messages.some(m => m.id === r.id));
-      if (sent) view = {conv: sent.key, composing: false};
-      render(); renderPane(true); renderList();
-    } else render();
-    return r.delivered;
+    return r.delivered ? r : null;
   } catch (e) {
     out.innerHTML = `<span class="bad">${esc(e.message)}</span>`;
-    return false;
+    return null;
   } finally {
     button.disabled = false;
   }
 }
 
-$('refresh').onclick = async () => { try { S = await api('POST', 'api/inbox/refresh'); render(); } catch (e) { alert(e.message); } };
-
 async function poll() {
   try { S = await api('GET', 'api/inbox'); render(); }
-  catch (e) { $('app').innerHTML = `<p class="empty bad">${esc(e.message)}</p>`; layoutFor = ''; }
+  catch (e) { $('root').innerHTML = `<p class="empty bad">${esc(e.message)}</p>`; built = ''; }
   setTimeout(poll, S && (S.connecting || S.refreshing) ? 2000 : 10000);
 }
 poll();

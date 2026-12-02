@@ -157,3 +157,22 @@ func TestAdminOnlyThroughUmbrel(t *testing.T) {
 		t.Errorf("GET / through Umbrel: %d", code)
 	}
 }
+
+// The logo the pages show is the store icon
+func TestLogoMatchesStoreIcon(t *testing.T) {
+	icon, err := os.ReadFile(filepath.Join("..", "..", "ona-inbox", "ona.svg"))
+	if err != nil {
+		t.Skip("ona-inbox/ona.svg isn't here (building outside the repository)")
+	}
+	if string(icon) != string(logo) {
+		t.Fatal("packages/ona-relay/ona.svg differs from ona-inbox/ona.svg: copy the store icon over")
+	}
+	f := newAdmin(t, true)
+	req := httptest.NewRequest("GET", "/ona.svg", nil)
+	req.RemoteAddr = "127.0.0.1:5555"
+	rec := httptest.NewRecorder()
+	f.admin.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" {
+		t.Fatalf("GET /ona.svg: %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}

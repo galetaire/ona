@@ -25,6 +25,12 @@ var adminPage []byte
 //go:embed inbox.html
 var inboxPage []byte
 
+// The app's logo, the same file as the store icon (ona-inbox/ona.svg; a test
+// checks they match)
+//
+//go:embed ona.svg
+var logo []byte
+
 type Admin struct {
 	settings *SettingsStore
 	rules    *Rules
@@ -95,6 +101,10 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/" && r.Method == http.MethodGet && a.inbox != nil:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(inboxPage)
+	case (r.URL.Path == "/ona.svg" || r.URL.Path == "/favicon.ico") && r.Method == http.MethodGet:
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Header().Set("Cache-Control", "max-age=3600")
+		w.Write(logo)
 	case (r.URL.Path == "/setup" || r.URL.Path == "/") && r.Method == http.MethodGet:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(adminPage)
