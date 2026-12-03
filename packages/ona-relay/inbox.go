@@ -104,9 +104,12 @@ type Inbox struct {
 	authURL     string
 	connectErr  string
 	selfCheck   *Resolution
-	messages    map[string]Message       // by rumor id
-	opened      map[string]bool          // wrap ids already opened (or failed)
-	localWraps  map[string][]nostr.Event // rumor id -> its wraps in this relay's store
+	messages    map[string]Message         // by rumor id
+	opened      map[string]bool            // wrap ids already opened (or failed)
+	localWraps  map[string][]nostr.Event   // rumor id -> its wraps in this relay's store
+	drafts      map[string]Draft           // by draft id (drafts.go)
+	draftEvent  map[string]string          // draft id -> the event last opened or saved
+	draftAt     map[string]nostr.Timestamp // draft id -> its last created_at
 	lastExpire  time.Time
 	failed      int
 	refreshing  bool
@@ -148,6 +151,7 @@ func (in *Inbox) statePath() string { return filepath.Join(in.dataDir, "inbox.js
 func (in *Inbox) reset() {
 	in.messages, in.opened, in.relayErrors = map[string]Message{}, map[string]bool{}, map[string]string{}
 	in.localWraps = map[string][]nostr.Event{}
+	in.drafts, in.draftEvent, in.draftAt = map[string]Draft{}, map[string]string{}, map[string]nostr.Timestamp{}
 	in.failed, in.progress, in.lastLocal, in.lastRemote, in.selfCheck = 0, [2]int{}, time.Time{}, time.Time{}, nil
 }
 
@@ -339,6 +343,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 			local[ev.ID] = true
 		}
 	}
+	in.loadDrafts(ctx, signer)
 	in.mu.Lock()
 	in.lastLocal = time.Now()
 	address := in.state.Address
@@ -473,6 +478,7 @@ type InboxStatus struct {
 	ConnectErr  string            `json:"connectError,omitempty"`
 	TestKey     bool              `json:"testKey,omitempty"`
 	Marks       map[string]Mark   `json:"marks"`
+	Drafts      []Draft           `json:"drafts"`
 	Address     string            `json:"address"`
 	AddressOK   *bool             `json:"addressOk,omitempty"`
 	AddressWhy  string            `json:"addressReason,omitempty"`
@@ -489,7 +495,7 @@ func (in *Inbox) Status() InboxStatus {
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address,
 		Refreshing: in.refreshing, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
-		Contacts: map[string]string{}, Messages: []Message{}, Marks: map[string]Mark{}}
+		Contacts: map[string]string{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}
@@ -536,6 +542,8 @@ type SendRequest struct {
 	Subject string `json:"subject"`
 	Text    string `json:"text"`
 	ReplyTo string `json:"replyTo"`
+	// The draft this was written in, deleted once it's sent
+	Draft string `json:"draft"`
 }
 
 type RelayResult struct {
@@ -771,6 +779,11 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		}
 	}
 	result.Deliveries = append([]Delivery{self}, result.Deliveries...)
+	if result.Delivered && req.Draft != "" {
+		if err := in.DeleteDraft(ctx, req.Draft); err != nil {
+			log.Printf("Deleting the draft of a sent message: %v", err)
+		}
+	}
 	return result, nil
 }
 

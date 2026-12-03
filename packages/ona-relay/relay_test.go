@@ -60,6 +60,8 @@ func TestWriteRules(t *testing.T) {
 		{"a NIP-46 request to the owner", signed(t, other, nostr.Event{Kind: kindNostrConnect, Tags: nostr.Tags{{"p", owner.pk}}}), ""},
 		{"a NIP-46 answer from the owner", signed(t, owner, nostr.Event{Kind: kindNostrConnect, Tags: nostr.Tags{{"p", other.pk}}}), ""},
 		{"NIP-46 between strangers", signed(t, other, nostr.Event{Kind: kindNostrConnect, Tags: nostr.Tags{{"p", newKey().pk}}}), "blocked:"},
+		{"the owner's draft", signed(t, owner, nostr.Event{Kind: kindDraft, Tags: nostr.Tags{{"d", "abcdef12"}}, Content: "sealed"}), ""},
+		{"someone else's draft", signed(t, other, nostr.Event{Kind: kindDraft, Tags: nostr.Tags{{"d", "abcdef12"}}}), "blocked:"},
 		{"a note, even from the owner", signed(t, owner, nostr.Event{Kind: 1, Content: "hi"}), "blocked:"},
 		{"a NIP-04 message to the owner", signed(t, other, nostr.Event{Kind: 4, Tags: nostr.Tags{{"p", owner.pk}}}), "blocked:"},
 	}
@@ -124,6 +126,10 @@ func TestReadRules(t *testing.T) {
 		{"wraps for two keys", owner.pk, nostr.Filter{Kinds: wraps, Tags: nostr.TagMap{"p": {owner.pk, other.pk}}}, "restricted:"},
 		{"no kinds: could match wraps", "", nostr.Filter{Authors: []string{owner.pk}}, "auth-required:"},
 		{"wraps by id", other.pk, nostr.Filter{IDs: []string{"00"}, Kinds: wraps}, "restricted:"},
+		{"own drafts, signed in", owner.pk, nostr.Filter{Kinds: []int{kindDraft}, Authors: []string{owner.pk}}, ""},
+		{"drafts, not signed in", "", nostr.Filter{Kinds: []int{kindDraft}, Authors: []string{owner.pk}}, "auth-required:"},
+		{"someone else's drafts", other.pk, nostr.Filter{Kinds: []int{kindDraft}, Authors: []string{owner.pk}}, "restricted:"},
+		{"drafts by anyone", owner.pk, nostr.Filter{Kinds: []int{kindDraft}}, "restricted:"},
 		{"an inbox list, not signed in", "", nostr.Filter{Kinds: []int{kindInboxList}, Authors: []string{owner.pk}}, ""},
 		{"NIP-46 traffic, not signed in", "", nostr.Filter{Kinds: []int{kindNostrConnect}, Tags: nostr.TagMap{"p": {other.pk}}}, ""},
 	}
@@ -164,7 +170,7 @@ func TestOwners(t *testing.T) {
 
 func startRelay(t *testing.T, owners ...string) string {
 	t.Helper()
-	db := &slicestore.SliceStore{}
+	db := testStore{&slicestore.SliceStore{}}
 	db.Init()
 	relay := buildRelay("", NewRules(owners, 0))
 	attachStore(relay, db)

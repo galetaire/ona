@@ -41,11 +41,11 @@ function themeToggle(button) {
     --navy: #203864; --navy-deep: #172C51; --orange: #ED7D31; --sky: #7FB1DB; --peach: #FBE5D6;
     --ink: #1B2A44; --muted: #5B6B85; --line: #DCE3EE; --paper: #F4F7FB; --sheet: #FFFFFF;
     --select: #E3EEF9; --mine: #FDF1E8; --bad: #B42318; --warn: #FFF4E8;
-    --side-ink: #E8EEF8; --side-muted: #A9BCD9;
+    --side-ink: #E8EEF8; --side-muted: #A9BCD9; --draft: #B4501B;
     --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   }
   :root[data-theme="dark"] { color-scheme: dark; --ink: #E6ECF5; --muted: #9AACC6; --line: #2A3B5C; --paper: #121C30; --sheet: #172440;
-      --select: #24385C; --mine: #2C2A3A; --bad: #F97066; --warn: #2E2618; --navy: #0C1629; --navy-deep: #0A1323; }
+      --select: #24385C; --mine: #2C2A3A; --bad: #F97066; --warn: #2E2618; --navy: #0C1629; --navy-deep: #0A1323; --draft: #F59A5B; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { height: 100%; }
@@ -86,6 +86,10 @@ function themeToggle(button) {
   .list-head .status { color: var(--muted); font-size: 13px; margin-left: auto; }
   .notice { margin: 0 12px 10px; padding: 9px 12px; background: var(--warn); border-left: 3px solid var(--orange); border-radius: 6px; font-size: 13.5px; }
   .notice a { color: inherit; font-weight: 600; }
+  .search { margin: 0 12px 10px; display: flex; align-items: center; gap: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; color: var(--muted); }
+  .search:focus-within { border-color: var(--sky); }
+  .search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--ink); }
+  .draft-tag { color: var(--draft); font-weight: 650; margin-right: 6px; }
   .folder-note { display: flex; align-items: center; gap: 10px; margin: 0 12px 10px; padding: 8px 12px; background: var(--paper); border-radius: 8px; font-size: 13.5px; color: var(--muted); }
   .folder-note span { flex: 1; }
   .folder-note .plain { padding: 4px 12px; font-size: 13.5px; }
@@ -145,6 +149,8 @@ function themeToggle(button) {
   .compose form { display: flex; flex-direction: column; flex: 1; }
   .compose .bar { background: var(--navy-deep); color: #E8EEF8; border-radius: 12px 12px 0 0; padding: 10px 12px 10px 16px; display: flex; align-items: center; }
   .compose .bar b { flex: 1; font-weight: 650; }
+  .compose .bar .saved { font-size: 12.5px; color: #A9BCD9; margin-right: 6px; }
+  .replybox .saved { font-size: 12.5px; color: var(--muted); }
   .compose .bar .icon-btn { color: #A9BCD9; } .compose .bar .icon-btn:hover { background: rgba(127, 177, 219, .2); color: #fff; }
   .field { display: flex; align-items: baseline; gap: 10px; border-bottom: 1px solid var(--line); padding: 8px 16px; }
   .field label { color: var(--muted); font-size: 14px; min-width: 52px; }
@@ -211,11 +217,13 @@ const ICONS = {
   trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
   unread: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   restore: '<path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  draft: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h4"/>',
 };
 const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
 let S = null;   // the latest status from the server
-const V = {folder: 'inbox', thread: null};
+const V = {folder: 'inbox', thread: null, query: '', before: 'inbox', composeReplyTo: ''};
 let built = '';  // which screen is on the page, so drafts survive the polling
 
 async function api(method, path, body) {
@@ -285,7 +293,7 @@ const title = t => t.people[0] === S.pubkey ? 'Me' : t.people.map(nameOf).join('
 // ---------- folders ----------
 // Each message's folder (archive or trash), read and starred marks are kept
 // on the server (marks.go), so every device sees the same.
-const FOLDERS = {inbox: 'Inbox', starred: 'Starred', sent: 'Sent', archive: 'Archive', trash: 'Trash'};
+const FOLDERS = {inbox: 'Inbox', starred: 'Starred', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', search: 'Search'};
 const mk = m => S.marks[m.id] || {};
 const fromOthers = m => m.from !== S.pubkey;
 // The messages of t that show in folder, or null when t isn't in it. Trash
@@ -297,6 +305,8 @@ function shown(t, folder) {
     return gone.length ? gone : null;
   }
   const live = t.messages.filter(m => mk(m).folder !== 'trash');
+  if (folder === 'search') return live.length && matches(t, live) ? live : null;
+  if (folder === 'drafts') return null; // drafts aren't conversations
   const inInbox = live.some(m => fromOthers(m) && !mk(m).folder);
   const yes = folder === 'inbox' ? inInbox
     : folder === 'sent' ? live.some(m => !fromOthers(m))
@@ -305,6 +315,104 @@ function shown(t, folder) {
   return yes ? live : null;
 }
 const unreadIn = list => list.filter(m => fromOthers(m) && !mk(m).read);
+
+// ---------- search ----------
+// Every word must appear somewhere in the conversation: its subject, the
+// people's names, addresses and npubs, or the text. Accents don't count.
+const fold = s => String(s || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+function matches(t, list) {
+  const words = fold(V.query).split(/\s+/).filter(Boolean);
+  if (!words.length) return false;
+  const hay = fold([t.subject, ...t.people.map(p => `${nameOf(p)} ${known(p) || ''} ${toNpub(p)}`),
+    ...list.map(m => `${m.subject || ''} ${m.content}`)].join('\n'));
+  return words.every(w => hay.includes(w));
+}
+function setQuery(q) {
+  V.query = q;
+  if (q.trim()) {
+    if (V.folder !== 'search') V.before = V.folder;
+    V.folder = 'search';
+  } else if (V.folder === 'search') {
+    V.folder = V.before;
+  }
+  render();
+}
+
+// ---------- drafts ----------
+// Drafts save themselves two seconds after you stop typing, encrypted to
+// yourself through Clau (drafts.go). Each compose window or reply box gets a
+// saver; an old one finishes saving on its own.
+const draftOf = t => (S.drafts || []).find(d => d.replyTo && t.messages.some(m => m.id === d.replyTo));
+function keepDraft(d) { S.drafts = [d, ...(S.drafts || []).filter(x => x.id !== d.id)]; render(); }
+function forgetDraft(id) { S.drafts = (S.drafts || []).filter(x => x.id !== id); render(); }
+function draftSaver(id, show) {
+  let timer = null, pending = null, running = null;
+  const s = {
+    get id() { return id; },
+    // d: what's written now; saved shortly, or deleted if it's all empty
+    changed(d) { pending = d; clearTimeout(timer); timer = setTimeout(s.flush, 2000); },
+    flush() { clearTimeout(timer); if (pending && !running) running = run(); return running || Promise.resolve(); },
+    // Stops saving (before sending or discarding); resolves with the id
+    async hold() { clearTimeout(timer); pending = null; while (running) await running; return id; },
+    async discard() {
+      const was = await s.hold();
+      id = '';
+      if (was) { try { await api('POST', 'api/inbox/drafts/delete', {draft: was}); } catch (e) {} forgetDraft(was); }
+    },
+  };
+  async function run() {
+    while (pending) {
+      const d = pending;
+      pending = null;
+      try {
+        if (!d.to.trim() && !d.subject.trim() && !d.text.trim()) {
+          if (id) { const gone = id; id = ''; await api('POST', 'api/inbox/drafts/delete', {draft: gone}); forgetDraft(gone); }
+          show('', s);
+        } else {
+          show('Saving…', s);
+          const saved = await api('POST', 'api/inbox/drafts', {...d, draft: id});
+          id = saved.id;
+          keepDraft(saved);
+          show('Draft saved', s);
+        }
+      } catch (e) { show(`Couldn't save the draft: ${e.message}`, s); }
+    }
+    running = null;
+  }
+  return s;
+}
+const showCompose = (text, saver) => { if (saver === composeSaver) $('c-saved').textContent = text; };
+const showReply = (text, saver) => { if (saver === replySaver && $('reply-saved')) $('reply-saved').textContent = text; };
+let composeSaver = draftSaver('', showCompose), replySaver = draftSaver('', showReply);
+addEventListener('pagehide', () => { composeSaver.flush(); replySaver.flush(); });
+
+// Opens a draft: a reply in its conversation, anything else in the compose window
+async function openDraft(id) {
+  const d = (S.drafts || []).find(x => x.id === id);
+  if (!d) return;
+  const t = d.replyTo && threads().find(x => x.messages.some(m => m.id === d.replyTo));
+  const folder = t && ['inbox', 'archive', 'sent', 'starred'].find(f => shown(t, f));
+  if (folder) {
+    V.folder = folder;
+    openThread(t.key);
+    render();
+    return;
+  }
+  composeSaver.flush();
+  composeSaver = draftSaver(d.id, showCompose);
+  V.composeReplyTo = d.replyTo || '';
+  $('c-to').value = d.to;
+  $('c-subject').value = d.subject || '';
+  $('c-text').value = d.text;
+  openCompose();
+}
+const composeNow = () => ({to: $('c-to').value, subject: $('c-subject').value, text: $('c-text').value, replyTo: V.composeReplyTo});
+function clearCompose() {
+  composeSaver = draftSaver('', showCompose);
+  V.composeReplyTo = '';
+  $('c-to').value = $('c-subject').value = $('c-text').value = '';
+  $('c-saved').textContent = $('c-result').textContent = '';
+}
 
 // Changes marks at once on the page, then on the server
 async function setMarks(list, change, redraw = true) {
@@ -396,6 +504,7 @@ function render() {
   if (open && unreadIn(open.list).length) setMarks(unreadIn(open.list), {read: true}, false);
   const unread = all.filter(t => { const list = shown(t, 'inbox'); return list && unreadIn(list).length; }).length;
   $('n-inbox').textContent = unread || '';
+  $('n-drafts').textContent = S.drafts?.length || '';
   for (const b of document.querySelectorAll('.folder[data-folder]')) b.classList.toggle('on', b.dataset.folder === V.folder);
   renderList(all);
   renderReading(all);
@@ -438,6 +547,7 @@ function buildApp() {
         <button class="folder" data-folder="inbox" aria-label="Inbox">${icon('inbox')}<span class="label">Inbox</span><span class="n" id="n-inbox"></span></button>
         <button class="folder" data-folder="starred" aria-label="Starred">${icon('star')}<span class="label">Starred</span></button>
         <button class="folder" data-folder="sent" aria-label="Sent">${icon('sent')}<span class="label">Sent</span></button>
+        <button class="folder" data-folder="drafts" aria-label="Drafts">${icon('draft')}<span class="label">Drafts</span><span class="n" id="n-drafts"></span></button>
         <button class="folder" data-folder="archive" aria-label="Archive">${icon('archive')}<span class="label">Archive</span></button>
         <button class="folder" data-folder="trash" aria-label="Trash">${icon('trash')}<span class="label">Trash</span></button>
       </div>
@@ -446,6 +556,7 @@ function buildApp() {
     <section class="list" aria-label="Conversations">
       <div class="list-head"><h1 id="folder-name">Inbox</h1><span class="status" id="status"></span>
         <button class="icon-btn" id="refresh" title="Check for new mail" aria-label="Check for new mail">${icon('refresh')}</button></div>
+      <label class="search">${icon('search')}<input id="q" type="search" placeholder="Search mail" aria-label="Search mail" title="Search mail (/)" autocomplete="off" spellcheck="false"></label>
       <div id="notices"></div>
       <div id="folder-note"></div>
       <div class="threads" id="threads"></div>
@@ -453,26 +564,44 @@ function buildApp() {
     <section class="read" id="read" aria-label="Reading"></section>
   </div>
   <div class="compose" id="compose" role="dialog" aria-label="New message" hidden>
-    <div class="bar"><b>New message</b><button class="icon-btn" id="compose-close" aria-label="Discard">${icon('close')}</button></div>
+    <div class="bar"><b>New message</b><span class="saved" id="c-saved" role="status"></span><button class="icon-btn" id="compose-close" aria-label="Save and close" title="Save and close">${icon('close')}</button></div>
     <form id="compose-form">
       <div class="field"><label for="c-to">To</label><input id="c-to" autocomplete="off" spellcheck="false" placeholder="hola@galetaire"></div>
       <div class="hint">Handshake addresses or npubs, separated by commas.</div>
       <div class="field"><label for="c-subject">Subject</label><input id="c-subject" autocomplete="off"></div>
       <textarea id="c-text" aria-label="Message"></textarea>
-      <div class="row"><span class="result" id="c-result"></span><button class="act" id="c-send">${icon('sent')}<span>Send</span></button></div>
+      <div class="row"><span class="result" id="c-result"></span><button type="button" class="icon-btn" id="c-discard" aria-label="Discard draft" title="Discard draft">${icon('trash')}</button><button class="act" id="c-send">${icon('sent')}<span>Send</span></button></div>
     </form>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>`;
-  for (const b of document.querySelectorAll('.folder[data-folder]')) b.onclick = () => { V.folder = b.dataset.folder; closeThread(); };
+  for (const b of document.querySelectorAll('.folder[data-folder]')) b.onclick = () => { $('q').value = V.query = ''; V.folder = b.dataset.folder; closeThread(); };
+  $('q').oninput = () => setQuery($('q').value);
+  $('q').onkeydown = e => { if (e.key === 'Escape') { $('q').value = ''; setQuery(''); } };
   themeToggle($('theme'));
   $('write').onclick = () => openCompose();
-  $('compose-close').onclick = () => { $('compose').hidden = true; };
+  for (const id of ['c-to', 'c-subject', 'c-text']) $(id).oninput = () => composeSaver.changed(composeNow());
+  // Closing keeps the draft; the bin deletes it
+  $('compose-close').onclick = async () => {
+    $('compose').hidden = true;
+    const saver = composeSaver;
+    await saver.flush();
+    if (saver === composeSaver && $('compose').hidden) clearCompose();
+  };
+  $('c-discard').onclick = async () => {
+    const saver = composeSaver;
+    $('compose').hidden = true;
+    clearCompose();
+    await saver.discard();
+    toast('Draft discarded.');
+  };
   $('compose-form').onsubmit = async e => {
     e.preventDefault();
-    const r = await send({to: $('c-to').value, subject: $('c-subject').value, text: $('c-text').value}, $('c-send'), $('c-result'));
+    const draft = await composeSaver.hold();
+    const r = await send({...composeNow(), draft}, $('c-send'), $('c-result'));
     if (r) {
+      if (draft) forgetDraft(draft);
       $('compose').hidden = true;
-      $('c-to').value = $('c-subject').value = $('c-text').value = '';
+      clearCompose();
       V.folder = 'sent';
       const t = threads().find(x => x.messages.some(m => m.id === r.id));
       if (t) openThread(t.key);
@@ -514,7 +643,19 @@ const EMPTY = {
   sent: 'Nothing sent yet.',
   archive: 'Nothing archived. Archiving takes a conversation out of your Inbox without deleting it.',
   trash: 'Trash is empty.',
+  drafts: 'No drafts. What you write saves itself here until you send it.',
+  search: 'Nothing matches. Search looks at subjects, messages and names, in every folder but Trash.',
 };
+
+function draftRows() {
+  const ds = S.drafts || [];
+  return ds.length ? ds.map(d => `<button class="thread" data-draft="${esc(d.id)}">
+      <span class="av c3" aria-hidden="true">${icon('draft')}</span>
+      <span class="who"><span class="draft-tag">Draft</span>${esc(d.to.trim() ? `To ${d.to}` : '(no recipient yet)')}</span>
+      <span class="when">${esc(when(d.updatedAt))}</span>
+      <span class="subj">${esc(d.subject || '(no subject)')}</span>
+      <span class="snip">${esc(d.text.replace(/\s+/g, ' ').slice(0, 160))}</span></button>`).join('') : `<p class="empty">${EMPTY.drafts}</p>`;
+}
 
 function renderList(all) {
   $('folder-name').textContent = FOLDERS[V.folder];
@@ -540,14 +681,14 @@ function renderList(all) {
     $('folder-note').innerHTML = note;
     if (trashed) $('empty-trash').onclick = emptyTrash;
   }
-  const html = rows.length ? rows.map(({t, list}) => {
+  const html = V.folder === 'drafts' ? draftRows() : rows.length ? rows.map(({t, list}) => {
     const mine = V.folder === 'sent';
     const pick = mine ? list.filter(m => !fromOthers(m)) : list;
     const last = pick[pick.length - 1];
     const starred = list.some(m => mk(m).starred);
     return `<button class="thread${t.key === V.thread ? ' on' : ''}${!mine && unreadIn(list).length ? ' unread' : ''}" data-key="${esc(t.key)}">
       ${avatar(t.people[0])}
-      <span class="who">${esc(mine ? `To ${title(t)}` : title(t))}${list.length > 1 ? `<span class="count">${list.length}</span>` : ''}</span>
+      <span class="who">${draftOf(t) ? '<span class="draft-tag">Draft</span>' : ''}${esc(mine ? `To ${title(t)}` : title(t))}${list.length > 1 ? `<span class="count">${list.length}</span>` : ''}</span>
       <span class="when">${starred ? `<span title="Starred">${icon('star')}</span>` : ''}${esc(when(last.createdAt))}</span>
       <span class="subj">${esc(t.subject || '(no subject)')}</span>
       <span class="snip">${esc(last.content.replace(/\s+/g, ' ').slice(0, 160))}</span></button>`;
@@ -555,7 +696,7 @@ function renderList(all) {
   if ($('threads').dataset.html !== html) {
     $('threads').innerHTML = html;
     $('threads').dataset.html = html;
-    for (const b of $('threads').querySelectorAll('.thread')) b.onclick = () => { openThread(b.dataset.key); render(); };
+    for (const b of $('threads').querySelectorAll('.thread')) b.onclick = () => b.dataset.draft ? openDraft(b.dataset.draft) : (openThread(b.dataset.key), render());
   }
 }
 
@@ -564,7 +705,7 @@ function renderReading(all) {
   const t = all.find(x => x.key === V.thread);
   const list = t && shown(t, V.folder);
   if (!list) {
-    const html = `<div class="empty"><img src="ona.svg" alt="">${all.length ? 'Pick a conversation to read it.' : 'Your mail shows up here.'}</div>`;
+    const html = `<div class="empty"><img src="ona.svg" alt="">${V.folder === 'drafts' ? 'Pick a draft to keep writing it.' : all.length ? 'Pick a conversation to read it.' : 'Your mail shows up here.'}</div>`;
     if (read.dataset.key !== '' || read.dataset.html !== html) { read.dataset.key = ''; read.dataset.html = html; read.innerHTML = html; }
     return;
   }
@@ -578,10 +719,28 @@ function renderReading(all) {
       <div class="replybox"><div class="reply-actions" id="reply-actions"><button class="plain" id="reply-open">${icon('reply')} Reply</button>
         <button class="plain" id="new-topic" title="Write to the same people about something else">${icon('write')} New subject</button></div>
         <form class="card" id="reply" hidden><div class="to" id="reply-to"></div><textarea id="reply-text" aria-label="Reply"></textarea>
-        <div class="row"><span class="result" id="reply-result"></span><button type="button" class="plain" id="reply-cancel">Discard</button><button class="act" id="reply-send">${icon('sent')}<span>Send</span></button></div></form></div>`;
+        <div class="row"><span class="result" id="reply-result"><span class="saved" id="reply-saved" role="status"></span></span><button type="button" class="plain" id="reply-cancel">Discard</button><button class="act" id="reply-send">${icon('sent')}<span>Send</span></button></div></form></div>`;
     $('back').onclick = closeThread;
-    $('reply-open').onclick = () => { $('reply').hidden = false; $('reply-actions').hidden = true; $('reply-text').focus(); };
-    $('reply-cancel').onclick = () => { $('reply').hidden = true; $('reply-actions').hidden = false; $('reply-text').value = ''; $('reply-result').textContent = ''; };
+    const showForm = on => { $('reply').hidden = !on; $('reply-actions').hidden = on; };
+    $('reply-open').onclick = () => { showForm(true); $('reply-text').focus(); };
+    // A reply drafted before opens again where it was left
+    replySaver.flush();
+    const saved = draftOf(t);
+    replySaver = draftSaver(saved?.id || '', showReply);
+    if (saved) { $('reply-text').value = saved.text; showForm(true); }
+    const replyNow = () => {
+      const cur = threads().find(x => x.key === t.key);
+      return {to: cur.people.map(targetOf).join(', '), subject: cur.subject ? `Re: ${cur.subject}` : '', text: $('reply-text').value, replyTo: cur.last.id};
+    };
+    $('reply-text').oninput = () => replySaver.changed(replyNow());
+    $('reply-cancel').onclick = async () => {
+      const saver = replySaver;
+      showForm(false);
+      $('reply-text').value = '';
+      $('reply-result').innerHTML = '<span class="saved" id="reply-saved" role="status"></span>';
+      replySaver = draftSaver('', showReply);
+      await saver.discard();
+    };
     $('new-topic').onclick = () => {
       const cur = threads().find(x => x.key === V.thread);
       $('c-to').value = cur.people[0] === S.pubkey ? targetOf(S.pubkey) : cur.people.map(targetOf).join(', ');
@@ -591,10 +750,16 @@ function renderReading(all) {
     };
     $('reply').onsubmit = async e => {
       e.preventDefault();
-      const cur = threads().find(x => x.key === V.thread);
-      const subject = cur.subject ? `Re: ${cur.subject}` : '';
-      const r = await send({to: cur.people.map(targetOf).join(', '), subject, text: $('reply-text').value, replyTo: cur.last.id}, $('reply-send'), $('reply-result'));
-      if (r) { $('reply-cancel').onclick(); render(); }
+      const draft = await replySaver.hold();
+      const r = await send({...replyNow(), draft}, $('reply-send'), $('reply-result'));
+      if (r) {
+        if (draft) forgetDraft(draft);
+        replySaver = draftSaver('', showReply);
+        showForm(false);
+        $('reply-text').value = '';
+        $('reply-result').innerHTML = '<span class="saved" id="reply-saved" role="status"></span>';
+        render();
+      }
     };
   }
   const acts = actionsFor(t, list);
@@ -658,7 +823,7 @@ async function emptyTrash() {
   catch (e) { toast(e.message); }
 }
 
-// Keys, as in other mail apps: c write, j/k next and previous, e archive,
+// Keys, as in other mail apps: c write, / search, j/k next and previous, e archive,
 // # delete, Shift+U mark unread, s star, r reply, u or Esc back to the list
 document.addEventListener('keydown', e => {
   if (!S?.connected || built !== 'app' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -669,6 +834,7 @@ document.addEventListener('keydown', e => {
   }
   const run = f => { e.preventDefault(); f(); };
   if (e.key === 'c') return run(openCompose);
+  if (e.key === '/') return run(() => $('q').focus());
   if (e.key === 'j' || e.key === 'k') return run(() => step(e.key === 'j' ? 1 : -1));
   const c = current();
   if (!c) return;

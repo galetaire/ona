@@ -314,6 +314,37 @@ func TestBunkerLinks(t *testing.T) {
 
 // ---------- the inbox ----------
 
+// testStore: the in-memory store, except that SliceStore's ReplaceEvent
+// deletes while its own query is still reading (a race in the test store;
+// Badger, used for real, replaces in one transaction). This one reads first.
+type testStore struct{ *slicestore.SliceStore }
+
+func (s testStore) ReplaceEvent(ctx context.Context, evt *nostr.Event) error {
+	filter := nostr.Filter{Kinds: []int{evt.Kind}, Authors: []string{evt.PubKey}}
+	if nostr.IsAddressableKind(evt.Kind) {
+		filter.Tags = nostr.TagMap{"d": {evt.Tags.GetD()}}
+	}
+	ch, err := s.QueryEvents(ctx, filter)
+	if err != nil {
+		return err
+	}
+	var older []*nostr.Event
+	for e := range ch { // read it all before changing anything
+		older = append(older, e)
+	}
+	for _, e := range older {
+		if !(e.CreatedAt < evt.CreatedAt || (e.CreatedAt == evt.CreatedAt && e.ID > evt.ID)) {
+			return nil // a newer one is stored already
+		}
+	}
+	for _, e := range older {
+		if err := s.DeleteEvent(ctx, e); err != nil {
+			return err
+		}
+	}
+	return s.SaveEvent(ctx, evt)
+}
+
 type ona struct {
 	url   string
 	relay *khatru.Relay
@@ -323,7 +354,7 @@ type ona struct {
 
 func startOna(t *testing.T, minPow int, owners ...string) ona {
 	t.Helper()
-	db := &slicestore.SliceStore{}
+	db := testStore{&slicestore.SliceStore{}}
 	db.Init()
 	rules := NewRules(owners, minPow)
 	relay := buildRelay("", rules)
@@ -444,9 +475,17 @@ func TestInbox(t *testing.T) {
 
 	// Replying by name: DNSSEC lookup, proof of work for the friend's relay,
 	// and my copy straight into this relay
-	res, err := in.Send(ctx, SendRequest{To: "friend@test", Text: "see you there", Subject: "plans", ReplyTo: first.ID})
+	// Written as a draft first: sending deletes it
+	draft, err := in.SaveDraft(ctx, Draft{To: "friend@test", Text: "see you", ReplyTo: first.ID})
+	if err != nil || len(in.Status().Drafts) != 1 {
+		t.Fatalf("draft: %v", err)
+	}
+	res, err := in.Send(ctx, SendRequest{To: "friend@test", Text: "see you there", Subject: "plans", ReplyTo: first.ID, Draft: draft.ID})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(in.Status().Drafts) != 0 {
+		t.Error("the draft is still there after sending")
 	}
 	if !res.Delivered || len(res.Deliveries) != 2 || res.Deliveries[0].Label != "your copy" || !res.Deliveries[0].Results[0].OK {
 		t.Fatalf("send: %+v", res)
@@ -743,5 +782,88 @@ func TestMarks(t *testing.T) {
 	}
 	if s := in.Status(); len(s.Messages) != 0 {
 		t.Fatalf("left: %+v", s.Messages)
+	}
+}
+
+// Drafts: encrypted to yourself in this relay's store, replaced on each save,
+// opened again after a restart, and deleted by blanking them (NIP-37).
+func TestDrafts(t *testing.T) {
+	ctx := context.Background()
+	me, friend := newKey(), newKey()
+	friendNpub, _ := nip19.EncodePublicKey(friend.pk)
+	here := startOna(t, 0, me.pk)
+	open := func() *Inbox {
+		in, err := NewInbox(t.TempDir(), mapLookup(nil), here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.UseSigner(signerFor(t, me))
+		return in
+	}
+	stored := func() []nostr.Event {
+		ch, err := here.db.QueryEvents(ctx, nostr.Filter{Kinds: []int{kindDraft}, Authors: []string{me.pk}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []nostr.Event
+		for ev := range ch {
+			out = append(out, *ev)
+		}
+		return out
+	}
+	in := open()
+	if _, err := (&Inbox{}).SaveDraft(ctx, Draft{Text: "x"}); err == nil {
+		t.Error("saved a draft with no signer")
+	}
+	for _, bad := range []Draft{{ID: "NOT-AN-ID", Text: "x"}, {Text: "x", ReplyTo: "nope"}, {Text: strings.Repeat("a", maxDraftText+1)}} {
+		if _, err := in.SaveDraft(ctx, bad); err == nil {
+			t.Errorf("took %+v", bad.ID)
+		}
+	}
+
+	d, err := in.SaveDraft(ctx, Draft{To: "hola@galetaire, " + friendNpub, Subject: "plans", Text: "secret plans"})
+	if err != nil || !draftIDRE.MatchString(d.ID) {
+		t.Fatalf("save: %+v %v", d, err)
+	}
+	d.Text = "secret plans, part two"
+	if _, err := in.SaveDraft(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	evs := stored()
+	if len(evs) != 1 {
+		t.Fatalf("%d draft events in the store, want 1 (replaced)", len(evs))
+	}
+	ev := evs[0]
+	if ev.Tags.GetD() != d.ID || strings.Contains(ev.Content, "secret") || ev.Tags.GetFirst([]string{"k", "14"}) == nil || ev.Tags.GetFirst([]string{"expiration", ""}) == nil {
+		t.Fatalf("draft event: %+v", ev)
+	}
+	if ok, _ := ev.CheckSignature(); !ok {
+		t.Fatal("the draft event isn't signed")
+	}
+
+	// After a restart it opens again, recipients and all
+	in = open()
+	s := waitRefresh(t, in, false)
+	if len(s.Drafts) != 1 {
+		t.Fatalf("drafts after a restart: %+v", s.Drafts)
+	}
+	got := s.Drafts[0]
+	if got.ID != d.ID || got.Text != "secret plans, part two" || got.Subject != "plans" || got.To != d.To {
+		t.Fatalf("reopened: %+v", got)
+	}
+
+	// Saving it empty deletes it, by blanking (NIP-37), for good
+	if _, err := in.SaveDraft(ctx, Draft{ID: d.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if evs := stored(); len(evs) != 1 || evs[0].Content != "" {
+		t.Fatalf("after deleting: %+v", evs)
+	}
+	if len(in.Status().Drafts) != 0 {
+		t.Fatal("still listed after deleting")
+	}
+	in = open()
+	if s := waitRefresh(t, in, false); len(s.Drafts) != 0 {
+		t.Fatalf("a deleted draft came back: %+v", s.Drafts)
 	}
 }

@@ -39,7 +39,7 @@ func buildRelay(relayURL string, rules *Rules) *khatru.Relay {
 	relay.ServiceURL = strings.Replace(relayURL, "ws", "http", 1)
 	relay.Info.Name = "Ona inbox"
 	relay.Info.Description = "Private messages (NIP-17) for this relay's owner. Writes: gift wraps addressed to the owner. Reads: the owner, signed in (NIP-42)."
-	relay.Info.SupportedNIPs = []any{1, 11, 13, 17, 42, 59}
+	relay.Info.SupportedNIPs = []any{1, 11, 13, 17, 37, 42, 59}
 	relay.Info.Software = "https://github.com/galetaire/ones"
 	relay.Info.Limitation = &nip11.RelayLimitationDocument{RestrictedWrites: true, MinPowDifficulty: rules.state.Load().minPow}
 
@@ -70,6 +70,7 @@ func buildRelay(relayURL string, rules *Rules) *khatru.Relay {
 // attachStore keeps the relay's events in db (Badger in production, memory in tests).
 func attachStore(relay *khatru.Relay, db eventstore.Store) {
 	relay.StoreEvent = append(relay.StoreEvent, db.SaveEvent)
+	relay.ReplaceEvent = append(relay.ReplaceEvent, db.ReplaceEvent)
 	relay.QueryEvents = append(relay.QueryEvents, db.QueryEvents)
 	if counter, ok := db.(eventstore.Counter); ok {
 		relay.CountEvents = append(relay.CountEvents, counter.CountEvents)

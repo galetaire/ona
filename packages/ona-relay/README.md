@@ -35,8 +35,18 @@ never your key) and reconnects after a restart. Then:
   `inbox.json`, so every device sees the same. Deleting for good removes the
   copy in this relay's store; copies on other relays (such as nos.lol) can't
   be deleted, since each gift wrap is signed by a one-time key, so Ona keeps
-  hiding them. Keys: `c` write, `j`/`k` next and previous, `e` archive, `#`
-  delete, `Shift+U` mark unread, `s` star, `r` reply, `u` or `Esc` back.
+  hiding them. Keys: `c` write, `/` search, `j`/`k` next and previous, `e`
+  archive, `#` delete, `Shift+U` mark unread, `s` star, `r` reply, `u` or
+  `Esc` back.
+- **Search** looks at subjects, message text and people's names, addresses
+  and npubs, in every folder but Trash, as you type. It runs in the page,
+  over the mail Ona has already opened.
+- **Drafts.** New messages and replies save themselves two seconds after you
+  stop typing, and are deleted once sent. Each is a NIP-37 draft wrap (kind
+  31234): the unsigned message, NIP-44 encrypted to yourself through Clau,
+  kept in this relay's store only, so the disk holds it encrypted. The relay
+  shows drafts only to their author, signed in, so nobody else can even see
+  that they exist. Deleting one blanks it, as NIP-37 says.
 - **Names.** People you write to by address are remembered by that address.
   A sender known only by key can be named: Ona checks that the address you
   give names that key. Names and your address live in `inbox.json`.

@@ -3,10 +3,13 @@ package main
 // Ona's inbox rules (docs/ona-design.md, "The inbox relay"):
 //
 //   - Who may write: gift wraps (kind 1059) addressed to an owner key, the
-//     owners' own inbox lists (kind 10050), and NIP-46 traffic (kind 24133)
-//     to or from an owner key, which is how Clau answers apps. Nothing else.
+//     owners' own inbox lists (kind 10050) and drafts (kind 31234, NIP-37),
+//     and NIP-46 traffic (kind 24133) to or from an owner key, which is how
+//     Clau answers apps. Nothing else.
 //   - Who may read: anything that could return gift wraps needs NIP-42
 //     sign-in, and may only ask for wraps addressed to the signed-in key.
+//     Drafts too, and only the signed-in key's own (they're encrypted, but
+//     when and how many would show).
 //   - Live delivery: a new gift wrap is only pushed to its signed-in
 //     recipient. khatru skips the read rule for `limit: 0` subscriptions
 //     (they only receive new events), so this closes that gap.
@@ -99,6 +102,14 @@ func (r *Rules) RejectEvent(ctx context.Context, event *nostr.Event) (bool, stri
 			return true, "blocked: only the owner's inbox list is kept here"
 		}
 		return false, ""
+	case kindDraft:
+		if !r.isOwner(event.PubKey) {
+			return true, "blocked: only the owner's drafts are kept here"
+		}
+		if len(event.Content) > maxWrapContent {
+			return true, "invalid: draft too large"
+		}
+		return false, ""
 	case kindNostrConnect:
 		if r.isOwner(event.PubKey) || slices.ContainsFunc(pTags(event), r.isOwner) {
 			return false, ""
@@ -111,8 +122,11 @@ func (r *Rules) RejectEvent(ctx context.Context, event *nostr.Event) (bool, stri
 
 // RejectFilter decides who may read.
 func (r *Rules) RejectFilter(ctx context.Context, filter nostr.Filter) (bool, string) {
-	// A filter without kinds could match gift wraps too
-	if len(filter.Kinds) > 0 && !slices.Contains(filter.Kinds, kindGiftWrap) {
+	// A filter without kinds could match gift wraps too (drafts have no p
+	// tag, so the #p rule below already keeps them out of it)
+	wraps := len(filter.Kinds) == 0 || slices.Contains(filter.Kinds, kindGiftWrap)
+	drafts := slices.Contains(filter.Kinds, kindDraft)
+	if !wraps && !drafts {
 		return false, ""
 	}
 	me := r.authed(ctx)
@@ -121,14 +135,20 @@ func (r *Rules) RejectFilter(ctx context.Context, filter nostr.Filter) (bool, st
 	}
 	// Only for the signed-in key: a filter limited to #p = me can only return
 	// wraps for me, whatever else it says
-	if ps := filter.Tags["p"]; len(ps) != 1 || ps[0] != me {
+	if ps := filter.Tags["p"]; wraps && (len(ps) != 1 || ps[0] != me) {
 		return true, "restricted: you can only read messages addressed to you (ask with #p set to your key)"
+	}
+	if drafts && (len(filter.Authors) != 1 || filter.Authors[0] != me) {
+		return true, "restricted: you can only read your own drafts (ask with authors set to your key)"
 	}
 	return false, ""
 }
 
 // PreventBroadcast decides who gets a new event live.
 func (r *Rules) PreventBroadcast(ws *khatru.WebSocket, event *nostr.Event) bool {
+	if event.Kind == kindDraft {
+		return ws.AuthedPublicKey == "" || ws.AuthedPublicKey != event.PubKey
+	}
 	if event.Kind != kindGiftWrap {
 		return false
 	}

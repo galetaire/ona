@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ones/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.4"
+version: "0.2.5"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,12 +33,11 @@ repo: https://github.com/galetaire/ones
 support: https://github.com/galetaire/ones/issues
 gallery: []
 releaseNotes: >-
-  Archive, Trash and Starred, as in other mail apps. Archiving clears a
-  conversation from your Inbox until someone writes again; deleting moves it to
-  Trash, with Undo, and Trash empties itself after 30 days. Mark conversations
-  as unread, and use the usual keys (e archive, # delete, s star, r reply).
-  Read and starred marks are now kept on your Umbrel, so every device sees the
-  same.
+  Search and Drafts. Search finds conversations by subject, text or name as
+  you type (press / to start). What you write saves itself as a draft, in the
+  compose window and in replies, and opens again where you left it, on any
+  device. Drafts are encrypted to yourself through Clau and kept only on your
+  own relay.
 
 dependencies: []
 path: ""

@@ -224,6 +224,19 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/drafts":
+		d, err := in.SaveDraft(r.Context(), Draft{ID: body.Draft, To: body.To, Subject: body.Subject, Text: body.Text, ReplyTo: body.ReplyTo})
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, d)
+	case "POST /api/inbox/drafts/delete":
+		if err := in.DeleteDraft(r.Context(), body.Draft); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in.Status())
 	case "POST /api/inbox/send":
 		result, err := in.Send(r.Context(), body.SendRequest)
 		if err != nil {
