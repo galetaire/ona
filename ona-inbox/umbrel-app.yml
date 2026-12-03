@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ones/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.2"
+version: "0.2.3"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,9 +33,9 @@ repo: https://github.com/galetaire/ones
 support: https://github.com/galetaire/ones/issues
 gallery: []
 releaseNotes: >-
-  Conversations work like email now: every new subject is its own
-  conversation, and replies stay in the one they answer. "New subject" writes
-  to the same people about something else.
+  A light and dark mode switch in the sidebar. Ona follows your system until
+  you pick one, then remembers it. Settings has a cog icon and keeps its
+  sidebar in view while you scroll.
 
 dependencies: []
 path: ""

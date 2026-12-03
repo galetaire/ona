@@ -5,20 +5,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ona</title>
 <link rel="icon" href="ona.svg" type="image/svg+xml">
+<script>
+// Light or dark: the toggle's saved choice, else the system's. Runs before
+// the page paints, so it never flashes the other theme.
+const themeQuery = matchMedia('(prefers-color-scheme: dark)');
+let paintTheme = () => {};
+function applyTheme() {
+  document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (themeQuery.matches ? 'dark' : 'light');
+  paintTheme();
+}
+applyTheme();
+themeQuery.addEventListener('change', applyTheme);
+// Makes a button the toggle; it shows the theme a click switches to
+function themeToggle(button) {
+  paintTheme = () => {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const path = dark
+      ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+      : '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>';
+    button.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${path}</svg><span class="label">${dark ? 'Light mode' : 'Dark mode'}</span>`;
+    button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    button.setAttribute('aria-label', button.title);
+  };
+  paintTheme();
+  button.onclick = () => {
+    localStorage.setItem('ona-theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+    applyTheme();
+  };
+}
+</script>
 <style>
   /* The logo's colours: navy #203864 and #172C51, orange #ED7D31, sky #7FB1DB, peach #FBE5D6 */
   :root {
-    color-scheme: light dark;
+    color-scheme: light;
     --navy: #203864; --navy-deep: #172C51; --orange: #ED7D31; --sky: #7FB1DB; --peach: #FBE5D6;
     --ink: #1B2A44; --muted: #5B6B85; --line: #DCE3EE; --paper: #F4F7FB; --sheet: #FFFFFF;
     --select: #E3EEF9; --mine: #FDF1E8; --bad: #B42318; --warn: #FFF4E8;
     --side-ink: #E8EEF8; --side-muted: #A9BCD9;
     --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --ink: #E6ECF5; --muted: #9AACC6; --line: #2A3B5C; --paper: #121C30; --sheet: #172440;
+  :root[data-theme="dark"] { color-scheme: dark; --ink: #E6ECF5; --muted: #9AACC6; --line: #2A3B5C; --paper: #121C30; --sheet: #172440;
       --select: #24385C; --mine: #2C2A3A; --bad: #F97066; --warn: #2E2618; --navy: #0C1629; --navy-deep: #0A1323; }
-  }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html, body { height: 100%; }
@@ -51,7 +78,7 @@
   .folder:hover { background: rgba(127, 177, 219, .14); }
   .folder.on { background: rgba(127, 177, 219, .24); font-weight: 650; }
   .folder .n { margin-left: auto; font-size: 13px; font-weight: 650; }
-  .side .bottom { margin-top: auto; }
+  .side .bottom { margin-top: auto; display: flex; flex-direction: column; gap: 2px; }
 
   .list { background: var(--sheet); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
   .list-head { display: flex; align-items: center; gap: 8px; padding: 16px 16px 10px; }
@@ -142,7 +169,7 @@
     .brand span, .side .label { display: none; }
     .brand img { width: 32px; height: 32px; }
     .side .act span { display: none; } .side .act { padding: 9px; margin: 0; }
-    .folders { flex-direction: row; } .side .bottom { margin: 0 0 0 auto; }
+    .folders { flex-direction: row; } .side .bottom { margin: 0 0 0 auto; flex-direction: row; }
     .app.reading .list, .app:not(.reading) .read { display: none; }
     .back { display: inline-flex; }
     .read-head, .mails { padding-left: 16px; padding-right: 16px; }
@@ -162,7 +189,7 @@ const ICONS = {
   inbox: '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>',
   sent: '<path d="M21 3 10 14"/><path d="M21 3 14 21l-4-7-7-4z"/>',
   write: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  gear: '<path d="M10.3 3.2a1.8 1.8 0 0 1 3.4 0l.3.9a1.8 1.8 0 0 0 2.5 1l.8-.4a1.8 1.8 0 0 1 2.4 2.4l-.4.8a1.8 1.8 0 0 0 1 2.5l.9.3a1.8 1.8 0 0 1 0 3.4l-.9.3a1.8 1.8 0 0 0-1 2.5l.4.8a1.8 1.8 0 0 1-2.4 2.4l-.8-.4a1.8 1.8 0 0 0-2.5 1l-.3.9a1.8 1.8 0 0 1-3.4 0l-.3-.9a1.8 1.8 0 0 0-2.5-1l-.8.4a1.8 1.8 0 0 1-2.4-2.4l.4-.8a1.8 1.8 0 0 0-1-2.5l-.9-.3a1.8 1.8 0 0 1 0-3.4l.9-.3a1.8 1.8 0 0 0 1-2.5l-.4-.8a1.8 1.8 0 0 1 2.4-2.4l.8.4a1.8 1.8 0 0 0 2.5-1z"/><circle cx="12" cy="12" r="3"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/>',
   back: '<path d="M15 18 9 12l6-6"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -303,7 +330,7 @@ function buildApp() {
         <button class="folder" data-folder="inbox" aria-label="Inbox">${icon('inbox')}<span class="label">Inbox</span><span class="n" id="n-inbox"></span></button>
         <button class="folder" data-folder="sent" aria-label="Sent">${icon('sent')}<span class="label">Sent</span></button>
       </div>
-      <div class="bottom"><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
+      <div class="bottom"><button class="folder" id="theme"></button><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
     </nav>
     <section class="list" aria-label="Conversations">
       <div class="list-head"><h1 id="folder-name">Inbox</h1><span class="status" id="status"></span>
@@ -325,6 +352,7 @@ function buildApp() {
   </div>
   <div class="toast" id="toast" role="status" hidden></div>`;
   for (const b of document.querySelectorAll('.folder[data-folder]')) b.onclick = () => { V.folder = b.dataset.folder; V.thread = null; $('app').classList.remove('reading'); render(); };
+  themeToggle($('theme'));
   $('write').onclick = () => openCompose();
   $('compose-close').onclick = () => { $('compose').hidden = true; };
   $('compose-form').onsubmit = async e => {
