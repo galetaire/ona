@@ -3,7 +3,8 @@ package main
 // Who the inbox signs and decrypts as. In production that's Clau's remote
 // signer (NIP-46 "bunker"): the key stays in Clau, and Ona only holds a
 // client key that Clau approved once (with a passkey, when you made the
-// bunker:// link) and can revoke. The tests use local keys.
+// bunker:// link) and can revoke. The tests use local keys, and so does
+// ONA_NSEC, a test key for running a second identity.
 
 import (
 	"context"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip19"
 	"github.com/nbd-wtf/go-nostr/nip44"
 )
 
@@ -43,6 +45,31 @@ func newLocalSigner(sk string) (*localSigner, error) {
 		return nil, err
 	}
 	return &localSigner{sk, pk}, nil
+}
+
+// TestKeySigner: a signer for ONA_NSEC, a test key given as nsec or 64 hex.
+// The errors never repeat the value.
+func TestKeySigner(value string) (Signer, error) {
+	value = strings.TrimSpace(value)
+	if strings.HasPrefix(value, "npub") {
+		return nil, errors.New("ONA_NSEC holds an npub: it needs the secret key (nsec)")
+	}
+	if strings.HasPrefix(value, "nsec") {
+		prefix, data, err := nip19.Decode(value)
+		if err != nil || prefix != "nsec" {
+			return nil, errors.New("ONA_NSEC isn't a valid nsec")
+		}
+		value = data.(string)
+	}
+	value = strings.ToLower(value)
+	if !hexKeyRE.MatchString(value) {
+		return nil, errors.New("ONA_NSEC must be an nsec or 64 hex characters")
+	}
+	signer, err := newLocalSigner(value)
+	if err != nil {
+		return nil, errors.New("ONA_NSEC isn't a usable key")
+	}
+	return signer, nil
 }
 
 func (l *localSigner) PublicKey() string { return l.pk }

@@ -27,6 +27,16 @@ never your key) and reconnects after a restart. Then:
   of work a recipient's relay asks for in its NIP-11 document (up to 24 bits),
   and publishes it. Your own copy goes straight into this relay's store, as do
   messages to its other owners.
+- **Conversations and folders.** As in email, each subject is its own
+  conversation, and replies join the one they answer. Inbox, Starred, Sent,
+  Archive and Trash work as in other mail apps: archiving takes a conversation
+  out of the Inbox until someone writes again, and Trash empties itself after
+  30 days. Folder, read and starred marks are kept per message in
+  `inbox.json`, so every device sees the same. Deleting for good removes the
+  copy in this relay's store; copies on other relays (such as nos.lol) can't
+  be deleted, since each gift wrap is signed by a one-time key, so Ona keeps
+  hiding them. Keys: `c` write, `j`/`k` next and previous, `e` archive, `#`
+  delete, `Shift+U` mark unread, `s` star, `r` reply, `u` or `Esc` back.
 - **Names.** People you write to by address are remembered by that address.
   A sender known only by key can be named: Ona checks that the address you
   give names that key. Names and your address live in `inbox.json`.
@@ -98,7 +108,8 @@ that file exists, they come from the environment:
 | `ONA_HOST_PORT` | `4848` | The host port the relay is published on, shown in the setup page |
 | `ONA_PROXY_HOST` | none | Umbrel's app proxy container, trusted by the setup page |
 | `ONA_TRUSTED_IPS` | none | More addresses the setup page trusts, comma separated |
-| `ONA_ALLOW_ANY_SOURCE` | off | `1` lets anyone reach the setup page: only for local testing |
+| `ONA_ALLOW_ANY_SOURCE` | off | `true` lets anyone reach the setup page: only for local testing |
+| `ONA_NSEC` | none | A test key (nsec or hex) to sign with instead of Clau: only for a second identity while testing |
 
 Owner keys and proof of work apply as soon as they're saved. A new relay
 address restarts the relay (it exits with code 3, and Docker's
@@ -116,6 +127,28 @@ it the data folder. It's built for amd64 and arm64 by
 `.github/workflows/build-image.yml` and published as
 `ghcr.io/galetaire/ona-relay:<version>`, the version in
 `ona-inbox/umbrel-app.yml`.
+
+## A second identity for testing
+
+To try Ona between two names, run a second copy on your computer with a
+test key. `ONA_NSEC` makes it sign with that key instead of Clau; the inbox
+says so, and connecting Clau is refused while it's set. Keep real keys in
+Clau: this one sits in the container's environment.
+
+In PowerShell, with the test key in `$env:ONA_NSEC` (Docker reads it from
+there, so it isn't on the command line) and the name's `_nostr` record
+naming that key:
+
+```powershell
+docker build -t ona-relay:dev packages/ona-relay
+docker run -d --name ona-test -e ONA_NSEC -e ONA_RESOLVER=192.168.1.27:5300 -e ONA_ALLOW_ANY_SOURCE=true -v ona-test:/data -p 127.0.0.1:3001:3000 -p 127.0.0.1:4849:4848 ona-relay:dev
+```
+
+Open http://127.0.0.1:3001, add the key's npub as an owner in Settings (so
+your sent copies are kept) and the name as your address (so Ona reads its
+inbox relays). Mail to that name arrives through the record's public
+`inbox=` relays, such as nos.lol. `docker rm -f ona-test` stops it, and
+`docker volume rm ona-test` forgets its mail.
 
 ## Installing on Umbrel
 

@@ -21,6 +21,7 @@ import (
 	"github.com/fiatjaf/khatru/policies"
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip11"
+	"github.com/nbd-wtf/go-nostr/nip19"
 )
 
 func env(name, fallback string) string {
@@ -121,7 +122,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if signer, err := SavedBunker(dataDir, nil); err != nil {
+	if nsec := os.Getenv("ONA_NSEC"); nsec != "" {
+		// A test key, for running a second identity; real ones live in Clau
+		signer, err := TestKeySigner(nsec)
+		if err != nil {
+			log.Fatal(err)
+		}
+		inbox.UseTestKey(signer)
+		npub, _ := nip19.EncodePublicKey(signer.PublicKey())
+		log.Printf("Signing with the test key in ONA_NSEC (%s), not Clau. Use it for testing only.", npub)
+	} else if signer, err := SavedBunker(dataDir, nil); err != nil {
 		log.Printf("The saved Clau session couldn't be used: %v", err)
 	} else if signer != nil {
 		inbox.UseSigner(signer)

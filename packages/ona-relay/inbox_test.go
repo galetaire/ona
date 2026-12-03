@@ -554,6 +554,12 @@ func TestInboxAPI(t *testing.T) {
 	if code, out := f.do("POST", "/api/inbox/send", `{"to": "", "text": "x"}`, xona); code != http.StatusBadRequest || !strings.Contains(out["error"].(string), "who to") {
 		t.Fatalf("send to nobody: %d %v", code, out)
 	}
+	if code, out := f.do("POST", "/api/inbox/marks", `{"ids": []}`, xona); code != http.StatusBadRequest || !strings.Contains(out["error"].(string), "which messages") {
+		t.Fatalf("marks without ids: %d %v", code, out)
+	}
+	if code, out := f.do("POST", "/api/inbox/empty-trash", ``, xona); code != http.StatusOK || out["marks"] == nil {
+		t.Fatalf("empty trash: %d %v", code, out)
+	}
 	if code, out := f.do("POST", "/api/inbox/disconnect", ``, xona); code != http.StatusOK || out["connected"] != false {
 		t.Fatalf("disconnect: %d %v", code, out)
 	}
@@ -566,5 +572,176 @@ func TestInboxAPI(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("GET %s: %d, want a page with %q", path, rec.Code, want)
 		}
+	}
+}
+
+// ONA_NSEC: a test key as nsec or hex; the inbox reports it and keeps Clau's
+// connect and disconnect out of the way.
+func TestTestKey(t *testing.T) {
+	me := newKey()
+	nsec, _ := nip19.EncodePrivateKey(me.sk)
+	npub, _ := nip19.EncodePublicKey(me.pk)
+	for _, value := range []string{nsec, me.sk, strings.ToUpper(me.sk), "  " + nsec + "\n"} {
+		s, err := TestKeySigner(value)
+		if err != nil || s.PublicKey() != me.pk {
+			t.Errorf("%q: %v", value, err)
+		}
+	}
+	for _, value := range []string{npub, "nsec1nope", me.sk[:63], "hola"} {
+		_, err := TestKeySigner(value)
+		if err == nil {
+			t.Errorf("%q was taken", value)
+		} else if strings.Contains(err.Error(), value) {
+			t.Errorf("the error repeats the value: %v", err)
+		}
+	}
+
+	here := startOna(t, 0, me.pk)
+	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := TestKeySigner(nsec)
+	in.UseTestKey(s)
+	if st := in.Status(); !st.Connected || !st.TestKey || st.PubKey != me.pk || !st.IsOwner {
+		t.Fatalf("status: %+v", st)
+	}
+	if err := in.Connect("bunker://" + me.pk + "?relay=wss://relay.example"); err != errTestKey {
+		t.Errorf("connect: %v", err)
+	}
+	if err := in.Disconnect(); err != errTestKey || !in.Status().Connected {
+		t.Errorf("disconnect: %v", err)
+	}
+	in.UseSigner(s)
+	if in.Status().TestKey {
+		t.Error("still a test key after UseSigner")
+	}
+}
+
+// Folders, read and starred marks; emptying Trash deletes this relay's copy,
+// and a copy left on another relay stays hidden after a restart.
+func TestMarks(t *testing.T) {
+	ctx := context.Background()
+	me, friend := newKey(), newKey()
+	here := startOna(t, 0, me.pk)
+	other := startOna(t, 0, me.pk) // like nos.lol: its copies can't be deleted
+	lookup := mapLookup(map[string][]string{
+		"_nostr.mine": {"v=nostr1;pk=" + me.pk + ";inbox=" + here.url + "," + other.url},
+	}, func(a *TXTAnswer) {})
+	dir := t.TempDir()
+	open := func() *Inbox {
+		in, err := NewInbox(dir, lookup, here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.UseSigner(signerFor(t, me))
+		return in
+	}
+	in := open()
+	if _, err := in.SetAddress(ctx, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	toMe := func(text string, relays ...string) (nostr.Event, nostr.Event) {
+		rumor := NewRumor(friend.pk, []Recipient{{PubKey: me.pk}}, text, "plans", "")
+		wrap, err := SealAndWrap(ctx, signerFor(t, friend), rumor, me.pk, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range relays {
+			if err := connect(t, r, nil).publish(wrap); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return rumor, wrap
+	}
+	a, aWrap := toMe("one", here.url)
+	b, bWrap := toMe("two", here.url, other.url) // on both relays
+	c, _ := toMe("three", here.url)
+	if s := waitRefresh(t, in, true); len(s.Messages) != 3 || len(s.Marks) != 0 {
+		t.Fatalf("status: %d messages, marks %v", len(s.Messages), s.Marks)
+	}
+
+	str, yes := func(s string) *string { return &s }, true
+	if err := in.Mark(MarkRequest{IDs: []string{a.ID}, Folder: str("spam")}); err == nil {
+		t.Error("took a folder that doesn't exist")
+	}
+	if err := in.Mark(MarkRequest{IDs: []string{strings.Repeat("0", 64)}, Read: &yes}); err == nil {
+		t.Error("marked a message that isn't here")
+	}
+	for _, req := range []MarkRequest{
+		{IDs: []string{a.ID}, Folder: str("archive")},
+		{IDs: []string{b.ID, c.ID}, Read: &yes},
+		{IDs: []string{c.ID}, Starred: &yes},
+	} {
+		if err := in.Mark(req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marks := in.Status().Marks
+	if marks[a.ID].Folder != "archive" || marks[a.ID].At == 0 || !marks[b.ID].Read || !marks[c.ID].Read || !marks[c.ID].Starred {
+		t.Fatalf("marks: %+v", marks)
+	}
+	// Back to the inbox, and a mark with nothing left is dropped
+	if err := in.Mark(MarkRequest{IDs: []string{a.ID}, Folder: str("inbox")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := in.Status().Marks[a.ID]; ok {
+		t.Errorf("an empty mark was kept: %+v", in.Status().Marks[a.ID])
+	}
+
+	// Trash, then empty it
+	if err := in.Mark(MarkRequest{IDs: []string{a.ID, b.ID}, Folder: str("trash")}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := in.EmptyTrash(ctx); err != nil || n != 2 {
+		t.Fatalf("empty trash: %d, %v", n, err)
+	}
+	if s := in.Status(); len(s.Messages) != 1 || s.Messages[0].ID != c.ID {
+		t.Fatalf("after emptying: %+v", s.Messages)
+	}
+	stored := func(db interface {
+		QueryEvents(context.Context, nostr.Filter) (chan *nostr.Event, error)
+	}, id string) bool {
+		ch, err := db.QueryEvents(ctx, nostr.Filter{IDs: []string{id}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for range ch {
+			found = true
+		}
+		return found
+	}
+	if stored(here.db, aWrap.ID) || stored(here.db, bWrap.ID) {
+		t.Error("this relay still holds a deleted message")
+	}
+	if !stored(other.db, bWrap.ID) {
+		t.Error("the other relay's copy should still be there (it can't be deleted)")
+	}
+
+	// After a restart, the other relay's copy stays hidden, and marks are kept
+	in = open()
+	s := waitRefresh(t, in, true)
+	if len(s.Messages) != 1 || s.Messages[0].ID != c.ID || !s.Marks[c.ID].Starred {
+		t.Fatalf("after a restart: %+v, marks %+v", s.Messages, s.Marks)
+	}
+
+	// Trash empties itself after 30 days
+	if err := in.Mark(MarkRequest{IDs: []string{c.ID}, Folder: str("trash")}); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := in.purgeTrash(ctx, time.Now().Add(-trashFor)); n != 0 {
+		t.Fatal("deleted mail that went to Trash just now")
+	}
+	in.mu.Lock()
+	m := in.state.Marks[c.ID]
+	m.At = time.Now().Add(-trashFor - time.Hour).Unix()
+	in.state.Marks[c.ID] = m
+	in.mu.Unlock()
+	if n, err := in.purgeTrash(ctx, time.Now().Add(-trashFor)); n != 1 || err != nil {
+		t.Fatalf("30 days on: %d, %v", n, err)
+	}
+	if s := in.Status(); len(s.Messages) != 0 {
+		t.Fatalf("left: %+v", s.Messages)
 	}
 }

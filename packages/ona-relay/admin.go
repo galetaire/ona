@@ -170,6 +170,7 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 		Address string `json:"address"`
 		PubKey  string `json:"pubkey"`
 		SendRequest
+		MarkRequest
 	}
 	if r.Method != http.MethodGet {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&body); err != nil && err.Error() != "EOF" {
@@ -208,6 +209,18 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/inbox/contacts":
 		if _, err := in.NameContact(r.Context(), body.PubKey, body.Address); err != nil {
 			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/marks":
+		if err := in.Mark(body.MarkRequest); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/empty-trash":
+		if _, err := in.EmptyTrash(r.Context()); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, in.Status())

@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ones/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.3"
+version: "0.2.4"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,9 +33,12 @@ repo: https://github.com/galetaire/ones
 support: https://github.com/galetaire/ones/issues
 gallery: []
 releaseNotes: >-
-  A light and dark mode switch in the sidebar. Ona follows your system until
-  you pick one, then remembers it. Settings has a cog icon and keeps its
-  sidebar in view while you scroll.
+  Archive, Trash and Starred, as in other mail apps. Archiving clears a
+  conversation from your Inbox until someone writes again; deleting moves it to
+  Trash, with Undo, and Trash empties itself after 30 days. Mark conversations
+  as unread, and use the usual keys (e archive, # delete, s star, r reply).
+  Read and starred marks are now kept on your Umbrel, so every device sees the
+  same.
 
 dependencies: []
 path: ""

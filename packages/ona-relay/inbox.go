@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -72,11 +73,14 @@ func messageFrom(rumor nostr.Event) Message {
 	return m
 }
 
-// inboxState is <data>/inbox.json: your address and the names you know.
+// inboxState is <data>/inbox.json: your address, the names you know, and
+// each message's folder, read and starred marks (marks.go).
 type inboxState struct {
 	Address string `json:"address"`
 	// Public key (hex) -> the Handshake address it was confirmed for
 	Contacts map[string]string `json:"contacts"`
+	// Rumor id -> its marks
+	Marks map[string]Mark `json:"marks,omitempty"`
 }
 
 type Inbox struct {
@@ -94,13 +98,16 @@ type Inbox struct {
 
 	mu          sync.Mutex
 	signer      Signer
+	testKey     bool // signer is ONA_NSEC, not Clau
 	state       inboxState
 	connecting  bool
 	authURL     string
 	connectErr  string
 	selfCheck   *Resolution
-	messages    map[string]Message // by rumor id
-	opened      map[string]bool    // wrap ids already opened (or failed)
+	messages    map[string]Message       // by rumor id
+	opened      map[string]bool          // wrap ids already opened (or failed)
+	localWraps  map[string][]nostr.Event // rumor id -> its wraps in this relay's store
+	lastExpire  time.Time
 	failed      int
 	refreshing  bool
 	progress    [2]int // done, total
@@ -112,7 +119,7 @@ type Inbox struct {
 
 func NewInbox(dataDir string, lookup LookupTXT, db eventstore.Store, rules *Rules, ownURL string, deliverLocal func(context.Context, *nostr.Event) error) (*Inbox, error) {
 	in := &Inbox{dataDir: dataDir, lookup: lookup, db: db, rules: rules, ownURL: normalizeURL(ownURL), deliverLocal: deliverLocal,
-		state: inboxState{Contacts: map[string]string{}}}
+		state: inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}}}
 	in.connect = func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error) {
 		return ConnectBunker(ctx, dataDir, link, onAuth)
 	}
@@ -124,6 +131,9 @@ func NewInbox(dataDir string, lookup LookupTXT, db eventstore.Store, rules *Rule
 		}
 		if in.state.Contacts == nil {
 			in.state.Contacts = map[string]string{}
+		}
+		if in.state.Marks == nil {
+			in.state.Marks = map[string]Mark{}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -137,16 +147,23 @@ func (in *Inbox) statePath() string { return filepath.Join(in.dataDir, "inbox.js
 // or haven't shared in yet.
 func (in *Inbox) reset() {
 	in.messages, in.opened, in.relayErrors = map[string]Message{}, map[string]bool{}, map[string]string{}
+	in.localWraps = map[string][]nostr.Event{}
 	in.failed, in.progress, in.lastLocal, in.lastRemote, in.selfCheck = 0, [2]int{}, time.Time{}, time.Time{}, nil
 }
 
 func (in *Inbox) saveState() error { return writeJSONFile(in.statePath(), in.state) }
 
 // UseSigner switches to signer (nil = none).
-func (in *Inbox) UseSigner(signer Signer) {
+func (in *Inbox) UseSigner(signer Signer) { in.useSigner(signer, false) }
+
+// UseTestKey signs with a test key (ONA_NSEC) instead of Clau. Connecting
+// and disconnecting Clau are refused while it's set.
+func (in *Inbox) UseTestKey(signer Signer) { in.useSigner(signer, true) }
+
+func (in *Inbox) useSigner(signer Signer, testKey bool) {
 	in.mu.Lock()
 	old := in.signer
-	in.signer = signer
+	in.signer, in.testKey = signer, testKey
 	in.reset()
 	in.mu.Unlock()
 	if closer, ok := old.(interface{ Close() }); ok && old != signer {
@@ -172,6 +189,10 @@ func (in *Inbox) Connect(link string) error {
 		return err
 	}
 	in.mu.Lock()
+	if in.testKey {
+		in.mu.Unlock()
+		return errTestKey
+	}
 	if in.connecting {
 		in.mu.Unlock()
 		return errors.New("already connecting: wait for that to finish")
@@ -198,7 +219,15 @@ func (in *Inbox) Connect(link string) error {
 	return nil
 }
 
+var errTestKey = errors.New("Ona signs with the test key in ONA_NSEC: remove it and restart to use Clau")
+
 func (in *Inbox) Disconnect() error {
+	in.mu.Lock()
+	testKey := in.testKey
+	in.mu.Unlock()
+	if testKey {
+		return errTestKey
+	}
 	in.UseSigner(nil)
 	return ForgetBunker(in.dataDir)
 }
@@ -293,6 +322,7 @@ func (in *Inbox) Tick() {
 	if local || remote {
 		in.StartRefresh(remote)
 	}
+	in.expireTrash()
 }
 
 func (in *Inbox) refresh(signer Signer, remote bool) {
@@ -300,11 +330,13 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 	me := signer.PublicKey()
 	filter := nostr.Filter{Kinds: []int{kindGiftWrap}, Tags: nostr.TagMap{"p": {me}}}
 	wraps := map[string]nostr.Event{}
+	local := map[string]bool{}
 
 	// This relay's store
 	if ch, err := in.db.QueryEvents(ctx, nostr.Filter{Kinds: filter.Kinds, Tags: filter.Tags, Limit: 100_000}); err == nil {
 		for ev := range ch {
 			wraps[ev.ID] = *ev
+			local[ev.ID] = true
 		}
 	}
 	in.mu.Lock()
@@ -377,13 +409,25 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 				}
 				in.opened[w.ID] = true
 				in.progress[0]++
+				stale := false
 				switch {
 				case err != nil:
 					in.failed++
-				case rumor.Kind == kindPrivateMessage:
+				case rumor.Kind != kindPrivateMessage:
+				case in.state.Marks[rumor.ID].Folder == "deleted":
+					stale = local[w.ID] // deleted for good, but a copy is still here
+				default:
 					in.messages[rumor.ID] = messageFrom(rumor)
+					if local[w.ID] {
+						in.localWraps[rumor.ID] = append(in.localWraps[rumor.ID], w)
+					}
 				}
 				in.mu.Unlock()
+				if stale {
+					if err := in.db.DeleteEvent(ctx, &w); err != nil {
+						log.Printf("Deleting a message's leftover copy: %v", err)
+					}
+				}
 			}
 		}()
 	}
@@ -427,6 +471,8 @@ type InboxStatus struct {
 	Connecting  bool              `json:"connecting"`
 	AuthURL     string            `json:"authUrl,omitempty"`
 	ConnectErr  string            `json:"connectError,omitempty"`
+	TestKey     bool              `json:"testKey,omitempty"`
+	Marks       map[string]Mark   `json:"marks"`
 	Address     string            `json:"address"`
 	AddressOK   *bool             `json:"addressOk,omitempty"`
 	AddressWhy  string            `json:"addressReason,omitempty"`
@@ -443,7 +489,7 @@ func (in *Inbox) Status() InboxStatus {
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address,
 		Refreshing: in.refreshing, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
-		Contacts: map[string]string{}, Messages: []Message{}}
+		Contacts: map[string]string{}, Messages: []Message{}, Marks: map[string]Mark{}}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}
@@ -451,7 +497,7 @@ func (in *Inbox) Status() InboxStatus {
 		s.Contacts[k] = v
 	}
 	if in.signer != nil {
-		s.Connected, s.PubKey = true, in.signer.PublicKey()
+		s.Connected, s.PubKey, s.TestKey = true, in.signer.PublicKey(), in.testKey
 		s.Npub, _ = nip19.EncodePublicKey(s.PubKey)
 		s.IsOwner = in.rules.isOwner(s.PubKey)
 	}
@@ -464,8 +510,15 @@ func (in *Inbox) Status() InboxStatus {
 			s.AddressWhy = fmt.Sprintf("%s now names another key (%s).", in.state.Address, shortKey(in.selfCheck.PubKey))
 		}
 	}
-	for _, m := range in.messages {
+	for id, m := range in.messages {
+		mark := in.state.Marks[id]
+		if mark.Folder == "deleted" {
+			continue
+		}
 		s.Messages = append(s.Messages, m)
+		if mark != (Mark{}) {
+			s.Marks[id] = mark
+		}
 	}
 	sort.Slice(s.Messages, func(i, j int) bool {
 		if s.Messages[i].CreatedAt != s.Messages[j].CreatedAt {
