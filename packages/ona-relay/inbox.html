@@ -95,6 +95,7 @@
   .check { margin: 10px 0 0 48px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
   .check input { border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; background: var(--paper); width: 200px; }
   .replybox { margin: 16px 28px 28px; max-width: 820px; }
+  .reply-actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .replybox .card { border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); padding: 12px 16px; }
   .replybox .to { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
   .replybox textarea { width: 100%; border: 0; background: transparent; resize: vertical; min-height: 120px; padding: 0; outline: none; }
@@ -211,18 +212,27 @@ function avatar(hex) {
 }
 
 // ---------- threads ----------
-// NIP-17: a conversation is the set of people in it, the sender and every p tag
+// Like email: a conversation is one subject between the same people (the
+// sender and every p tag). A reply joins the conversation of the message it
+// answers (its e tag); without one, "Re: plans" joins "plans". Messages with
+// no subject, as chat apps send them, share one conversation per group.
+const bareSubject = s => String(s || '').trim().replace(/^((re|fwd?|aw|sv)\s*:\s*)+/i, '').trim();
 function threads() {
-  const map = new Map();
+  const map = new Map(), byId = new Map();
   for (const m of S.messages) {
     const people = [...new Set([m.from, ...m.to])].filter(p => p !== S.pubkey).sort();
-    const key = people.join(',') || S.pubkey;
-    if (!map.has(key)) map.set(key, {key, people: people.length ? people : [S.pubkey], messages: []});
-    map.get(key).messages.push(m);
+    const group = people.join(',') || S.pubkey;
+    const subject = bareSubject(m.subject);
+    const parent = m.replyTo && byId.get(m.replyTo);
+    const key = parent ? parent.key : subject ? `${group}|${subject.toLowerCase()}` : group;
+    if (!map.has(key)) map.set(key, {key, people: people.length ? people : [S.pubkey], subject, messages: []});
+    const t = map.get(key);
+    t.subject ||= subject;
+    t.messages.push(m);
+    byId.set(m.id, t);
   }
   for (const t of map.values()) {
     t.last = t.messages[t.messages.length - 1];
-    t.subject = [...t.messages].reverse().find(m => m.subject)?.subject || '';
     t.received = t.messages.filter(m => m.from !== S.pubkey);
     t.sent = t.messages.filter(m => m.from === S.pubkey);
   }
@@ -391,27 +401,36 @@ function renderReading(all) {
     read.dataset.html = '';
     read.innerHTML = `<div class="read-head"><button class="icon-btn back" id="back" aria-label="Back to the list">${icon('back')}</button><h2 id="r-title"></h2></div>
       <div class="mails" id="mails"></div>
-      <div class="replybox"><button class="plain" id="reply-open">${icon('reply')} Reply</button>
+      <div class="replybox"><div class="reply-actions" id="reply-actions"><button class="plain" id="reply-open">${icon('reply')} Reply</button>
+        <button class="plain" id="new-topic" title="Write to the same people about something else">${icon('write')} New subject</button></div>
         <form class="card" id="reply" hidden><div class="to" id="reply-to"></div><textarea id="reply-text" aria-label="Reply"></textarea>
         <div class="row"><span class="result" id="reply-result"></span><button type="button" class="plain" id="reply-cancel">Discard</button><button class="act" id="reply-send">${icon('sent')}<span>Send</span></button></div></form></div>`;
     $('back').onclick = () => { V.thread = null; $('app').classList.remove('reading'); render(); };
-    $('reply-open').onclick = () => { $('reply').hidden = false; $('reply-open').hidden = true; $('reply-text').focus(); };
-    $('reply-cancel').onclick = () => { $('reply').hidden = true; $('reply-open').hidden = false; $('reply-text').value = ''; $('reply-result').textContent = ''; };
+    $('reply-open').onclick = () => { $('reply').hidden = false; $('reply-actions').hidden = true; $('reply-text').focus(); };
+    $('reply-cancel').onclick = () => { $('reply').hidden = true; $('reply-actions').hidden = false; $('reply-text').value = ''; $('reply-result').textContent = ''; };
+    $('new-topic').onclick = () => {
+      const cur = threads().find(x => x.key === V.thread);
+      $('c-to').value = cur.people[0] === S.pubkey ? targetOf(S.pubkey) : cur.people.map(targetOf).join(', ');
+      $('c-subject').value = '';
+      openCompose();
+      $('c-subject').focus();
+    };
     $('reply').onsubmit = async e => {
       e.preventDefault();
       const cur = threads().find(x => x.key === V.thread);
-      const r = await send({to: cur.people.map(targetOf).join(', '), subject: cur.subject, text: $('reply-text').value, replyTo: cur.last.id}, $('reply-send'), $('reply-result'));
+      const subject = cur.subject ? `Re: ${cur.subject}` : '';
+      const r = await send({to: cur.people.map(targetOf).join(', '), subject, text: $('reply-text').value, replyTo: cur.last.id}, $('reply-send'), $('reply-result'));
       if (r) { $('reply-cancel').onclick(); render(); }
     };
   }
   $('r-title').textContent = t.subject || '(no subject)';
   $('reply-to').textContent = `To ${t.people.map(nameOf).join(', ')}`;
-  let subject = '';
   const html = t.messages.map((m, i) => {
     const mine = m.from === S.pubkey;
     const to = m.to.filter(p => p !== m.from).map(p => p === S.pubkey ? 'me' : nameOf(p)).join(', ') || 'me';
-    const changed = m.subject && subject && m.subject !== subject ? `<div class="new-subject">${esc(m.subject)}</div>` : '';
-    if (m.subject) subject = m.subject;
+    // A reply that renamed the subject stays here, under its new subject
+    const own = bareSubject(m.subject);
+    const changed = own && own.toLowerCase() !== t.subject.toLowerCase() ? `<div class="new-subject">${esc(own)}</div>` : '';
     const check = !mine && !known(m.from) && i === t.messages.findIndex(x => x.from === m.from)
       ? `<form class="check" data-key="${esc(m.from)}"><span>Who is this? Ona can check their address:</span><input placeholder="hola@their-name" autocomplete="off" spellcheck="false" aria-label="Their address"><button class="plain">Check</button></form>` : '';
     return `<article class="mail${mine ? ' mine' : ''}"><header>${avatar(m.from)}
