@@ -1204,3 +1204,128 @@ func TestBlock(t *testing.T) {
 		t.Fatalf("block without saying true or false: %d", code)
 	}
 }
+
+// The address check, step by step, against relays in this test.
+func TestCheck(t *testing.T) {
+	ctx := context.Background()
+	me, other := newKey(), newKey()
+	here, public := startOna(t, 0, me.pk), startOna(t, 0, me.pk) // public: like nos.lol
+	lookup := mapLookup(map[string][]string{
+		"_nostr.mine":      {"v=nostr1;pk=" + me.pk + ";inbox=" + here.url + "," + public.url},
+		"_nostr.noinbox":   {"v=nostr1;pk=" + me.pk},
+		"_nostr.elsewhere": {"v=nostr1;pk=" + me.pk + ";inbox=" + public.url},
+		"_nostr.theirs":    {"v=nostr1;pk=" + other.pk + ";inbox=" + public.url},
+	}, func(a *TXTAnswer) {})
+	open := func(ownURL string) *Inbox {
+		in, err := NewInbox(t.TempDir(), lookup, here.db, here.rules, ownURL, localDelivery(here.relay, here.db, here.rules))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return in
+	}
+	steps := func(r CheckReport) map[string]CheckStep {
+		out := map[string]CheckStep{}
+		for _, s := range r.Steps {
+			out[s.Title] = s
+		}
+		return out
+	}
+
+	in := open(here.url)
+	if r := in.Check(ctx); r.OK || len(r.Steps) != 1 || r.Steps[0].Status != "fail" {
+		t.Fatalf("without Clau: %+v", r)
+	}
+	in.UseSigner(signerFor(t, me))
+	if r := in.Check(ctx); r.OK || steps(r)["Your address"].Status != "fail" {
+		t.Fatalf("without an address: %+v", r)
+	}
+	if _, err := in.SetAddress(ctx, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	r := in.Check(ctx)
+	got := steps(r)
+	if !r.OK || got["Clau"].Status != "ok" || got["Owner key"].Status != "ok" || got["Your address"].Status != "ok" || got["Inbox relays"].Status != "ok" || got[public.url].Status != "ok" {
+		t.Fatalf("all set: %+v", r)
+	}
+	// Reached, but on 127.0.0.1: only this network can deliver
+	if s := got["This relay from outside"]; s.Status != "warn" || !strings.Contains(s.Detail, "Reached this relay") || !strings.Contains(s.Detail, "private") {
+		t.Fatalf("own relay: %+v", s)
+	}
+
+	in.state.Address = "noinbox"
+	if s := steps(in.Check(ctx))["Inbox relays"]; s.Status != "fail" {
+		t.Fatalf("no inbox list: %+v", s)
+	}
+	in.state.Address = "elsewhere"
+	if s := steps(in.Check(ctx))["Inbox relays"]; s.Status != "warn" || !strings.Contains(s.Detail, "not to this relay") {
+		t.Fatalf("own relay not listed: %+v", s)
+	}
+	in.state.Address = "theirs"
+	if r := in.Check(ctx); r.OK || !strings.Contains(steps(r)["Your address"].Detail, "another key") {
+		t.Fatalf("someone else's record: %+v", r)
+	}
+
+	// An address where nothing answers
+	dead := open("ws://127.0.0.1:1")
+	dead.UseSigner(signerFor(t, me))
+	dead.state.Address = "mine"
+	if s := steps(dead.Check(ctx))["This relay from outside"]; s.Status != "fail" {
+		t.Fatalf("unreachable relay: %+v", s)
+	}
+	none := open("")
+	none.UseSigner(signerFor(t, me))
+	none.state.Address = "mine"
+	if s := steps(none.Check(ctx))["This relay from outside"]; s.Status != "warn" || !strings.Contains(s.Detail, "isn't set") {
+		t.Fatalf("no relay address: %+v", s)
+	}
+	// A key that isn't an owner
+	stranger := open(here.url)
+	stranger.UseSigner(signerFor(t, other))
+	if r := stranger.Check(ctx); r.OK || steps(r)["Owner key"].Status != "fail" {
+		t.Fatalf("not an owner: %+v", r)
+	}
+
+	// The relay answers only tokens a check is waiting for
+	res, err := http.Get(strings.Replace(here.url, "ws", "http", 1) + probePath + "00112233445566778899aabbccddeeff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("an unknown token: %d", res.StatusCode)
+	}
+
+	// Through the API
+	f := newAdmin(t, true)
+	f.admin.inbox = in
+	if code, out := f.do("POST", "/api/inbox/check", "", map[string]string{"X-Ona": "1"}); code != http.StatusOK || out["steps"] == nil {
+		t.Fatalf("check: %d %v", code, out)
+	}
+}
+
+// People: the status lists who you accepted, and a name can be forgotten.
+func TestPeople(t *testing.T) {
+	ctx := context.Background()
+	me, friend := newKey(), newKey()
+	here := startOna(t, 0, me.pk)
+	in, err := NewInbox(t.TempDir(), mapLookup(map[string][]string{"_nostr.friend": {"v=nostr1;pk=" + friend.pk}}), here.db, here.rules, here.url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.UseSigner(signerFor(t, me))
+	if err := in.Accept([]string{friend.pk}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.NameContact(ctx, friend.pk, "friend"); err != nil {
+		t.Fatal(err)
+	}
+	if s := in.Status(); s.Accepted[friend.pk] == 0 || s.Contacts[friend.pk] != "friend" {
+		t.Fatalf("status: accepted %v, contacts %v", s.Accepted, s.Contacts)
+	}
+	if _, err := in.NameContact(ctx, "nope", ""); err == nil {
+		t.Error("forgot a name for something that isn't a key")
+	}
+	if _, err := in.NameContact(ctx, friend.pk, " "); err != nil || in.Status().Contacts[friend.pk] != "" {
+		t.Fatalf("forgetting the name: %v", err)
+	}
+}

@@ -271,6 +271,10 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/check":
+		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+		defer cancel()
+		writeJSON(w, http.StatusOK, in.Check(ctx))
 	case "POST /api/inbox/files/forward":
 		if len(body.IDs) != 1 {
 			fail(errors.New("which message's file? Give one id"))

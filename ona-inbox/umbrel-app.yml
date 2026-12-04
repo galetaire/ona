@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ones/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.8"
+version: "0.2.9"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,11 +33,12 @@ repo: https://github.com/galetaire/ones
 support: https://github.com/galetaire/ones/issues
 gallery: []
 releaseNotes: >-
-  Forward, autocomplete and blocking. Forward a message with its attachments
-  (press f). As you type in To, Ona suggests the people you know. Block a
-  sender and their mail goes to Trash, now and from then on; a banner on
-  their mail unblocks them. Pictures now show themselves only from people
-  you know.
+  People and an address check. The new People page shows everyone Ona knows
+  about (people you know, Requests and blocked senders) and lets you write,
+  accept, block, unblock or check an address from one place. In Settings,
+  Check your address tests the whole path a message takes to you: Clau,
+  your _nostr record, each inbox relay, and your relay at its public
+  address.
 
 dependencies: []
 path: ""

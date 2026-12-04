@@ -75,6 +75,20 @@ never your key) and reconnects after a restart. Then:
   keep their attachments. Forwarding a message forwards its files too: Ona
   opens each one and encrypts it again with a new key, kept on your relay,
   so the forward doesn't depend on the original sender's server.
+- **People.** Everyone Ona knows about, in one place: the people you know,
+  those waiting in Requests, and the ones you blocked, with their names,
+  keys and how their mail is treated. From there you can write to them, find
+  their conversations, accept, move back to Requests, block or unblock,
+  check their address, or forget a name.
+- **Address check.** In Settings, one button tests the path a message takes
+  to you: Clau, your owner key, your `_nostr` record (with DNSSEC), each
+  inbox relay it lists (signing in and reading there), and this relay at
+  its public address. For that last step the relay is asked, by its public
+  name looked up through Dit, for a one-time token only this Ona knows
+  (`/.well-known/ona-check/<token>`), so an answer proves the address
+  reaches this relay and the files it serves. Some routers can't reach
+  their own public address from inside; the check says so when it can't
+  tell.
 - **Names.** People you write to by address are remembered by that address.
   A sender known only by key can be named: Ona checks that the address you
   give names that key. Names and your address live in `inbox.json`.

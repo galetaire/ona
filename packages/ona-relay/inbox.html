@@ -179,6 +179,20 @@ function themeToggle(button) {
   .file.pic { padding: 0; overflow: hidden; min-width: 120px; min-height: 90px; justify-content: center; }
   .file.pic img { display: block; max-width: 300px; max-height: 240px; }
   .file .bad { font-size: 12.5px; }
+  .group { font-size: 12.5px; font-weight: 650; color: var(--muted); margin: 14px 16px 4px; }
+  .thread.person { grid-template-rows: auto auto; }
+  .profile { display: flex; gap: 16px; align-items: center; padding: 8px 28px 4px; }
+  .profile .av { width: 56px; height: 56px; font-size: 24px; }
+  .profile h2 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
+  .profile p { margin: 2px 0 0; }
+  .facts { padding: 4px 28px 28px; max-width: 760px; }
+  .facts p { margin: 10px 0; }
+  .facts .mono { font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 12.5px; overflow-wrap: anywhere; color: var(--muted); }
+  .facts .row { flex-wrap: wrap; margin: 16px 0; }
+  .facts .check { margin: 16px 0 0; }
+  .small { font-size: 13px; }
+  .muted { color: var(--muted); }
+  .link { border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; font: inherit; cursor: pointer; }
   .attached { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 0; }
   .attached:empty { display: none; }
   .replybox .attached { padding: 8px 0 0; }
@@ -207,6 +221,8 @@ function themeToggle(button) {
     @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
   }
 
+  /* Narrow phones: the logo makes way, so every folder fits */
+  @media (max-width: 420px) { .side .brand { display: none; } }
   /* ---------- small screens: one pane at a time ---------- */
   @media (max-width: 820px) {
     .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: 100vh; }
@@ -258,6 +274,7 @@ const ICONS = {
   file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
   forward: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0-6 6v4"/>',
   block: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6.5 6.5 0 0 1 3.5 6"/>',
 };
 const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -332,7 +349,7 @@ const title = t => t.people[0] === S.pubkey ? 'Me' : t.people.map(nameOf).join('
 // ---------- folders ----------
 // Each message's folder (archive or trash), read and starred marks are kept
 // on the server (marks.go), so every device sees the same.
-const FOLDERS = {inbox: 'Inbox', requests: 'Requests', starred: 'Starred', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', search: 'Search'};
+const FOLDERS = {inbox: 'Inbox', requests: 'Requests', starred: 'Starred', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', people: 'People', search: 'Search'};
 const mk = m => S.marks[m.id] || {};
 const fromOthers = m => m.from !== S.pubkey;
 // Requests: conversations where nobody you know has written, neither you
@@ -349,7 +366,7 @@ function shown(t, folder) {
   }
   const live = t.messages.filter(m => mk(m).folder !== 'trash');
   if (folder === 'search') return live.length && matches(t, live) ? live : null;
-  if (folder === 'drafts') return null; // drafts aren't conversations
+  if (folder === 'drafts' || folder === 'people') return null; // not conversations
   const inInbox = live.some(m => fromOthers(m) && !mk(m).folder);
   const yes = folder === 'inbox' ? inInbox && !isRequest(t)
     : folder === 'requests' ? inInbox && isRequest(t)
@@ -373,6 +390,7 @@ function matches(t, list) {
 }
 function setQuery(q) {
   V.query = q;
+  if (V.folder === 'people') return render(); // searches people instead
   if (q.trim()) {
     if (V.folder !== 'search') V.before = V.folder;
     V.folder = 'search';
@@ -489,6 +507,81 @@ function wireAttach(button, input, target, att) {
   target.ondragover = e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); target.classList.add('dropping'); } };
   target.ondragleave = () => target.classList.remove('dropping');
   target.ondrop = e => { e.preventDefault(); target.classList.remove('dropping'); att.add([...e.dataTransfer.files]); };
+}
+
+// ---------- people ----------
+// Everyone Ona knows about: named contacts, the people you've written to or
+// accepted, those waiting in Requests, and the ones you blocked
+function everyone() {
+  const last = new Map(), wrote = new Set(), convs = new Map();
+  for (const m of S.messages) for (const p of [m.from, ...m.to]) if (p !== S.pubkey) {
+    last.set(p, Math.max(last.get(p) || 0, m.createdAt));
+    if (m.from === S.pubkey) wrote.add(p);
+  }
+  for (const t of threads()) for (const p of t.people) convs.set(p, (convs.get(p) || 0) + 1);
+  const keys = new Set([...Object.keys(S.contacts || {}), ...Object.keys(S.known || {}), ...Object.keys(S.accepted || {}), ...Object.keys(S.blocked || {}), ...last.keys()]);
+  keys.delete(S.pubkey);
+  return [...keys].map(k => ({key: k, name: nameOf(k), target: targetOf(k), at: last.get(k) || 0, convs: convs.get(k) || 0, wrote: wrote.has(k),
+    status: S.blocked?.[k] ? 'blocked' : S.known?.[k] ? 'known' : 'request'})).sort((a, b) => b.at - a.at);
+}
+const GROUPS = {known: 'People you know', request: 'Waiting in Requests', blocked: 'Blocked'};
+function peopleRows() {
+  const words = fold(V.query).split(/\s+/).filter(Boolean);
+  const list = everyone().filter(p => words.every(w => fold(`${p.name} ${p.target} ${toNpub(p.key)}`).includes(w)));
+  if (!list.length) return `<p class="empty">${words.length ? 'Nobody matches.' : EMPTY.people}</p>`;
+  return Object.entries(GROUPS).map(([g, label]) => {
+    const rows = list.filter(p => p.status === g);
+    return rows.length ? `<h3 class="group">${label}</h3>` + rows.map(p => `<button class="thread person${V.thread === 'person:' + p.key ? ' on' : ''}" data-key="person:${esc(p.key)}">
+      ${avatar(p.key)}<span class="who">${esc(p.name)}</span>
+      <span class="when">${p.at ? esc(when(p.at)) : ''}</span>
+      <span class="snip">${esc(p.convs ? `${p.convs} conversation${p.convs > 1 ? 's' : ''}` : 'No conversations yet')}</span></button>`).join('') : '';
+  }).join('');
+}
+function renderPerson(key) {
+  const read = $('read');
+  const p = everyone().find(x => x.key === key);
+  if (!p) { closeThread(); return; }
+  const named = known(key), date = at => new Date(at * 1000).toLocaleDateString([], {day: 'numeric', month: 'long', year: 'numeric'});
+  const how = p.status === 'blocked' ? "You blocked them: their mail goes to Trash, which deletes it after 30 days."
+    : p.wrote ? "You've written to them, so their mail goes to your Inbox."
+    : S.accepted?.[key] ? `You accepted them on ${date(S.accepted[key])}, so their mail goes to your Inbox.`
+    : "You haven't written to them or accepted them, so their mail waits in Requests.";
+  const acts = [`<button class="act" data-do="write">${icon('write')}<span>Write</span></button>`];
+  if (p.convs) acts.push(`<button class="plain" data-do="find">${icon('search')} Their conversations</button>`);
+  if (p.status === 'request') acts.push(`<button class="plain" data-do="accept">${icon('accept')} Accept</button>`);
+  if (p.status === 'known' && S.accepted?.[key] && !p.wrote) acts.push(`<button class="plain" data-do="unaccept">${icon('requests')} Move to Requests</button>`);
+  acts.push(p.status === 'blocked' ? `<button class="plain" data-do="unblock">${icon('block')} Unblock</button>` : `<button class="plain" data-do="block">${icon('block')} Block</button>`);
+  const html = `<div class="toolbar"><button class="icon-btn back" id="back" aria-label="Back to the list" title="Back to the list (u)">${icon('back')}</button></div>
+    <div class="profile">${avatar(key)}<div><h2>${esc(p.name)}</h2>
+      <p class="muted">${named ? `${esc(named)}: checked against its _nostr record, with DNSSEC.` : 'Known only by their key.'}</p></div></div>
+    <div class="facts">
+      <p>${esc(how)}</p>
+      <p class="muted">${p.convs ? `${p.convs} conversation${p.convs > 1 ? 's' : ''}, the last on ${esc(when(p.at, true))}.` : 'No conversations yet.'}</p>
+      <p class="mono" title="Their public key">${esc(toNpub(key))}</p>
+      <div class="row">${acts.join('')}</div>
+      ${named ? `<p class="muted small">If ${esc(named)} stops naming this key, Ona stops showing the name. <button class="link" data-do="forget">Forget the name</button></p>`
+        : `<form class="check" id="p-check"><span>Their address, if you know it:</span><input placeholder="hola@their-name" autocomplete="off" spellcheck="false" aria-label="Their address"><button class="plain">Check</button></form>`}
+    </div>`;
+  if (read.dataset.key === `person:${key}` && read.dataset.html === html) return;
+  read.dataset.key = `person:${key}`;
+  read.dataset.html = html;
+  read.innerHTML = html;
+  $('back').onclick = closeThread;
+  const run = {
+    write: () => { clearCompose(); $('c-to').value = `${p.target}, `; openCompose(); $('c-subject').focus(); },
+    find: () => { V.before = 'inbox'; V.folder = 'inbox'; closeThread(); $('q').value = toNpub(key); setQuery(toNpub(key)); },
+    accept: async () => { try { S = await api('POST', 'api/inbox/accept', {keys: [key], accept: true}); render(); toast(`Accepted ${p.name}. Their mail now goes to your Inbox.`); } catch (e) { toast(e.message); } },
+    unaccept: async () => { try { S = await api('POST', 'api/inbox/accept', {keys: [key], accept: false}); render(); toast(`${p.name}'s mail goes to Requests again.`); } catch (e) { toast(e.message); } },
+    block: () => block([key]),
+    unblock: () => unblock([key]),
+    forget: async () => { try { S = await api('POST', 'api/inbox/contacts', {pubkey: key, address: ''}); render(); toast('Name forgotten.'); } catch (e) { toast(e.message); } },
+  };
+  for (const b of read.querySelectorAll('[data-do]')) b.onclick = () => run[b.dataset.do]();
+  if ($('p-check')) $('p-check').onsubmit = async e => {
+    e.preventDefault();
+    try { S = await api('POST', 'api/inbox/contacts', {pubkey: key, address: $('p-check').querySelector('input').value}); toast(`Confirmed: that's ${S.contacts[key]}.`); render(); }
+    catch (err) { toast(err.message); }
+  };
 }
 
 // ---------- autocomplete ----------
@@ -819,6 +912,7 @@ function buildApp() {
         <button class="folder" data-folder="drafts" aria-label="Drafts">${icon('draft')}<span class="label">Drafts</span><span class="n" id="n-drafts"></span></button>
         <button class="folder" data-folder="archive" aria-label="Archive">${icon('archive')}<span class="label">Archive</span></button>
         <button class="folder" data-folder="trash" aria-label="Trash">${icon('trash')}<span class="label">Trash</span></button>
+        <button class="folder" data-folder="people" aria-label="People">${icon('people')}<span class="label">People</span></button>
       </div>
       <div class="bottom"><button class="folder" id="theme"></button><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
     </nav>
@@ -918,6 +1012,7 @@ const EMPTY = {
   sent: 'Nothing sent yet.',
   archive: 'Nothing archived. Archiving takes a conversation out of your Inbox without deleting it.',
   trash: 'Trash is empty.',
+  people: "Nobody yet. The people you write to, and the ones who write to you, show up here.",
   drafts: 'No drafts. What you write saves itself here until you send it.',
   search: 'Nothing matches. Search looks at subjects, messages and names, in every folder but Trash.',
 };
@@ -934,6 +1029,7 @@ function draftRows() {
 
 function renderList(all) {
   $('folder-name').textContent = FOLDERS[V.folder];
+  $('q').placeholder = V.folder === 'people' ? 'Search people' : 'Search mail';
   const [done, total] = S.progress;
   $('status').textContent = S.refreshing && total ? `Opening ${done} of ${total}…` : S.failed ? `${S.failed} couldn't be opened` : '';
 
@@ -957,7 +1053,7 @@ function renderList(all) {
     $('folder-note').innerHTML = note;
     if (trashed) $('empty-trash').onclick = emptyTrash;
   }
-  const html = V.folder === 'drafts' ? draftRows() : rows.length ? rows.map(({t, list}) => {
+  const html = V.folder === 'drafts' ? draftRows() : V.folder === 'people' ? peopleRows() : rows.length ? rows.map(({t, list}) => {
     const mine = V.folder === 'sent';
     const pick = mine ? list.filter(m => !fromOthers(m)) : list;
     const last = pick[pick.length - 1];
@@ -979,6 +1075,12 @@ function renderList(all) {
 
 function renderReading(all) {
   const read = $('read');
+  if (V.folder === 'people') {
+    if (V.thread?.startsWith('person:')) return renderPerson(V.thread.slice(7));
+    const html = `<div class="empty"><img src="ona.svg" alt="">Pick someone to see how Ona treats their mail.</div>`;
+    if (read.dataset.html !== html) { read.dataset.key = ''; read.dataset.html = html; read.innerHTML = html; }
+    return;
+  }
   const t = all.find(x => x.key === V.thread);
   const list = t && shown(t, V.folder);
   if (!list) {

@@ -109,6 +109,8 @@ type Inbox struct {
 	ownURL string
 	// Stores a wrap for an owner, as if it arrived over the relay
 	deliverLocal func(ctx context.Context, wrap *nostr.Event) error
+	// Dit's address, for the address check's A lookups ("" = the system's)
+	resolverAddr string
 	// Replaceable in tests
 	connect func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error)
 
@@ -292,8 +294,17 @@ func (in *Inbox) SetAddress(ctx context.Context, address string) (Resolution, er
 }
 
 // NameContact confirms that address names pubkey (with DNSSEC) and keeps the
-// name for showing that key.
+// name for showing that key. An empty address forgets the name.
 func (in *Inbox) NameContact(ctx context.Context, pubkey, address string) (Resolution, error) {
+	if strings.TrimSpace(address) == "" {
+		if !hexKeyRE.MatchString(pubkey) {
+			return Resolution{}, errors.New("that isn't a key")
+		}
+		in.mu.Lock()
+		defer in.mu.Unlock()
+		delete(in.state.Contacts, pubkey)
+		return Resolution{}, in.saveState()
+	}
 	res := Resolve(ctx, in.lookup, address)
 	if !res.OK {
 		return res, errors.New(res.Reason)
@@ -526,8 +537,10 @@ type InboxStatus struct {
 	// Senders whose mail goes to the Inbox; the rest goes to Requests
 	Known map[string]bool `json:"known"`
 	// Blocked senders, whose mail goes to Trash
-	Blocked  map[string]bool `json:"blocked"`
-	Messages []Message       `json:"messages"`
+	Blocked map[string]bool `json:"blocked"`
+	// Senders you accepted out of Requests -> when
+	Accepted map[string]int64 `json:"accepted"`
+	Messages []Message        `json:"messages"`
 }
 
 func (in *Inbox) Status() InboxStatus {
@@ -535,7 +548,7 @@ func (in *Inbox) Status() InboxStatus {
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address,
 		Refreshing: in.refreshing, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
-		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
+		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}
@@ -549,6 +562,9 @@ func (in *Inbox) Status() InboxStatus {
 		s.Known = in.knownSenders(s.PubKey)
 		for k := range in.state.Blocked {
 			s.Blocked[k] = true
+		}
+		for k, at := range in.state.Accepted {
+			s.Accepted[k] = at
 		}
 	}
 	if in.selfCheck != nil && in.state.Address != "" {

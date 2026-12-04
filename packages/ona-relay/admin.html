@@ -82,6 +82,14 @@ function themeToggle(button) {
   .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
   ol { padding-left: 20px; margin: 0; } li { margin: 6px 0; }
   .muted { color: var(--muted); }
+  .checks { list-style: none; padding: 0; margin: 16px 0 0; }
+  .checks:empty { display: none; }
+  .checks li { display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px; padding: 10px 0; border-top: 1px solid var(--line); margin: 0; }
+  .checks .mark { grid-row: span 2; font-weight: 700; text-align: center; }
+  .checks .ok .mark { color: var(--ok); } .checks .warn .mark { color: var(--orange); } .checks .fail .mark { color: var(--bad); }
+  .checks b { overflow-wrap: anywhere; }
+  .checks .detail { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+  .checks .sum { display: block; font-weight: 650; border: 0; }
   @media (max-width: 820px) {
     .app { grid-template-columns: 1fr; }
     .side { flex-direction: row; align-items: center; padding: 10px 12px; height: auto; z-index: 1; }
@@ -126,6 +134,13 @@ function themeToggle(button) {
   <section aria-labelledby="publish-h">
     <h2 id="publish-h">Publishing it</h2>
     <ol id="steps"></ol>
+  </section>
+
+  <section aria-labelledby="check-h">
+    <h2 id="check-h">Check your address</h2>
+    <p class="muted">Tests the path a message takes to you: Clau, your <code>_nostr</code> record, each inbox relay it lists, and this relay at its public address. It takes a few seconds.</p>
+    <button type="button" id="check">Check now</button>
+    <ul class="checks" id="checks" aria-live="polite"></ul>
   </section>
 </main>
 </div>
@@ -185,6 +200,26 @@ $('form').addEventListener('submit', async event => {
     $('save').disabled = false;
   }
 });
+
+$('check').onclick = async () => {
+  $('check').disabled = true;
+  $('check').textContent = 'Checking…';
+  $('checks').innerHTML = '';
+  try {
+    const res = await fetch('api/inbox/check', {method: 'POST', headers: {'X-Ona': '1'}, cache: 'no-store'});
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || `Error ${res.status}`);
+    const marks = {ok: '✓', warn: '!', fail: '✕'}, words = {ok: 'Works', warn: 'Worth a look', fail: 'Needs fixing'};
+    const warns = r.steps.filter(x => x.status === 'warn').length;
+    $('checks').innerHTML = `<li class="sum">${r.ok ? (warns ? 'Mail can reach you, with something worth a look.' : 'Everything works: mail can reach you.') : "Mail can't reach you yet: fix the steps marked ✕."}</li>` +
+      r.steps.map(x => `<li class="${esc(x.status)}"><span class="mark" aria-label="${words[x.status]}">${marks[x.status]}</span><b>${esc(x.title)}</b><span class="detail">${esc(x.detail)}</span></li>`).join('');
+  } catch (e) {
+    $('checks').innerHTML = `<li class="fail"><span class="mark">✕</span><b>The check couldn't run</b><span class="detail">${esc(e.message)}</span></li>`;
+  } finally {
+    $('check').disabled = false;
+    $('check').textContent = 'Check again';
+  }
+};
 
 load().catch(e => { $('owners').innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; });
 setInterval(() => load().catch(() => {}), 15000);

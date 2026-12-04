@@ -1,0 +1,290 @@
+package main
+
+// The address check (Settings): the whole path a message takes to you,
+// tested one step at a time, as a mail tester does. Clau, the owner key,
+// your _nostr record (with DNSSEC), the inbox relays it lists, and this
+// relay at its public address. That last step asks the relay, by its public
+// name, for a one-time token only this Ona knows, so an answer proves the
+// address really reaches this relay (and the files it serves).
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip19"
+)
+
+const (
+	checkWait = 15 * time.Second
+	probePath = "/.well-known/ona-check/"
+)
+
+type CheckStep struct {
+	Title  string `json:"title"`
+	Status string `json:"status"` // ok, warn or fail
+	Detail string `json:"detail"`
+}
+
+type CheckReport struct {
+	Steps []CheckStep `json:"steps"`
+	// No step failed
+	OK bool `json:"ok"`
+}
+
+// The tokens a running check is waiting for (shared by the relay's handler)
+var probes sync.Map
+
+// serveProbe answers GET /.well-known/ona-check/<token> on the relay, for a
+// token a check of this Ona is waiting for.
+func serveProbe(w http.ResponseWriter, r *http.Request) bool {
+	token, ok := strings.CutPrefix(r.URL.Path, probePath)
+	if !ok || r.Method != http.MethodGet {
+		return false
+	}
+	if _, waiting := probes.Load(token); !waiting {
+		http.NotFound(w, r)
+		return true
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Write([]byte("ona-check " + token))
+	return true
+}
+
+// Check runs every step; steps that need an earlier one are skipped when it fails.
+func (in *Inbox) Check(ctx context.Context) (rep CheckReport) {
+	add := func(status, title, detail string) {
+		rep.Steps = append(rep.Steps, CheckStep{Title: title, Status: status, Detail: detail})
+	}
+	defer func() {
+		rep.OK = true
+		for _, s := range rep.Steps {
+			if s.Status == "fail" {
+				rep.OK = false
+			}
+		}
+	}()
+
+	in.mu.Lock()
+	signer, testKey, address := in.signer, in.testKey, in.state.Address
+	in.mu.Unlock()
+	if signer == nil {
+		add("fail", "Clau", "Ona isn't connected to Clau: connect it in the inbox first.")
+		return rep
+	}
+	me := signer.PublicKey()
+	npub, _ := nip19.EncodePublicKey(me)
+	if testKey {
+		add("warn", "Signing key", fmt.Sprintf("Signing as %s with the test key in ONA_NSEC, not Clau.", npub))
+	} else {
+		add("ok", "Clau", fmt.Sprintf("Connected; Clau signs as %s.", npub))
+	}
+
+	if in.rules.isOwner(me) {
+		add("ok", "Owner key", "This relay keeps mail sent to your key.")
+	} else {
+		add("fail", "Owner key", fmt.Sprintf("Your key isn't an owner of this relay, so it refuses mail to you: add %s under Owner keys.", npub))
+	}
+
+	// Your record
+	if address == "" {
+		add("fail", "Your address", "No address yet: add yours (such as hola@galetaire) in the inbox.")
+		in.checkOwnRelay(ctx, add, nil)
+		return rep
+	}
+	res := Resolve(ctx, in.lookup, address)
+	switch {
+	case !res.OK:
+		add("fail", "Your address", fmt.Sprintf("%s: %s", address, res.Reason))
+		in.checkOwnRelay(ctx, add, nil)
+		return rep
+	case res.PubKey != me:
+		add("fail", "Your address", fmt.Sprintf("%s's _nostr record names another key (%s), not the one Clau signs with.", res.Address, shortKey(res.PubKey)))
+		in.checkOwnRelay(ctx, add, nil)
+		return rep
+	}
+	add("ok", "Your address", fmt.Sprintf("%s's _nostr record is signed (DNSSEC) and names your key.", res.Address))
+
+	// Where senders deliver
+	var public []string
+	ownListed := false
+	for _, r := range res.Inbox {
+		if in.isOwnRelay(r) {
+			ownListed = true
+		} else {
+			public = append(public, r)
+		}
+	}
+	switch {
+	case len(res.Inbox) == 0:
+		add("fail", "Inbox relays", fmt.Sprintf("The record has no inbox= list, so senders don't know where to deliver. Add one, such as inbox=%s,wss://nos.lol.", orPlaceholder(in.ownURL)))
+	case in.ownURL != "" && !ownListed:
+		add("warn", "Inbox relays", fmt.Sprintf("Senders deliver to %s, but not to this relay (%s): add it to the record's inbox= list.", strings.Join(res.Inbox, ", "), in.ownURL))
+	case len(public) == 0:
+		add("warn", "Inbox relays", "Only this relay is listed. Most Nostr apps can't resolve Handshake names, so add a public relay too, such as wss://nos.lol.")
+	default:
+		add("ok", "Inbox relays", "Senders deliver to "+strings.Join(res.Inbox, ", ")+".")
+	}
+
+	// Each other inbox relay: reachable, and it lets you in to read
+	steps := make([]CheckStep, len(public))
+	var wg sync.WaitGroup
+	for i, r := range public {
+		wg.Add(1)
+		go func(i int, r string) {
+			defer wg.Done()
+			steps[i] = checkRelay(ctx, r, signer)
+		}(i, r)
+	}
+	wg.Wait()
+	rep.Steps = append(rep.Steps, steps...)
+
+	in.checkOwnRelay(ctx, add, &ownListed)
+	return rep
+}
+
+func orPlaceholder(u string) string {
+	if u == "" {
+		return "wss://ona.<your name>"
+	}
+	return u
+}
+
+// checkRelay signs in to an inbox relay and reads from it, as the inbox does.
+func checkRelay(ctx context.Context, relay string, signer Signer) CheckStep {
+	step := CheckStep{Title: relay}
+	ctx, cancel := context.WithTimeout(ctx, checkWait)
+	defer cancel()
+	me := signer.PublicKey()
+	if _, err := fetchWraps(ctx, relay, signer, nostr.Filter{Kinds: []int{kindGiftWrap}, Tags: nostr.TagMap{"p": {me}}, Limit: 1}); err != nil {
+		step.Status, step.Detail = "fail", fmt.Sprintf("Couldn't read your mail there: %v.", err)
+		return step
+	}
+	step.Status, step.Detail = "ok", "Reachable; you signed in and read your mail there."
+	if pow := relayMinPow(ctx, relay); pow > 0 {
+		step.Detail += fmt.Sprintf(" It asks senders for %d bits of proof of work.", pow)
+	}
+	return step
+}
+
+// checkOwnRelay reaches this relay by its public address and asks it for a
+// one-time token. ownListed is nil when the record couldn't be read.
+func (in *Inbox) checkOwnRelay(ctx context.Context, add func(status, title, detail string), ownListed *bool) {
+	const title = "This relay from outside"
+	if in.ownURL == "" {
+		add("warn", title, "The relay address isn't set (below), so people outside can't deliver here, and you can't send files.")
+		return
+	}
+	u, err := url.Parse(in.ownURL)
+	if err != nil || u.Hostname() == "" {
+		add("fail", title, fmt.Sprintf("The relay address %q isn't a valid address.", in.ownURL))
+		return
+	}
+	host, scheme, port := u.Hostname(), "https", u.Port()
+	if u.Scheme == "ws" {
+		scheme = "http"
+	}
+	if port == "" {
+		port = map[string]string{"https": "443", "http": "80"}[scheme]
+	}
+
+	// Its address, as Handshake-aware resolvers (Dit) see it
+	ctx, cancel := context.WithTimeout(ctx, checkWait)
+	defer cancel()
+	var ips []net.IP
+	if ip := net.ParseIP(host); ip != nil {
+		ips = []net.IP{ip}
+	} else {
+		addrs, err := in.resolver().LookupIPAddr(ctx, host)
+		if err != nil || len(addrs) == 0 {
+			add("fail", title, fmt.Sprintf("%s doesn't resolve to an address: publish the A record Castell gives you for it.", host))
+			return
+		}
+		for _, a := range addrs {
+			ips = append(ips, a.IP)
+		}
+	}
+	anyPublic := false
+	for _, ip := range ips {
+		if publicIP(ip) {
+			anyPublic = true
+		}
+	}
+
+	b := make([]byte, 16)
+	rand.Read(b)
+	token := hex.EncodeToString(b)
+	probes.Store(token, true)
+	defer probes.Delete(token)
+
+	var lastErr error
+	reached := ""
+	for _, ip := range ips {
+		addr := net.JoinHostPort(ip.String(), port)
+		client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{Timeout: 8 * time.Second}).DialContext(ctx, network, addr)
+			},
+			// Castell's certificates are vouched for by DANE (TLSA), not a CA;
+			// the token in the answer is what proves it's this relay
+			TLSClientConfig: &tls.Config{ServerName: host, InsecureSkipVerify: true},
+		}}
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, scheme+"://"+net.JoinHostPort(host, port)+probePath+token, nil)
+		res, err := client.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 200))
+		res.Body.Close()
+		if res.StatusCode == http.StatusOK && string(body) == "ona-check "+token {
+			reached = ip.String()
+			break
+		}
+		lastErr = fmt.Errorf("%s answered, but it isn't this relay (%s)", host, res.Status)
+	}
+
+	where := scheme + "://" + u.Host
+	switch {
+	case reached != "" && !anyPublic:
+		add("warn", title, fmt.Sprintf("Reached this relay at %s, but it's on a private address (%s): only your own network can deliver here. Publish your public IP in its A record.", where, reached))
+	case reached != "":
+		detail := fmt.Sprintf("Reached this relay at %s (%s). The files you send are served from there too.", where, reached)
+		if ownListed != nil && !*ownListed {
+			detail += " It isn't in your inbox= list yet, though."
+		}
+		add("ok", title, detail)
+	case !anyPublic:
+		add("fail", title, fmt.Sprintf("%s resolves only to private addresses (%s), so people outside can't reach it, and from here it didn't answer: %v.", host, joinIPs(ips), lastErr))
+	default:
+		add("warn", title, fmt.Sprintf("Couldn't reach %s at %s: %v. Check that port 443 of your network reaches Castell, and that Castell forwards %s to port 4848 of your Umbrel. Some routers can't reach their own public address from inside: if everything looks right, test from outside your network.", where, joinIPs(ips), lastErr, host))
+	}
+}
+
+func joinIPs(ips []net.IP) string {
+	out := make([]string, len(ips))
+	for i, ip := range ips {
+		out[i] = ip.String()
+	}
+	return strings.Join(out, ", ")
+}
+
+// resolver: looks names up through Dit, which knows Handshake names.
+func (in *Inbox) resolver() *net.Resolver {
+	if in.resolverAddr == "" {
+		return net.DefaultResolver
+	}
+	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, in.resolverAddr)
+	}}
+}

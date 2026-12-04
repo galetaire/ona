@@ -63,7 +63,7 @@ func buildRelay(relayURL string, rules *Rules, filesDir string) *khatru.Relay {
 
 	// A browser opening the relay's address sees what it is
 	relay.Router().HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if serveBlob(filesDir, w, r) {
+		if serveBlob(filesDir, w, r) || serveProbe(w, r) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -120,7 +120,11 @@ func main() {
 	relay := buildRelay(cur.RelayURL, rules, filepath.Join(dataDir, "files", "sent"))
 	attachStore(relay, db)
 
-	lookup, err := DNSLookup(env("ONA_RESOLVER", "host.docker.internal:5300"))
+	resolverAddr, err := dnsServer(env("ONA_RESOLVER", "host.docker.internal:5300"))
+	if err != nil {
+		log.Fatalf("ONA_RESOLVER: %v", err)
+	}
+	lookup, err := DNSLookup(resolverAddr)
 	if err != nil {
 		log.Fatalf("ONA_RESOLVER: %v", err)
 	}
@@ -128,6 +132,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	inbox.resolverAddr = resolverAddr
 	if nsec := os.Getenv("ONA_NSEC"); nsec != "" {
 		// A test key, for running a second identity; real ones live in Clau
 		signer, err := TestKeySigner(nsec)
