@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -33,7 +34,8 @@ func env(name, fallback string) string {
 
 // buildRelay sets up khatru with Ona's rules; relayURL is the address sign-in
 // events must name ("" = from each request, only for local testing).
-func buildRelay(relayURL string, rules *Rules) *khatru.Relay {
+// filesDir holds the encrypted files sent from here ("" = none), served at /<sha256>.
+func buildRelay(relayURL string, rules *Rules, filesDir string) *khatru.Relay {
 	relay := khatru.NewRelay()
 	// khatru compares sign-in events against this, with http(s) for ws(s)
 	relay.ServiceURL = strings.Replace(relayURL, "ws", "http", 1)
@@ -61,6 +63,9 @@ func buildRelay(relayURL string, rules *Rules) *khatru.Relay {
 
 	// A browser opening the relay's address sees what it is
 	relay.Router().HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if serveBlob(filesDir, w, r) {
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("Ona inbox: a Nostr relay for private messages (NIP-17). Connect with a Nostr client.\n"))
 	})
@@ -112,7 +117,7 @@ func main() {
 	defer db.Close()
 
 	rules := NewRules(cur.Owners, cur.MinPow)
-	relay := buildRelay(cur.RelayURL, rules)
+	relay := buildRelay(cur.RelayURL, rules, filepath.Join(dataDir, "files", "sent"))
 	attachStore(relay, db)
 
 	lookup, err := DNSLookup(env("ONA_RESOLVER", "host.docker.internal:5300"))

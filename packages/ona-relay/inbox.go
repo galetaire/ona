@@ -49,10 +49,22 @@ type Message struct {
 	Content   string   `json:"content"`
 	CreatedAt int64    `json:"createdAt"`
 	ReplyTo   string   `json:"replyTo,omitempty"`
+	// A file message (kind 15): what the page sees of it, and how to open it
+	File *Attachment `json:"file,omitempty"`
+	file *fileMeta
 }
 
 func messageFrom(rumor nostr.Event) Message {
 	m := Message{ID: rumor.ID, From: rumor.PubKey, To: []string{}, Content: rumor.Content, CreatedAt: int64(rumor.CreatedAt)}
+	if rumor.Kind == kindFileMessage {
+		m.Content = ""
+		if f, ok := fileFromTags(rumor.Content, rumor.Tags); ok {
+			a := f.Attachment
+			m.file, m.File = &f, &a
+		} else {
+			m.Content = "(A file that can't be opened: it isn't encrypted the way NIP-17 says.)"
+		}
+	}
 	for _, tag := range rumor.Tags {
 		if len(tag) < 2 {
 			continue
@@ -112,6 +124,7 @@ type Inbox struct {
 	drafts      map[string]Draft           // by draft id (drafts.go)
 	draftEvent  map[string]string          // draft id -> the event last opened or saved
 	draftAt     map[string]nostr.Timestamp // draft id -> its last created_at
+	uploads     map[string]fileMeta        // files to send, by id (files.go)
 	lastExpire  time.Time
 	failed      int
 	refreshing  bool
@@ -157,6 +170,7 @@ func (in *Inbox) reset() {
 	in.messages, in.opened, in.relayErrors = map[string]Message{}, map[string]bool{}, map[string]string{}
 	in.localWraps = map[string][]nostr.Event{}
 	in.drafts, in.draftEvent, in.draftAt = map[string]Draft{}, map[string]string{}, map[string]nostr.Timestamp{}
+	in.uploads = map[string]fileMeta{}
 	in.failed, in.progress, in.lastLocal, in.lastRemote, in.selfCheck = 0, [2]int{}, time.Time{}, time.Time{}, nil
 }
 
@@ -423,7 +437,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 				switch {
 				case err != nil:
 					in.failed++
-				case rumor.Kind != kindPrivateMessage:
+				case rumor.Kind != kindPrivateMessage && rumor.Kind != kindFileMessage:
 				case in.state.Marks[rumor.ID].Folder == "deleted":
 					stale = local[w.ID] // deleted for good, but a copy is still here
 				default:
@@ -552,6 +566,8 @@ type SendRequest struct {
 	ReplyTo string `json:"replyTo"`
 	// The draft this was written in, deleted once it's sent
 	Draft string `json:"draft"`
+	// Attachments, by the ids Upload gave them
+	Files []string `json:"files"`
 }
 
 type RelayResult struct {
@@ -688,7 +704,11 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		return SendResult{}, errors.New("connect Clau first")
 	}
 	me := signer.PublicKey()
-	if strings.TrimSpace(req.Text) == "" {
+	files, err := in.uploadsFor(req.Files)
+	if err != nil {
+		return SendResult{}, err
+	}
+	if strings.TrimSpace(req.Text) == "" && len(files) == 0 {
 		return SendResult{}, errors.New("the message is empty")
 	}
 	targets := splitTargets(req.To)
@@ -715,19 +735,37 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 	for i, r := range recipients {
 		to[i] = Recipient{PubKey: r.pubkey, Relay: r.inbox[0]}
 	}
-	rumor := NewRumor(me, to, req.Text, strings.TrimSpace(req.Subject), req.ReplyTo)
-	result := SendResult{ID: rumor.ID}
+	// The text (kind 14), then a kind 15 per file answering it, so apps
+	// that show them apart still keep them together
+	subject, at := strings.TrimSpace(req.Subject), nostr.Now()
+	var rumors []nostr.Event
+	parent := req.ReplyTo
+	if strings.TrimSpace(req.Text) != "" {
+		rumor := NewRumor(me, to, req.Text, subject, req.ReplyTo)
+		rumor.CreatedAt = at
+		rumor.ID = rumor.GetID()
+		rumors, parent = append(rumors, rumor), rumor.ID
+	}
+	for _, f := range files {
+		rumor := newFileRumor(me, to, f, subject, parent, at)
+		if len(rumors) == 0 {
+			parent = rumor.ID // the next files answer the first
+		}
+		rumors = append(rumors, rumor)
+	}
+	result := SendResult{ID: rumors[0].ID}
 
 	// Your copy, here
-	own, err := SealAndWrap(ctx, signer, rumor, me, 0)
-	if err != nil {
-		return SendResult{}, err
-	}
-	self := Delivery{Label: "your copy", PubKey: me, Source: "this relay"}
-	if err := in.deliverLocal(ctx, &own); err != nil {
-		self.Results = []RelayResult{{Relay: "this relay", Message: err.Error()}}
-	} else {
-		self.Results = []RelayResult{{Relay: "this relay", OK: true}}
+	self := Delivery{Label: "your copy", PubKey: me, Source: "this relay", Results: []RelayResult{{Relay: "this relay", OK: true}}}
+	for _, rumor := range rumors {
+		own, err := SealAndWrap(ctx, signer, rumor, me, 0)
+		if err != nil {
+			return SendResult{}, err
+		}
+		if err := in.deliverLocal(ctx, &own); err != nil {
+			self.Results = []RelayResult{{Relay: "this relay", Message: err.Error()}}
+			break
+		}
 		in.mu.Lock()
 		if in.signer == signer {
 			in.opened[own.ID] = true
@@ -746,9 +784,13 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		if pow > maxPowBits {
 			pow = maxPowBits
 		}
-		wrap, err := SealAndWrap(ctx, signer, rumor, r.pubkey, pow)
-		if err != nil {
-			return SendResult{}, err
+		var wraps []nostr.Event
+		for _, rumor := range rumors {
+			wrap, err := SealAndWrap(ctx, signer, rumor, r.pubkey, pow)
+			if err != nil {
+				return SendResult{}, err
+			}
+			wraps = append(wraps, wrap)
 		}
 		d := Delivery{Label: r.label, PubKey: r.pubkey, Source: r.source, Results: make([]RelayResult, len(r.inbox))}
 		var wg sync.WaitGroup
@@ -759,10 +801,13 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 				res := RelayResult{Relay: relay, OK: true}
 				var err error
 				if in.isOwnRelay(relay) {
-					w := wrap
-					err = in.deliverLocal(ctx, &w)
+					for _, w := range wraps {
+						if err = in.deliverLocal(ctx, &w); err != nil {
+							break
+						}
+					}
 				} else {
-					err = publishTo(ctx, relay, signer, wrap)
+					err = publishTo(ctx, relay, signer, wraps...)
 				}
 				if err != nil {
 					res.OK, res.Message = false, err.Error()
@@ -804,23 +849,30 @@ func containsRecipient(list []recipient, pubkey string) bool {
 	return false
 }
 
-func publishTo(ctx context.Context, url string, signer Signer, ev nostr.Event) error {
-	ctx, cancel := context.WithTimeout(ctx, relayWait)
+func publishTo(ctx context.Context, url string, signer Signer, events ...nostr.Event) error {
+	ctx, cancel := context.WithTimeout(ctx, relayWait*time.Duration(max(1, len(events)/4+1)))
 	defer cancel()
 	conn, err := DialRelay(ctx, url)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	err = conn.Publish(ctx, ev)
-	// Some relays want a sign-in before any write
-	if isAuthRequired(err) {
-		if err := conn.SignIn(ctx, signer, 3*time.Second); err != nil {
-			return fmt.Errorf("signing in: %w", err)
-		}
+	signedIn := false
+	for _, ev := range events {
 		err = conn.Publish(ctx, ev)
+		// Some relays want a sign-in before any write
+		if isAuthRequired(err) && !signedIn {
+			if err := conn.SignIn(ctx, signer, 3*time.Second); err != nil {
+				return fmt.Errorf("signing in: %w", err)
+			}
+			signedIn = true
+			err = conn.Publish(ctx, ev)
+		}
+		if err != nil {
+			return err
+		}
 	}
-	return err
+	return nil
 }
 
 // relayMinPow: the proof of work a relay asks for in its NIP-11 document (0 if none or unknown)

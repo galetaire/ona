@@ -94,6 +94,7 @@ func (in *Inbox) EmptyTrash(ctx context.Context) (int, error) {
 func (in *Inbox) purgeTrash(ctx context.Context, cutoff time.Time) (int, error) {
 	in.mu.Lock()
 	var wraps []nostr.Event
+	var files []fileMeta
 	n := 0
 	for id, m := range in.state.Marks {
 		if m.Folder != "trash" || m.At > cutoff.Unix() {
@@ -101,6 +102,9 @@ func (in *Inbox) purgeTrash(ctx context.Context, cutoff time.Time) (int, error) 
 		}
 		in.state.Marks[id] = Mark{Folder: "deleted", At: time.Now().Unix()}
 		wraps = append(wraps, in.localWraps[id]...)
+		if f := in.messages[id].file; f != nil {
+			files = append(files, *f)
+		}
 		delete(in.localWraps, id)
 		delete(in.messages, id)
 		n++
@@ -110,6 +114,7 @@ func (in *Inbox) purgeTrash(ctx context.Context, cutoff time.Time) (int, error) 
 		err = in.saveState()
 	}
 	in.mu.Unlock()
+	in.forgetFiles(files)
 	for i := range wraps {
 		if e := in.db.DeleteEvent(ctx, &wraps[i]); e != nil && err == nil {
 			err = e

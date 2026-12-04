@@ -9,8 +9,12 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log"
+	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -165,6 +169,40 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Missing X-Ona header."})
 		return
 	}
+	in := a.inbox
+	// Files: the upload is the file itself, not JSON
+	if r.Method == http.MethodPost && r.URL.Path == "/api/inbox/files" {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFileSize))
+		if err != nil {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": fmt.Sprintf("The file is larger than %d MB.", maxFileSize>>20)})
+			return
+		}
+		name, _ := url.PathUnescape(r.Header.Get("X-File-Name"))
+		att, err := in.Upload(name, r.Header.Get("Content-Type"), data)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, att)
+		return
+	}
+	if id, ok := strings.CutPrefix(r.URL.Path, "/api/inbox/files/"); ok && r.Method == http.MethodGet {
+		att, data, err := in.OpenFile(r.Context(), id)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		// The page makes its own link from this; never shown as a page here
+		h := w.Header()
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("X-File-Type", att.Type)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "sandbox")
+		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": att.Name}))
+		h.Set("Cache-Control", "private, no-store")
+		w.Write(data)
+		return
+	}
 	var body struct {
 		Link    string `json:"link"`
 		Address string `json:"address"`
@@ -180,7 +218,6 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	fail := func(err error) { writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()}) }
-	in := a.inbox
 	switch route := r.Method + " " + r.URL.Path; route {
 	case "GET /api/inbox":
 		in.Tick()
@@ -232,7 +269,7 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, in.Status())
 	case "POST /api/inbox/drafts":
-		d, err := in.SaveDraft(r.Context(), Draft{ID: body.Draft, To: body.To, Subject: body.Subject, Text: body.Text, ReplyTo: body.ReplyTo})
+		d, err := in.SaveDraft(r.Context(), Draft{ID: body.Draft, To: body.To, Subject: body.Subject, Text: body.Text, ReplyTo: body.ReplyTo, Files: attachments(body.Files)})
 		if err != nil {
 			fail(err)
 			return
@@ -254,4 +291,13 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// attachments: the files a draft names, by id
+func attachments(ids []string) []Attachment {
+	out := make([]Attachment, len(ids))
+	for i, id := range ids {
+		out[i] = Attachment{ID: id}
+	}
+	return out
 }

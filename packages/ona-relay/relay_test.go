@@ -172,7 +172,7 @@ func startRelay(t *testing.T, owners ...string) string {
 	t.Helper()
 	db := testStore{&slicestore.SliceStore{}}
 	db.Init()
-	relay := buildRelay("", NewRules(owners, 0))
+	relay := buildRelay("", NewRules(owners, 0), "")
 	attachStore(relay, db)
 	server := httptest.NewServer(relay)
 	t.Cleanup(server.Close)

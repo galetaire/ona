@@ -43,10 +43,13 @@ type Draft struct {
 	Text      string `json:"text"`
 	ReplyTo   string `json:"replyTo,omitempty"`
 	UpdatedAt int64  `json:"updatedAt"`
+	// Attachments; from the page, only their ids count
+	Files []Attachment `json:"files,omitempty"`
+	files []fileMeta
 }
 
 func (d Draft) empty() bool {
-	return strings.TrimSpace(d.To) == "" && strings.TrimSpace(d.Subject) == "" && strings.TrimSpace(d.Text) == ""
+	return strings.TrimSpace(d.To) == "" && strings.TrimSpace(d.Subject) == "" && strings.TrimSpace(d.Text) == "" && len(d.Files) == 0
 }
 
 // draftTime: a created_at later than the draft's last one, so the store
@@ -84,6 +87,16 @@ func (in *Inbox) SaveDraft(ctx context.Context, d Draft) (Draft, error) {
 	if d.ReplyTo != "" && !hexKeyRE.MatchString(d.ReplyTo) {
 		return Draft{}, errors.New("replyTo isn't a message id")
 	}
+	// Attachments that are still here (an upload lost to a restart is dropped)
+	var files []Attachment
+	in.mu.Lock()
+	for _, a := range d.Files {
+		if meta, ok := in.uploads[a.ID]; ok && len(files) < maxFiles {
+			d.files, files = append(d.files, meta), append(files, meta.Attachment)
+		}
+	}
+	in.mu.Unlock()
+	d.Files = files
 	if d.empty() {
 		return Draft{}, in.DeleteDraft(ctx, d.ID)
 	}
@@ -102,6 +115,11 @@ func (in *Inbox) SaveDraft(ctx context.Context, d Draft) (Draft, error) {
 	if d.ReplyTo != "" {
 		msg.Tags = append(msg.Tags, nostr.Tag{"e", d.ReplyTo})
 	}
+	for _, f := range d.files {
+		// With the key: the draft itself is encrypted
+		msg.Tags = append(msg.Tags, nostr.Tag{tagDraftFile, f.ID, f.URL, f.Type, strconv.FormatInt(f.Size, 10), f.Key, f.Nonce, f.OX, f.Name})
+	}
+	d.files = nil
 	in.mu.Lock()
 	at := in.draftTime(d.ID)
 	in.mu.Unlock()
@@ -198,6 +216,10 @@ func (in *Inbox) loadDrafts(ctx context.Context, signer Signer) {
 		if in.signer == signer {
 			in.draftEvent[id] = ev.ID
 			if ok {
+				for _, f := range d.files {
+					in.uploads[f.ID] = f
+				}
+				d.files = nil
 				in.drafts[id] = d
 			} else {
 				delete(in.drafts, id) // blanked, or not a message draft
@@ -248,6 +270,12 @@ func openDraft(ctx context.Context, signer Signer, ev nostr.Event) (Draft, bool)
 			}
 		case "p":
 			keys = append(keys, tag[1])
+		case tagDraftFile:
+			if len(tag) >= 9 && sha256RE.MatchString(tag[1]) {
+				size, _ := strconv.ParseInt(tag[4], 10, 64)
+				f := fileMeta{Attachment: Attachment{ID: tag[1], Type: cleanType(tag[3]), Size: size, Name: cleanName(tag[8])}, URL: tag[2], Key: tag[5], Nonce: tag[6], OX: tag[7]}
+				d.files, d.Files = append(d.files, f), append(d.Files, f.Attachment)
+			}
 		}
 	}
 	if d.To == "" && len(keys) > 0 {

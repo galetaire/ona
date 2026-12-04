@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ones/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.6"
+version: "0.2.7"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,11 +33,12 @@ repo: https://github.com/galetaire/ones
 support: https://github.com/galetaire/ones/issues
 gallery: []
 releaseNotes: >-
-  Requests. Mail from people you've never written to now waits in a Requests
-  folder, like message requests in other apps, so your Inbox holds only people
-  you know. Accept someone to move their mail to your Inbox, or delete it;
-  replying accepts them too. Conversations already in your Inbox from senders
-  you never answered move to Requests.
+  Attachments. Add files up to 25 MB to any message or reply, with the
+  paperclip or by dropping them in. Each file is encrypted with its own key
+  and kept on your own relay, which serves it to the people you send it to
+  at the relay's public address (set in Settings and published with
+  Castell). Pictures show in the message, other files download with a
+  click, and pictures from people in Requests wait until you open them.
 
 dependencies: []
 path: ""

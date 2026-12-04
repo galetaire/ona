@@ -1,8 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -346,6 +350,7 @@ func (s testStore) ReplaceEvent(ctx context.Context, evt *nostr.Event) error {
 }
 
 type ona struct {
+	dir   string // its data folder: an Inbox there serves the files it sends
 	url   string
 	relay *khatru.Relay
 	db    eventstore.Store
@@ -357,11 +362,12 @@ func startOna(t *testing.T, minPow int, owners ...string) ona {
 	db := testStore{&slicestore.SliceStore{}}
 	db.Init()
 	rules := NewRules(owners, minPow)
-	relay := buildRelay("", rules)
+	dir := t.TempDir()
+	relay := buildRelay("", rules, filepath.Join(dir, "files", "sent"))
 	attachStore(relay, db)
 	server := httptest.NewServer(relay)
 	t.Cleanup(server.Close)
-	return ona{"ws" + strings.TrimPrefix(server.URL, "http"), relay, db, rules}
+	return ona{dir, "ws" + strings.TrimPrefix(server.URL, "http"), relay, db, rules}
 }
 
 // readAs reads, signed in as k, the wraps a relay holds for k, opened.
@@ -930,5 +936,172 @@ func TestRequests(t *testing.T) {
 	}
 	if s := in.Status(); s.Known[stranger.pk] || !s.Known[friend.pk] {
 		t.Fatalf("after Undo: known %v", s.Known)
+	}
+}
+
+// Attachments: a file is encrypted, kept and served by the sender's relay,
+// sent as a kind 15 message answering the text, and opened by the reader
+// (downloaded, checked and decrypted). Files on private addresses wait
+// until the sender is known; drafts keep their files across a restart.
+func TestFiles(t *testing.T) {
+	ctx := context.Background()
+	me, friend := newKey(), newKey()
+	here, there := startOna(t, 0, me.pk), startOna(t, 0, friend.pk)
+	lookup := mapLookup(map[string][]string{
+		"friend._nostr.test": {"v=nostr1;pk=" + friend.pk + ";inbox=" + there.url},
+		"me._nostr.test":     {"v=nostr1;pk=" + me.pk + ";inbox=" + here.url},
+	}, func(a *TXTAnswer) {})
+	open := func(o ona, k key) *Inbox {
+		in, err := NewInbox(o.dir, lookup, o.db, o.rules, o.url, localDelivery(o.relay, o.db, o.rules))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.UseSigner(signerFor(t, k))
+		return in
+	}
+
+	// The encryption itself
+	blob, key, nonce, err := encryptFile([]byte("hola"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := decryptFile(blob, hex.EncodeToString(key), hex.EncodeToString(nonce)); err != nil || string(plain) != "hola" {
+		t.Fatalf("decrypted %q, %v", plain, err)
+	}
+	blob[0] ^= 1
+	if _, err := decryptFile(blob, hex.EncodeToString(key), hex.EncodeToString(nonce)); err == nil {
+		t.Fatal("a changed file opened")
+	}
+
+	// Without a public address there's nowhere to serve files from
+	noURL, err := NewInbox(t.TempDir(), lookup, here.db, here.rules, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := noURL.Upload("x.txt", "text/plain", []byte("x")); err == nil || !strings.Contains(err.Error(), "connect Clau") {
+		t.Fatalf("upload with no signer: %v", err)
+	}
+	noURL.UseSigner(signerFor(t, me))
+	if _, err := noURL.Upload("x.txt", "text/plain", []byte("x")); err == nil || !strings.Contains(err.Error(), "public address") {
+		t.Fatalf("upload with no address: %v", err)
+	}
+
+	mine := open(here, me)
+	picture := bytes.Repeat([]byte("a picture "), 5000)
+	att, err := mine.Upload("boat/../trip.png", "image/png; charset=x", picture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if att.Name != "boat..trip.png" || att.Type != "image/png" || att.Size != int64(len(picture)) || !sha256RE.MatchString(att.ID) {
+		t.Fatalf("attachment: %+v", att)
+	}
+	if _, err := mine.Upload("big", "", make([]byte, maxFileSize+1)); err == nil {
+		t.Fatal("took a file over the limit")
+	}
+	// The relay serves it, encrypted, at /<sha256>
+	res, err := http.Get(strings.Replace(here.url, "ws", "http", 1) + "/" + att.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || sha256Hex(served) != att.ID || bytes.Contains(served, []byte("a picture")) {
+		t.Fatalf("served %d, %d bytes", res.StatusCode, len(served))
+	}
+	if res, _ := http.Get(strings.Replace(here.url, "ws", "http", 1) + "/" + strings.Repeat("0", 64)); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("a file that isn't here: %d", res.StatusCode)
+	}
+
+	if _, err := mine.Send(ctx, SendRequest{To: "friend@test", Files: []string{strings.Repeat("0", 64)}}); err == nil || !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("sent a file that wasn't uploaded: %v", err)
+	}
+	sent, err := mine.Send(ctx, SendRequest{To: "friend@test", Subject: "Trip", Text: "the photos", Files: []string{att.ID}})
+	if err != nil || !sent.Delivered {
+		t.Fatalf("send: %+v, %v", sent, err)
+	}
+
+	// My copy opens from here
+	var myFile Message
+	for _, m := range mine.Status().Messages {
+		if m.File != nil {
+			myFile = m
+		}
+	}
+	if myFile.ReplyTo != sent.ID || myFile.Subject != "Trip" || myFile.Content != "" {
+		t.Fatalf("my file message: %+v", myFile)
+	}
+	if a, data, err := mine.OpenFile(ctx, myFile.ID); err != nil || !bytes.Equal(data, picture) || a.Name != "boat..trip.png" {
+		t.Fatalf("opening my file: %v", err)
+	}
+
+	// The friend gets the text and the file, answering it
+	theirs := open(there, friend)
+	s := waitRefresh(t, theirs, false)
+	var text, file Message
+	for _, m := range s.Messages {
+		if m.File != nil {
+			file = m
+		} else {
+			text = m
+		}
+	}
+	if text.Content != "the photos" || file.ReplyTo != text.ID || file.File.Type != "image/png" || file.File.Name != "boat..trip.png" {
+		t.Fatalf("received: %+v / %+v", text, file)
+	}
+	// I'm a stranger to them, and my relay is on a private address (127.0.0.1)
+	if _, _, err := theirs.OpenFile(ctx, file.ID); !errors.Is(err, errPrivateAddress) {
+		t.Fatalf("a stranger's file on a private address: %v", err)
+	}
+	if err := theirs.Accept(AcceptRequest{Keys: []string{me.pk}, Accept: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, data, err := theirs.OpenFile(ctx, file.ID); err != nil || !bytes.Equal(data, picture) {
+		t.Fatalf("opening the file: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(there.dir, "files", "cache", att.ID)); err != nil {
+		t.Fatalf("not kept: %v", err)
+	}
+
+	// Only files, no text
+	att2, _ := mine.Upload("notes.txt", "text/plain", []byte("notes"))
+	if r, err := mine.Send(ctx, SendRequest{To: "friend@test", Files: []string{att2.ID}}); err != nil || !r.Delivered {
+		t.Fatalf("files only: %v", err)
+	}
+	if _, err := mine.Send(ctx, SendRequest{To: "friend@test"}); err == nil {
+		t.Fatal("sent nothing")
+	}
+
+	// A draft keeps its files, keys included, across a restart
+	att3, _ := mine.Upload("later.pdf", "application/pdf", []byte("%PDF"))
+	d, err := mine.SaveDraft(ctx, Draft{To: "friend@test", Text: "soon", Files: []Attachment{{ID: att3.ID}, {ID: strings.Repeat("1", 64)}}})
+	if err != nil || len(d.Files) != 1 || d.Files[0].Name != "later.pdf" {
+		t.Fatalf("draft: %+v, %v", d, err)
+	}
+	again := open(here, me)
+	s = waitRefresh(t, again, false)
+	if len(s.Drafts) != 1 || len(s.Drafts[0].Files) != 1 || s.Drafts[0].Files[0].ID != att3.ID {
+		t.Fatalf("drafts after a restart: %+v", s.Drafts)
+	}
+	if r, err := again.Send(ctx, SendRequest{To: "friend@test", Text: "now", Files: []string{att3.ID}, Draft: d.ID}); err != nil || !r.Delivered {
+		t.Fatalf("sending the draft's file after a restart: %v", err)
+	}
+
+	// Through the page's API: upload, then read a message's file
+	f := newAdmin(t, true)
+	f.admin.inbox = mine
+	if code, out := f.do("POST", "/api/inbox/files", "bytes", map[string]string{"X-Ona": "1", "Content-Type": "text/plain", "X-File-Name": "hola%20m%C3%B3n.txt"}); code != http.StatusOK || out["name"] != "hola món.txt" || out["size"] != 5.0 {
+		t.Fatalf("upload: %d %v", code, out)
+	}
+	if code, _ := f.do("POST", "/api/inbox/files", "bytes", nil); code != http.StatusForbidden {
+		t.Fatalf("upload without X-Ona: %d", code)
+	}
+	req := httptest.NewRequest("GET", "/api/inbox/files/"+myFile.ID, nil)
+	req.RemoteAddr = "127.0.0.1:5555"
+	req.Header.Set("X-Ona", "1")
+	rec := httptest.NewRecorder()
+	f.admin.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), picture) || rec.Header().Get("X-File-Type") != "image/png" ||
+		rec.Header().Get("Content-Type") != "application/octet-stream" || !strings.Contains(rec.Header().Get("Content-Disposition"), "attachment") {
+		t.Fatalf("file: %d %v", rec.Code, rec.Header())
 	}
 }

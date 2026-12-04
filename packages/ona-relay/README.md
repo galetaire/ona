@@ -53,6 +53,19 @@ never your key) and reconnects after a restart. Then:
   kept in this relay's store only, so the disk holds it encrypted. The relay
   shows drafts only to their author, signed in, so nobody else can even see
   that they exist. Deleting one blanks it, as NIP-37 says.
+- **Attachments.** Files up to 25 MB, up to 10 per message, sent as NIP-17
+  file messages (kind 15), so other NIP-17 apps open them too. Ona encrypts
+  each file with its own AES-256-GCM key and keeps it in `files/sent`, and
+  the relay serves the encrypted file at its public address
+  (`https://ona.<name>/<sha256>`, as Blossom servers do). The key travels
+  only inside the sealed message, so the relay, and anyone who finds the
+  link, sees only noise. That address is the relay address in Settings, so
+  sending files needs it set and published through Castell. Files people
+  send you are downloaded when you open them, checked against their sha256,
+  kept encrypted in `files/cache` and decrypted for the page. Pictures show
+  in the message; for Requests they wait for a click, and files from
+  strangers are never fetched from addresses inside your network. Drafts
+  keep their attachments.
 - **Names.** People you write to by address are remembered by that address.
   A sender known only by key can be named: Ona checks that the address you
   give names that key. Names and your address live in `inbox.json`.
