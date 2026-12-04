@@ -75,6 +75,9 @@ never your key) and reconnects after a restart. Then:
   keep their attachments. Forwarding a message forwards its files too: Ona
   opens each one and encrypts it again with a new key, kept on your relay,
   so the forward doesn't depend on the original sender's server.
+  An app that isn't on the Umbrel, such as Ona on your phone, uploads the
+  encrypted file to this relay instead, with Blossom's `PUT /upload`
+  (BUD-02), authorized by a kind 24242 event signed by an owner key.
 - **People.** Everyone Ona knows about, in one place: the people you know,
   those waiting in Requests, and the ones you blocked, with their names,
   keys and how their mail is treated. From there you can write to them, find
@@ -92,6 +95,16 @@ never your key) and reconnects after a restart. Then:
 - **Names.** People you write to by address are remembered by that address.
   A sender known only by key can be named: Ona checks that the address you
   give names that key. Names and your address live in `inbox.json`.
+- **Synced state.** Everything `inbox.json` keeps (folders, read and
+  starred marks, accepted and blocked senders, names and your address) is
+  also kept on this relay as NIP-78 app data (kind 30078), NIP-44 encrypted
+  to yourself through Clau, so Ona on your phone sees the same. Each entry
+  carries the time it last changed, deletions too, and merging takes the
+  newer change entry by entry, so two devices that change different things
+  at once both keep their changes. Ona merges on every refresh and writes
+  only what changed. A bunker's requests are NIP-44 encrypted too, so the
+  state is split into shards of at most 24 KiB: one event (`d` =
+  `ona/state`) for most inboxes, 16 or 256 for very large ones.
 
 Its API, under `/api/inbox`, takes the same Umbrel-only and `X-Ona: 1` checks
 as the settings, for reads too.
@@ -104,6 +117,8 @@ as the settings, for reads too.
 |---|---|
 | Gift wrap (kind 1059) | Its single `p` tag is an owner key. The author is a random one-time key, so the recipient is what's checked |
 | Inbox list (kind 10050) | It's by an owner key |
+| Draft (kind 31234, NIP-37) | It's by an owner key |
+| Ona's synced state (kind 30078, NIP-78) | It's by an owner key and its `d` tag starts with `ona/` |
 | Remote signing (kind 24133, NIP-46) | It's to or from an owner key, so Clau can answer apps through this relay |
 | Anything else | Never: `blocked: this relay only takes private messages…` |
 
@@ -123,7 +138,13 @@ hides the real time) but not more than 30 minutes in the future.
   doesn't check the read rule for `limit: 0` subscriptions (they only receive
   new events), so without this anyone could watch an owner's inbox fill up.
   `TestLiveWrapsOnlyReachTheirRecipient` fails if this guard is removed.
+- Drafts and the synced state are only for their author, signed in
+  (`authors` = exactly the signed-in key), and only pushed live to them.
 - Inbox lists and NIP-46 traffic can be read by anyone, as on any relay.
+- **Uploads** (`PUT /upload`) need a Blossom authorization (kind 24242,
+  `t` = `upload`, an `x` tag with the file's sha256, not expired) signed by an
+  owner key. Anyone may download, as from any Blossom server: the files are
+  encrypted.
 
 ## Running it
 
@@ -254,6 +275,8 @@ Three packages:
     system's certificate authorities.
   - `marks.go`, `senders.go`, `drafts.go`, `files.go` and `check.go`: folders,
     trusted and blocked senders, drafts, attachments, and the address check.
+  - `state.go`: the state synced between your devices (NIP-78).
+  - `blossom.go`: uploads to your relay, both the relay's side and the app's.
   - `api.go`: the JSON API that `inbox.html` uses.
 - **`relay/`, the relay** (package `relay`).
   - `rules.go`: the rules above.
@@ -276,6 +299,14 @@ Tests:
   - the inbox: reading this relay and another one that needs sign-in, sending
     by address and by npub with proof of work, refusing names that aren't
     validated, and its API.
+- **`ona/state_test.go`** runs two inboxes with one key and one relay, as
+  the Umbrel and a phone: marks, senders, names and the address made on one
+  show on the other, changes made on both at once all stay, emptying the
+  trash on one deletes the message on the other, a refresh with nothing new
+  costs Clau nothing, and a large state is split into shards that fit.
+- **`ona/blossom_test.go`** uploads as the owner and as a stranger, with
+  expired, tampered and mismatched authorizations, and from an inbox that
+  sends its files that way.
 - **`ona/net_test.go`** reaches relays, NIP-11 documents and files through an
   app's own resolver and certificate check.
 - **`ona/dane_test.go`** matches TLSA records, then reaches a file and a relay

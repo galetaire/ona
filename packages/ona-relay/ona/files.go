@@ -72,16 +72,15 @@ type fileMeta struct {
 func (in *Inbox) filesDir(sub string) string { return filepath.Join(in.dataDir, "files", sub) }
 
 // publicFileURL: where people download a file you send, at this relay's address.
-func (in *Inbox) publicFileURL(id string) (string, error) {
-	u, err := url.Parse(in.ownURL)
-	if in.ownURL == "" || err != nil || u.Host == "" {
-		return "", errors.New("set this relay's public address in Settings first: people download the files you send from there")
-	}
-	scheme := "https"
-	if u.Scheme == "ws" {
-		scheme = "http"
-	}
-	return scheme + "://" + u.Host + "/" + id, nil
+func (in *Inbox) publicFileURL(id string) (string, error) { return fileURL(in.ownURL, id) }
+
+// UploadToRelay: the files you send are uploaded to your relay with Blossom
+// (blossom.go), signed by you, instead of written to its folder. For an app
+// that isn't on the relay's machine.
+func (in *Inbox) UploadToRelay() {
+	in.mu.Lock()
+	in.uploadRemote = true
+	in.mu.Unlock()
 }
 
 // cleanType: a MIME type without parameters, or a safe default.
@@ -151,9 +150,9 @@ func sha256Hex(b []byte) string {
 // be served. It returns the attachment to put in a draft or message.
 func (in *Inbox) Upload(name, fileType string, data []byte) (Attachment, error) {
 	in.mu.Lock()
-	connected := in.signer != nil
+	signer, remote := in.signer, in.uploadRemote
 	in.mu.Unlock()
-	if !connected {
+	if signer == nil {
 		return Attachment{}, errors.New("connect Clau first")
 	}
 	if len(data) == 0 {
@@ -171,11 +170,19 @@ func (in *Inbox) Upload(name, fileType string, data []byte) (Attachment, error) 
 	if err != nil {
 		return Attachment{}, err
 	}
-	if err := os.MkdirAll(in.filesDir("sent"), 0o700); err != nil {
-		return Attachment{}, err
-	}
-	if err := writeFileAtomic(filepath.Join(in.filesDir("sent"), id), blob); err != nil {
-		return Attachment{}, err
+	if remote {
+		ctx, cancel := context.WithTimeout(context.Background(), fileFetchWait)
+		defer cancel()
+		if link, err = UploadBlob(ctx, strings.TrimSuffix(link, "/"+id), signer, blob); err != nil {
+			return Attachment{}, err
+		}
+	} else {
+		if err := os.MkdirAll(in.filesDir("sent"), 0o700); err != nil {
+			return Attachment{}, err
+		}
+		if err := writeFileAtomic(filepath.Join(in.filesDir("sent"), id), blob); err != nil {
+			return Attachment{}, err
+		}
 	}
 	meta := fileMeta{Attachment: Attachment{ID: id, Name: cleanName(name), Type: cleanType(fileType), Size: int64(len(data))},
 		URL: link, Key: hex.EncodeToString(key), Nonce: hex.EncodeToString(nonce), OX: sha256Hex(data)}

@@ -336,13 +336,15 @@ func startOna(t *testing.T, minPow int, owners ...string) ona {
 	rules := relay.NewRules(owners, minPow)
 	dir := t.TempDir()
 	filesDir := filepath.Join(dir, "files", "sent")
+	var url string
 	r := relay.Build("", rules, func(w http.ResponseWriter, req *http.Request) bool {
-		return ServeBlob(filesDir, w, req) || ServeProbe(w, req)
+		return ServeBlob(filesDir, w, req) || ServeUpload(filesDir, url, rules.IsOwner, w, req) || ServeProbe(w, req)
 	})
 	relay.AttachStore(r, db)
 	server := httptest.NewServer(r)
 	t.Cleanup(server.Close)
-	return ona{dir, "ws" + strings.TrimPrefix(server.URL, "http"), r, db, rules}
+	url = "ws" + strings.TrimPrefix(server.URL, "http")
+	return ona{dir, url, r, db, rules}
 }
 
 // readAs reads, signed in as k, the wraps a relay holds for k, opened.

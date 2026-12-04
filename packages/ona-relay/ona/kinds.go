@@ -8,6 +8,7 @@ const (
 	KindInboxList      = 10050 // NIP-17 inbox relays
 	KindNostrConnect   = 24133 // NIP-46
 	KindDraft          = 31234 // NIP-37
+	KindAppData        = 30078 // NIP-78: Ona's synced state (state.go)
 	// A gift wrap holds one sealed message: 64 KiB of NIP-44 plaintext, twice
 	// encrypted and base64-encoded, stays well under this
 	MaxWrapContent = 256 * 1024

@@ -60,6 +60,9 @@ func TestWriteRules(t *testing.T) {
 		{"NIP-46 between strangers", signed(t, other, nostr.Event{Kind: kindNostrConnect, Tags: nostr.Tags{{"p", newKey().pk}}}), "blocked:"},
 		{"the owner's draft", signed(t, owner, nostr.Event{Kind: kindDraft, Tags: nostr.Tags{{"d", "abcdef12"}}, Content: "sealed"}), ""},
 		{"someone else's draft", signed(t, other, nostr.Event{Kind: kindDraft, Tags: nostr.Tags{{"d", "abcdef12"}}}), "blocked:"},
+		{"the owner's Ona state", signed(t, owner, nostr.Event{Kind: kindAppData, Tags: nostr.Tags{{"d", "ona/state"}}, Content: "sealed"}), ""},
+		{"the owner's other app data", signed(t, owner, nostr.Event{Kind: kindAppData, Tags: nostr.Tags{{"d", "someapp/settings"}}}), "blocked:"},
+		{"someone else's Ona state", signed(t, other, nostr.Event{Kind: kindAppData, Tags: nostr.Tags{{"d", "ona/state"}}}), "blocked:"},
 		{"a note, even from the owner", signed(t, owner, nostr.Event{Kind: 1, Content: "hi"}), "blocked:"},
 		{"a NIP-04 message to the owner", signed(t, other, nostr.Event{Kind: 4, Tags: nostr.Tags{{"p", owner.pk}}}), "blocked:"},
 	}
@@ -128,6 +131,9 @@ func TestReadRules(t *testing.T) {
 		{"drafts, not signed in", "", nostr.Filter{Kinds: []int{kindDraft}, Authors: []string{owner.pk}}, "auth-required:"},
 		{"someone else's drafts", other.pk, nostr.Filter{Kinds: []int{kindDraft}, Authors: []string{owner.pk}}, "restricted:"},
 		{"drafts by anyone", owner.pk, nostr.Filter{Kinds: []int{kindDraft}}, "restricted:"},
+		{"own app data, signed in", owner.pk, nostr.Filter{Kinds: []int{kindAppData}, Authors: []string{owner.pk}}, ""},
+		{"app data, not signed in", "", nostr.Filter{Kinds: []int{kindAppData}, Authors: []string{owner.pk}}, "auth-required:"},
+		{"someone else's app data", other.pk, nostr.Filter{Kinds: []int{kindAppData}, Authors: []string{owner.pk}}, "restricted:"},
 		{"an inbox list, not signed in", "", nostr.Filter{Kinds: []int{kindInboxList}, Authors: []string{owner.pk}}, ""},
 		{"NIP-46 traffic, not signed in", "", nostr.Filter{Kinds: []int{kindNostrConnect}, Tags: nostr.TagMap{"p": {other.pk}}}, ""},
 	}

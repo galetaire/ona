@@ -46,7 +46,7 @@ func main() {
 	rules := relay.NewRules(cur.Owners, cur.MinPow)
 	filesDir := filepath.Join(dataDir, "files", "sent")
 	server := relay.Build(cur.RelayURL, rules, func(w http.ResponseWriter, r *http.Request) bool {
-		return ona.ServeBlob(filesDir, w, r) || ona.ServeProbe(w, r)
+		return ona.ServeBlob(filesDir, w, r) || ona.ServeUpload(filesDir, cur.RelayURL, rules.IsOwner, w, r) || ona.ServeProbe(w, r)
 	})
 	relay.AttachStore(server, db)
 

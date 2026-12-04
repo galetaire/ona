@@ -96,6 +96,10 @@ type inboxState struct {
 	Accepted map[string]int64 `json:"accepted,omitempty"`
 	// Blocked senders -> when; their mail goes to Trash
 	Blocked map[string]int64 `json:"blocked,omitempty"`
+	// When each entry last changed, deletions included (state.go)
+	Changed map[string]int64 `json:"changed,omitempty"`
+	// Entries from a newer Ona on another device, kept for it
+	Extra map[string]string `json:"extra,omitempty"`
 }
 
 // Home is your own relay as the inbox uses it: where your mail is kept and
@@ -124,29 +128,35 @@ type Inbox struct {
 	// Replaceable in tests
 	connect func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error)
 
-	mu          sync.Mutex
-	signer      Signer
-	testKey     bool // signer is ONA_NSEC, not Clau
-	state       inboxState
-	connecting  bool
-	authURL     string
-	connectErr  string
-	selfCheck   *Resolution
-	messages    map[string]Message         // by rumor id
-	opened      map[string]bool            // wrap ids already opened (or failed)
-	localWraps  map[string][]nostr.Event   // rumor id -> its wraps in this relay's store
-	drafts      map[string]Draft           // by draft id (drafts.go)
-	draftEvent  map[string]string          // draft id -> the event last opened or saved
-	draftAt     map[string]nostr.Timestamp // draft id -> its last created_at
-	uploads     map[string]fileMeta        // files to send, by id (files.go)
-	lastExpire  time.Time
-	failed      int
-	refreshing  bool
-	progress    [2]int // done, total
-	relayErrors map[string]string
-	lastLocal   time.Time
-	lastRemote  time.Time
-	refreshDone chan struct{}
+	mu           sync.Mutex
+	signer       Signer
+	testKey      bool // signer is ONA_NSEC, not Clau
+	state        inboxState
+	connecting   bool
+	authURL      string
+	connectErr   string
+	selfCheck    *Resolution
+	messages     map[string]Message         // by rumor id
+	opened       map[string]bool            // wrap ids already opened (or failed)
+	localWraps   map[string][]nostr.Event   // rumor id -> its wraps in this relay's store
+	drafts       map[string]Draft           // by draft id (drafts.go)
+	draftEvent   map[string]string          // draft id -> the event last opened or saved
+	draftAt      map[string]nostr.Timestamp // draft id -> its last created_at
+	uploads      map[string]fileMeta        // files to send, by id (files.go)
+	uploadRemote bool                       // put them on home with Blossom (blossom.go)
+	savedFlat    map[string]string          // the state as last saved, as entries (state.go)
+	shards       map[string]shardKnown      // the synced state on home, by d tag
+	stateAt      map[string]nostr.Timestamp // d tag -> its last created_at
+	stateDirty   bool                       // something to compare with home
+	publishing   bool
+	lastExpire   time.Time
+	failed       int
+	refreshing   bool
+	progress     [2]int // done, total
+	relayErrors  map[string]string
+	lastLocal    time.Time
+	lastRemote   time.Time
+	refreshDone  chan struct{}
 }
 
 // NewInbox: the inbox kept in dataDir (inbox.json), resolving addresses
@@ -178,6 +188,10 @@ func NewInbox(dataDir string, lookup LookupTXT, home Home, ownURL string) (*Inbo
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	if in.state.Changed == nil {
+		in.state.Changed = map[string]int64{}
+	}
+	in.savedFlat = flatten(in.state)
 	return in, nil
 }
 
@@ -190,10 +204,16 @@ func (in *Inbox) reset() {
 	in.localWraps = map[string][]nostr.Event{}
 	in.drafts, in.draftEvent, in.draftAt = map[string]Draft{}, map[string]string{}, map[string]nostr.Timestamp{}
 	in.uploads = map[string]fileMeta{}
+	in.shards, in.stateAt, in.stateDirty = map[string]shardKnown{}, map[string]nostr.Timestamp{}, true
 	in.failed, in.progress, in.lastLocal, in.lastRemote, in.selfCheck = 0, [2]int{}, time.Time{}, time.Time{}, nil
 }
 
-func (in *Inbox) saveState() error { return writeJSONFile(in.statePath(), in.state) }
+// saveState writes inbox.json, noting what changed for your other devices.
+// Callers hold mu.
+func (in *Inbox) saveState() error {
+	in.stamp()
+	return writeJSONFile(in.statePath(), in.state)
+}
 
 // UseSigner switches to signer (nil = none).
 func (in *Inbox) UseSigner(signer Signer) { in.useSigner(signer, false) }
@@ -391,6 +411,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 		}
 	}
 	in.loadDrafts(ctx, signer)
+	in.syncState(ctx, signer)
 	in.mu.Lock()
 	in.lastLocal = time.Now()
 	address := in.state.Address
@@ -500,6 +521,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 		}
 		in.mu.Unlock()
 	}
+	in.publishState(ctx, signer)
 }
 
 // fetchWraps reads the wraps for the signer's key from one relay, signing in.

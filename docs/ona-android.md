@@ -72,11 +72,11 @@ The Umbrel's Ona doesn't have to be running for any of this, but your relay does
 
 **Drafts are already shared.** They're NIP-37 events (kind 31234), encrypted to yourself.
 
-**Folders and the people you trust are not shared yet.** Ona keeps marks (folders, starred, read), accepted and blocked senders, and contact names in its own data folder. New on both sides: that state is also kept as an encrypted event addressed to yourself (NIP-78, kind 30078, `d=ona/state`). Each change carries a timestamp and the newest wins. Ona and the phone merge it on every refresh, so the web and the phone agree, and the state is backed up on your relays as a bonus.
+**Folders and the people you trust are shared (Ona 0.2.11).** Ona keeps marks (folders, starred, read), accepted and blocked senders, contact names and your address in its own data folder, and also on your relay, encrypted to yourself (NIP-78, kind 30078, `d=ona/state`). Each entry carries the time it last changed and the newer change wins, entry by entry. Ona and the phone merge it on every refresh, so the web and the phone agree, and the state is backed up on your relay as a bonus.
 
 **Files.**
 - Downloading: from the sender's address (`https://ona.<their name>/<sha256>`), verified with DANE by the Handshake engine, then decrypted on the phone.
-- Uploading: needs somewhere to put the encrypted file. New on the Ona side: your relay accepts uploads signed by your key (Blossom, kind 24242), so the phone can put files there.
+- Uploading: your relay accepts uploads signed by your key (Blossom, kind 24242, Ona 0.2.11), so the phone puts the encrypted file there. The engine does it with `Inbox.UploadToRelay`.
 
 ### The signing key: how independent can it be?
 
@@ -114,10 +114,10 @@ Later, as an option: your relay pings the phone through UnifiedPush when a wrap 
 |---|---|---|
 | The key | Real independence needs the key on the phone, and that's a risk | Clau first (key stays home), Amber as an opt-in; the engine supports both |
 | Clau's speed | First sync opens every message: two Clau round trips each, up to 45 s timeouts | Encrypted local cache of opened mail, newest first, opened in the background |
-| Shared state | Ona and the phone both change folders and blocks, sometimes offline | One state event, a timestamp per change, newest wins; marks and blocks are idempotent, so applying them twice is harmless |
+| Shared state | Ona and the phone both change folders and blocks, sometimes offline | Done in 0.2.11: a change time per entry, the newer wins, deletions included; shards small enough for Clau to sign |
 | Both codebases are `package main` | Neither Ona's inbox nor ShakePortal's engine can be imported today | Move Ona's inbox core into its own package (used by the relay and the phone) and ShakePortal's resolver into one. The existing tests cover the move |
 | Handshake on the phone | Absence isn't proven (ShakePortal doesn't check NSEC), the first header sync takes ~30 s, and proof services are a fallback | Missing records show as "couldn't verify" rather than "no record"; headers kept between runs; ShakePortal's checkpoint refreshes in each release |
-| Uploading files | Ona only takes uploads through the Umbrel-login web page today | Blossom uploads with an owner signature on your relay |
+| Uploading files | Ona only took uploads through the Umbrel-login web page | Done in 0.2.11: Blossom uploads with an owner signature on your relay |
 | Running in the background | Android stops idle apps (Doze) | WorkManager polling or a foreground service, your choice |
 | Local data | Opened mail on a phone that can be lost | App-private storage encrypted with a key in the Android Keystore; clearing the app clears it |
 | Proof of work | Some relays ask senders for it | NIP-13 on the phone: fine for the small amounts relays ask |
@@ -150,7 +150,14 @@ Things that were difficulties in the earlier plan and no longer are:
    - **Found on the way, fixed in Ona 0.2.10: other people's Ona relays.** `ona.belikebill`'s certificate is vouched for by DANE, not a certificate authority, so plain TLS refused it. The Umbrel's Ona used plain TLS, so sending to someone else's Handshake relay, and downloading files they sent from it, failed; only public relays got through.
      - The fix: `ona.Net` on the Umbrel now resolves through Dit and checks certificates against TLSA records Dit validated (`ona/dane.go`).
      - Checked live: through the real Dit, `wss://ona.belikebill` is accepted with DANE and refused without it.
-3. **Ona side.** State as an encrypted NIP-78 event, merged on refresh, and Blossom uploads on your relay. These go out as normal Ona releases and are useful on their own: a state backup.
+3. **Ona side: done (4 December 2026), in Ona 0.2.11.**
+   - **Synced state** (`ona/state.go`).
+     - Everything `inbox.json` keeps is a set of entries, each with the time it last changed, deletions included. Merging takes the newer change per entry; at the same time a value beats a deletion, then the larger value, so every device picks the same.
+     - It's NIP-78 app data on your relay, NIP-44 encrypted to yourself through the signer. Ona merges on every refresh and writes only shards that differ from what's there, so a refresh with nothing new costs Clau nothing.
+     - A bunker's requests are NIP-44 encrypted too, so an event it signs must stay well under 64 KiB. The state is split by the first hex digits of each entry's sha256 into shards of at most 24 KiB: one event for most inboxes, 16 or 256 for very large ones. A device that needs more shards blanks the old ones.
+     - The relay takes kind 30078 only from owners, with `d` starting `ona/`, and shows it only to its author, signed in.
+   - **Blossom uploads** (`ona/blossom.go`): `PUT /upload` with a kind 24242 authorization signed by an owner key, its `x` tag matching the file. The file joins `files/sent` and is served at `/<sha256>`. `UploadBlob` is the client, and `Inbox.UploadToRelay` makes the inbox send its files that way.
+   - Tests: two inboxes with one key and one relay converge, including changes made on both at once and a trash emptied on one; uploads are refused to strangers and to expired, tampered or mismatched authorizations.
 4. **App 0.1.**
    - Connect to Clau by scanning a bunker QR.
    - Inbox, conversations, reply and compose, with the encrypted cache.

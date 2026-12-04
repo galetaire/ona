@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ones/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.10"
+version: "0.2.11"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,13 +33,12 @@ repo: https://github.com/galetaire/ones
 support: https://github.com/galetaire/ones/issues
 gallery: []
 releaseNotes: >-
-  Ona now reaches other people's Ona relays. Their addresses, such as
-  wss://ona.galetaire, have certificates vouched for by DANE rather than a
-  certificate authority, and Ona used to refuse them. Messages to those
-  relays and files sent from them failed; only public relays such as nos.lol
-  got through. Ona now checks those certificates against their TLSA records,
-  validated by Dit. Inside, the inbox is now a separate Go package, so Ona's
-  coming Android app can run the same code.
+  Ona now keeps its state on your relay too, encrypted to yourself: folders,
+  read and starred marks, the senders you accepted or blocked, names and your
+  address. Ona's coming Android app reads it, so the phone and the Umbrel
+  agree, and it's a backup. Your relay also takes file uploads signed by
+  your key (Blossom), so the app can send attachments. After updating, Ona
+  asks Clau to encrypt and sign the state once.
 
 dependencies: []
 path: ""

@@ -3,13 +3,14 @@ package relay
 // Ona's inbox rules (docs/ona-design.md, "The inbox relay"):
 //
 //   - Who may write: gift wraps (kind 1059) addressed to an owner key, the
-//     owners' own inbox lists (kind 10050) and drafts (kind 31234, NIP-37),
-//     and NIP-46 traffic (kind 24133) to or from an owner key, which is how
-//     Clau answers apps. Nothing else.
+//     owners' own inbox lists (kind 10050), drafts (kind 31234, NIP-37) and
+//     Ona's synced state (kind 30078, NIP-78, d = ona/...), and NIP-46
+//     traffic (kind 24133) to or from an owner key, which is how Clau
+//     answers apps. Nothing else.
 //   - Who may read: anything that could return gift wraps needs NIP-42
 //     sign-in, and may only ask for wraps addressed to the signed-in key.
-//     Drafts too, and only the signed-in key's own (they're encrypted, but
-//     when and how many would show).
+//     Drafts and the synced state too, and only the signed-in key's own
+//     (they're encrypted, but when and how many would show).
 //   - Live delivery: a new gift wrap is only pushed to its signed-in
 //     recipient. khatru skips the read rule for `limit: 0` subscriptions
 //     (they only receive new events), so this closes that gap.
@@ -18,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/fiatjaf/khatru"
@@ -30,6 +32,7 @@ const (
 	kindInboxList    = 10050
 	kindNostrConnect = 24133
 	kindDraft        = 31234 // NIP-37
+	kindAppData      = 30078 // NIP-78
 	// A gift wrap holds one sealed message: 64 KiB of NIP-44 plaintext, twice
 	// encrypted and base64-encoded, stays well under this
 	maxWrapContent = 256 * 1024
@@ -112,6 +115,17 @@ func (r *Rules) RejectEvent(ctx context.Context, event *nostr.Event) (bool, stri
 			return true, "invalid: draft too large"
 		}
 		return false, ""
+	case kindAppData:
+		if !r.IsOwner(event.PubKey) {
+			return true, "blocked: only the owner's app data is kept here"
+		}
+		if !strings.HasPrefix(event.Tags.GetD(), "ona/") {
+			return true, "blocked: only Ona's own app data (d = ona/...) is kept here"
+		}
+		if len(event.Content) > maxWrapContent {
+			return true, "invalid: app data too large"
+		}
+		return false, ""
 	case kindNostrConnect:
 		if r.IsOwner(event.PubKey) || slices.ContainsFunc(pTags(event), r.IsOwner) {
 			return false, ""
@@ -127,7 +141,8 @@ func (r *Rules) RejectFilter(ctx context.Context, filter nostr.Filter) (bool, st
 	// A filter without kinds could match gift wraps too (drafts have no p
 	// tag, so the #p rule below already keeps them out of it)
 	wraps := len(filter.Kinds) == 0 || slices.Contains(filter.Kinds, kindGiftWrap)
-	drafts := slices.Contains(filter.Kinds, kindDraft)
+	// Drafts and app data: only your own
+	drafts := slices.Contains(filter.Kinds, kindDraft) || slices.Contains(filter.Kinds, kindAppData)
 	if !wraps && !drafts {
 		return false, ""
 	}
@@ -141,14 +156,14 @@ func (r *Rules) RejectFilter(ctx context.Context, filter nostr.Filter) (bool, st
 		return true, "restricted: you can only read messages addressed to you (ask with #p set to your key)"
 	}
 	if drafts && (len(filter.Authors) != 1 || filter.Authors[0] != me) {
-		return true, "restricted: you can only read your own drafts (ask with authors set to your key)"
+		return true, "restricted: you can only read your own drafts and app data (ask with authors set to your key)"
 	}
 	return false, ""
 }
 
 // PreventBroadcast decides who gets a new event live.
 func (r *Rules) PreventBroadcast(ws *khatru.WebSocket, event *nostr.Event) bool {
-	if event.Kind == kindDraft {
+	if event.Kind == kindDraft || event.Kind == kindAppData {
 		return ws.AuthedPublicKey == "" || ws.AuthedPublicKey != event.PubKey
 	}
 	if event.Kind != kindGiftWrap {
