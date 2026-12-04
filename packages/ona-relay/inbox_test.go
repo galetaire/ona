@@ -599,6 +599,12 @@ func TestInboxAPI(t *testing.T) {
 	if code, out := f.do("POST", "/api/inbox/empty-trash", ``, xona); code != http.StatusOK || out["marks"] == nil {
 		t.Fatalf("empty trash: %d %v", code, out)
 	}
+	if code, out := f.do("POST", "/api/inbox/accept", `{"keys": ["`+strings.Repeat("ab", 32)+`"], "accept": true}`, xona); code != http.StatusOK || out["known"].(map[string]any)[strings.Repeat("ab", 32)] != true {
+		t.Fatalf("accept: %d %v", code, out)
+	}
+	if code, out := f.do("POST", "/api/inbox/accept", `{"keys": ["npub1x"], "accept": true}`, xona); code != http.StatusBadRequest {
+		t.Fatalf("accept a bad key: %d %v", code, out)
+	}
 	if code, out := f.do("POST", "/api/inbox/disconnect", ``, xona); code != http.StatusOK || out["connected"] != false {
 		t.Fatalf("disconnect: %d %v", code, out)
 	}
@@ -865,5 +871,64 @@ func TestDrafts(t *testing.T) {
 	in = open()
 	if s := waitRefresh(t, in, false); len(s.Drafts) != 0 {
 		t.Fatalf("a deleted draft came back: %+v", s.Drafts)
+	}
+}
+
+// Requests: senders you've written to, or accepted, are known; the rest wait
+// in Requests. Accepting is kept in inbox.json, and Undo takes it back.
+func TestRequests(t *testing.T) {
+	ctx := context.Background()
+	me, friend, stranger := newKey(), newKey(), newKey()
+	here := startOna(t, 0, me.pk)
+	dir := t.TempDir()
+	open := func() *Inbox {
+		in, err := NewInbox(dir, mapLookup(nil, func(a *TXTAnswer) {}), here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.UseSigner(signerFor(t, me))
+		return in
+	}
+	in := open()
+	post := func(from key, to string, text string) {
+		rumor := NewRumor(from.pk, []Recipient{{PubKey: to}}, text, "hi", "")
+		wrap, err := SealAndWrap(ctx, signerFor(t, from), rumor, me.pk, 0) // to me: mail, or my own copy
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := connect(t, here.url, nil).publish(wrap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	post(me, friend.pk, "hola")      // I wrote to friend
+	post(friend, me.pk, "hola back") // so friend is known
+	post(stranger, me.pk, "buy my prints")
+	s := waitRefresh(t, in, false)
+	if len(s.Messages) != 3 || !s.Known[friend.pk] || s.Known[stranger.pk] || s.Known[me.pk] {
+		t.Fatalf("%d messages, known %v", len(s.Messages), s.Known)
+	}
+
+	if err := in.Accept(AcceptRequest{}); err == nil {
+		t.Error("accepted nobody")
+	}
+	if err := in.Accept(AcceptRequest{Keys: []string{"npub1abc"}, Accept: true}); err == nil {
+		t.Error("accepted something that isn't a key")
+	}
+	if err := in.Accept(AcceptRequest{Keys: []string{stranger.pk}, Accept: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !in.Status().Known[stranger.pk] {
+		t.Fatal("accepted, but not known")
+	}
+	in = open() // kept across restarts
+	waitRefresh(t, in, false)
+	if !in.Status().Known[stranger.pk] {
+		t.Fatal("the acceptance was lost on restart")
+	}
+	if err := in.Accept(AcceptRequest{Keys: []string{stranger.pk}, Accept: false}); err != nil {
+		t.Fatal(err)
+	}
+	if s := in.Status(); s.Known[stranger.pk] || !s.Known[friend.pk] {
+		t.Fatalf("after Undo: known %v", s.Known)
 	}
 }

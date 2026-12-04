@@ -171,6 +171,7 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 		PubKey  string `json:"pubkey"`
 		SendRequest
 		MarkRequest
+		AcceptRequest
 	}
 	if r.Method != http.MethodGet {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&body); err != nil && err.Error() != "EOF" {
@@ -214,6 +215,12 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, in.Status())
 	case "POST /api/inbox/marks":
 		if err := in.Mark(body.MarkRequest); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/accept":
+		if err := in.Accept(body.AcceptRequest); err != nil {
 			fail(err)
 			return
 		}

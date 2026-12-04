@@ -36,8 +36,14 @@ never your key) and reconnects after a restart. Then:
   copy in this relay's store; copies on other relays (such as nos.lol) can't
   be deleted, since each gift wrap is signed by a one-time key, so Ona keeps
   hiding them. Keys: `c` write, `/` search, `j`/`k` next and previous, `e`
-  archive, `#` delete, `Shift+U` mark unread, `s` star, `r` reply, `u` or
-  `Esc` back.
+  archive, `#` delete, `Shift+U` mark unread, `s` star, `a` accept, `r`
+  reply, `u` or `Esc` back.
+- **Requests.** Mail from someone you've never written to waits in Requests,
+  like message requests in other apps, so your Inbox holds only people you
+  know. Accept a sender to move their mail to the Inbox from then on, or
+  delete it; replying accepts them too. Ona works out who you know on the
+  server, so every device sorts mail the same way: anyone you've written to,
+  from any app, and the senders you accepted (kept in `inbox.json`).
 - **Search** looks at subjects, message text and people's names, addresses
   and npubs, in every folder but Trash, as you type. It runs in the page,
   over the mail Ona has already opened.

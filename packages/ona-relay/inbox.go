@@ -81,6 +81,8 @@ type inboxState struct {
 	Contacts map[string]string `json:"contacts"`
 	// Rumor id -> its marks
 	Marks map[string]Mark `json:"marks,omitempty"`
+	// Senders accepted out of Requests -> when
+	Accepted map[string]int64 `json:"accepted,omitempty"`
 }
 
 type Inbox struct {
@@ -122,7 +124,7 @@ type Inbox struct {
 
 func NewInbox(dataDir string, lookup LookupTXT, db eventstore.Store, rules *Rules, ownURL string, deliverLocal func(context.Context, *nostr.Event) error) (*Inbox, error) {
 	in := &Inbox{dataDir: dataDir, lookup: lookup, db: db, rules: rules, ownURL: normalizeURL(ownURL), deliverLocal: deliverLocal,
-		state: inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}}}
+		state: inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{}}}
 	in.connect = func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error) {
 		return ConnectBunker(ctx, dataDir, link, onAuth)
 	}
@@ -137,6 +139,9 @@ func NewInbox(dataDir string, lookup LookupTXT, db eventstore.Store, rules *Rule
 		}
 		if in.state.Marks == nil {
 			in.state.Marks = map[string]Mark{}
+		}
+		if in.state.Accepted == nil {
+			in.state.Accepted = map[string]int64{}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -487,7 +492,9 @@ type InboxStatus struct {
 	Failed      int               `json:"failed"`
 	RelayErrors map[string]string `json:"relayErrors"`
 	Contacts    map[string]string `json:"contacts"`
-	Messages    []Message         `json:"messages"`
+	// Senders whose mail goes to the Inbox; the rest goes to Requests
+	Known    map[string]bool `json:"known"`
+	Messages []Message       `json:"messages"`
 }
 
 func (in *Inbox) Status() InboxStatus {
@@ -495,7 +502,7 @@ func (in *Inbox) Status() InboxStatus {
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address,
 		Refreshing: in.refreshing, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
-		Contacts: map[string]string{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
+		Contacts: map[string]string{}, Known: map[string]bool{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}
@@ -506,6 +513,7 @@ func (in *Inbox) Status() InboxStatus {
 		s.Connected, s.PubKey, s.TestKey = true, in.signer.PublicKey(), in.testKey
 		s.Npub, _ = nip19.EncodePublicKey(s.PubKey)
 		s.IsOwner = in.rules.isOwner(s.PubKey)
+		s.Known = in.knownSenders(s.PubKey)
 	}
 	if in.selfCheck != nil && in.state.Address != "" {
 		ok := in.selfCheck.OK && in.selfCheck.PubKey == s.PubKey
