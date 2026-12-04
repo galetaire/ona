@@ -168,7 +168,7 @@ func TestLogoMatchesStoreIcon(t *testing.T) {
 		t.Skip("ona-inbox/ona.svg isn't here (building outside the repository)")
 	}
 	if string(icon) != string(logo) {
-		t.Fatal("packages/ona-relay/ona.svg differs from ona-inbox/ona.svg: copy the store icon over")
+		t.Fatal("packages/ona-relay/web/ona.svg differs from ona-inbox/ona.svg: copy the store icon over")
 	}
 	f := newAdmin(t, true)
 	req := httptest.NewRequest("GET", "/ona.svg", nil)

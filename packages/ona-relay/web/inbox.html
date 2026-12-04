@@ -225,6 +225,10 @@ function themeToggle(button) {
   @media (max-width: 420px) { .side .brand { display: none; } }
   /* ---------- small screens: one pane at a time ---------- */
   @media (max-width: 820px) {
+    /* What happened to a message gets its own line above the buttons */
+    .row:has(> .result) { flex-wrap: wrap; justify-content: flex-end; }
+    .row > .result { flex-basis: 100%; }
+    .row > .result:empty, .row > .result:has(> .saved:empty:only-child) { display: none; }
     .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: 100vh; }
     .side { flex-direction: row; align-items: center; padding: 8px; gap: 2px; overflow-x: auto; scrollbar-width: none; }
     .brand div, .side .label, .side #theme { display: none; }
@@ -1251,6 +1255,12 @@ document.addEventListener('keydown', e => {
   if (e.key === 'r' && $('reply-open') && !$('reply-actions').hidden) return run(() => $('reply-open').click());
   const act = actionsFor(c.t, c.list).find(a => a.key === e.key);
   if (act) run(act.run);
+});
+
+// A phone's keyboard takes half the screen: keep the reply's buttons in view
+if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+  const form = document.activeElement?.closest?.('form.card');
+  if (form) form.querySelector('.row')?.scrollIntoView({ block: 'nearest' });
 });
 
 // Sends; returns the result when at least one recipient's relay took it

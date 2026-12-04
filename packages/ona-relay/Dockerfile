@@ -4,10 +4,12 @@ FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
+COPY third_party ./third_party
 RUN go mod download
-COPY *.go *.html *.svg ./
+COPY *.go *.html ./
 COPY ona ./ona
 COPY relay ./relay
+COPY web ./web
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /ona-relay .
 
 FROM alpine:3.22

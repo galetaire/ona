@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ones/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.11"
+version: "0.2.12"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,12 +33,12 @@ repo: https://github.com/galetaire/ones
 support: https://github.com/galetaire/ones/issues
 gallery: []
 releaseNotes: >-
-  Ona now keeps its state on your relay too, encrypted to yourself: folders,
-  read and starred marks, the senders you accepted or blocked, names and your
-  address. Ona's coming Android app reads it, so the phone and the Umbrel
-  agree, and it's a backup. Your relay also takes file uploads signed by
-  your key (Blossom), so the app can send attachments. After updating, Ona
-  asks Clau to encrypt and sign the state once.
+  A fix in the relay: sending a new message to the apps listening could
+  clash with an app closing a subscription at the same moment (a bug in
+  khatru, the relay library). No mail went to the wrong person, since Ona
+  checks every receiver. On a phone, the inbox keeps the reply's Send button
+  above the keyboard, and a long error gets its own line. This is the relay
+  Ona's Android app, now in the works, uses as its home.
 
 dependencies: []
 path: ""

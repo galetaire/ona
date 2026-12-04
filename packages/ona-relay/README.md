@@ -248,7 +248,8 @@ khatru is pinned at **v0.19.1** (September 2025), the last tag of
 continues untagged as `fiatjaf.com/nostr/khatru`, whose API still changes.
 The relay uses only a few hooks (`RejectEvent`, `RejectFilter`,
 `PreventBroadcast`, `OnConnect`, `RequestAuth`), so moving later is small.
-Upgrade on purpose, and re-run the tests.
+Upgrade on purpose, and re-run the tests. Since 0.2.12 the relay builds
+from a copy with one fix, in `third_party/khatru` (see Development).
 
 ## Development
 
@@ -256,7 +257,7 @@ Upgrade on purpose, and re-run the tests.
 go test ./...
 ```
 
-Three packages:
+Four packages:
 
 - **`ona/`, the mail engine** (package `ona`). It's independent of the relay
   and of Umbrel, so Ona's Android app runs the same code on the phone.
@@ -277,6 +278,10 @@ Three packages:
     trusted and blocked senders, drafts, attachments, and the address check.
   - `state.go`: the state synced between your devices (NIP-78).
   - `blossom.go`: uploads to your relay, both the relay's side and the app's.
+  - `relayhome.go`: your relay over the network as the inbox's home, for an
+    app: one signed-in connection, kept between refreshes.
+  - `cache.go`: an app's cache of opened mail, AES-GCM encrypted with a key
+    the app keeps, so Clau isn't asked to open the same message twice.
   - `api.go`: the JSON API that `inbox.html` uses.
 - **`relay/`, the relay** (package `relay`).
   - `rules.go`: the rules above.
@@ -285,9 +290,15 @@ Three packages:
 - **The program** (package `main`).
   - `main.go`: storage, wiring and the two listeners.
   - `settings.go`: `settings.json` and parsing owner keys.
-  - `admin.go`, `admin.html` and `inbox.html`: the pages behind the Umbrel
-    login.
+  - `admin.go` and `admin.html`: the setup page behind the Umbrel login,
+    which also serves the inbox page.
   - `source.go`: who may reach those pages.
+- **`web/`, the inbox page** (package `web`): `inbox.html` and the logo,
+  shared by the Umbrel and the Android app.
+
+`third_party/khatru` is khatru v0.19.1 with one fix: broadcasting an event
+no longer races with a client closing a subscription. Its README says what
+changed and when to drop it.
 
 Tests:
 
@@ -307,6 +318,11 @@ Tests:
 - **`ona/blossom_test.go`** uploads as the owner and as a stranger, with
   expired, tampered and mismatched authorizations, and from an inbox that
   sends its files that way.
+- **`ona/phone_test.go`** runs a phone's inbox against the Umbrel's relay
+  over the network: it signs in once across refreshes, sends mail the Umbrel
+  sees, syncs marks and drafts both ways, reopens from its encrypted cache
+  without asking Clau again (and opens mail again with a wrong key), and
+  emptying the trash on the phone deletes the Umbrel's copy.
 - **`ona/net_test.go`** reaches relays, NIP-11 documents and files through an
   app's own resolver and certificate check.
 - **`ona/dane_test.go`** matches TLSA records, then reaches a file and a relay

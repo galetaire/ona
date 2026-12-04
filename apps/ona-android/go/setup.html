@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ona: settings</title>
+<link rel="icon" href="ona.svg" type="image/svg+xml">
+<script>
+// The inbox page's theme choice
+document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --navy: #203864; --orange: #ED7D31; --sky: #7FB1DB;
+    --ink: #1B2A44; --muted: #5B6B85; --line: #DCE3EE; --paper: #F4F7FB; --sheet: #FFFFFF; --bad: #B42318;
+    --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+  :root[data-theme="dark"] { color-scheme: dark; --ink: #E6ECF5; --muted: #9AACC6; --line: #2A3B5C; --paper: #121C30; --sheet: #172440; --navy: #0C1629; --bad: #F97066; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 var(--font); background: var(--paper); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: var(--navy); color: #E8EEF8; }
+  header a { display: flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; font-weight: 600; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  main { max-width: 560px; margin: 0 auto; padding: 8px 18px 40px; }
+  section { padding: 18px 0; border-bottom: 1px solid var(--line); }
+  section:last-child { border-bottom: 0; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: var(--muted); }
+  form { display: flex; gap: 8px; flex-wrap: wrap; }
+  input { flex: 1 1 220px; min-width: 0; font: inherit; color: var(--ink); background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+  button { font: inherit; cursor: pointer; border-radius: 999px; padding: 9px 18px; font-weight: 650; }
+  .act { border: 0; background: var(--orange); color: #172C51; }
+  .quiet { border: 1px solid var(--line); background: transparent; color: var(--ink); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .msg { margin-top: 10px; min-height: 1.5em; }
+  .msg.bad { color: var(--bad); }
+  :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <a href="./" aria-label="Back to the inbox"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Inbox</a>
+  <h1>Settings</h1>
+</header>
+<main>
+  <section>
+    <h2>Your relay</h2>
+    <p>It keeps your mail, drafts and folders, and the files you send. Ona finds it among the inbox relays your address lists; you can also give it here.</p>
+    <form id="relayForm">
+      <input id="relayInput" placeholder="Not known yet, such as wss://ona.galetaire" autocomplete="off" spellcheck="false" aria-label="Your relay's address">
+      <button class="act" type="submit">Save</button>
+    </form>
+    <div class="row"><button class="quiet" id="find" type="button">Find it from my address</button></div>
+    <div class="msg" id="relayMsg" role="status"></div>
+  </section>
+  <section>
+    <h2>Clau</h2>
+    <p id="clauText">…</p>
+    <div class="row"><button class="quiet" id="disconnect" type="button" hidden>Disconnect Clau</button></div>
+    <div class="msg" id="clauMsg" role="status"></div>
+  </section>
+  <section>
+    <h2>Handshake</h2>
+    <p>This phone proves Handshake names itself, from the chain: addresses such as hola@galetaire, and your relay's certificate. Nobody else is trusted for them.</p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { 'X-Ona': '1', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+function say(id, text, bad) { $(id).textContent = text; $(id).className = 'msg' + (bad ? ' bad' : ''); }
+function show(s) {
+  $('relayInput').value = s.relay || '';
+  const who = s.address || (s.pubkey || '').slice(0, 12) + '…';
+  $('clauText').textContent = !s.connected ? 'Not connected. Connect Clau from the inbox.'
+    : s.testKey ? `Ona signs as ${who} with a test key, not Clau: for testing only.`
+    : `Ona signs as ${who} through Clau.`;
+  $('disconnect').hidden = !s.connected || !!s.testKey;
+}
+async function load() { try { show(await api('GET', 'api/phone')); } catch (e) { say('relayMsg', e.message, true); } }
+$('relayForm').onsubmit = async ev => {
+  ev.preventDefault();
+  say('relayMsg', 'Saving…');
+  try { show(await api('PUT', 'api/phone/relay', { relay: $('relayInput').value })); say('relayMsg', 'Saved.'); }
+  catch (e) { say('relayMsg', e.message, true); }
+};
+$('find').onclick = async () => {
+  say('relayMsg', 'Looking at your address on the Handshake chain…');
+  try { const s = await api('POST', 'api/phone/find-relay'); show(s); say('relayMsg', `Found ${s.relay}.`); }
+  catch (e) { say('relayMsg', e.message, true); }
+};
+$('disconnect').onclick = async () => {
+  try { show(await api('POST', 'api/phone/disconnect')); say('clauMsg', 'Disconnected. Ona forgot this phone’s Clau session.'); }
+  catch (e) { say('clauMsg', e.message, true); }
+};
+load();
+</script>
+</body>
+</html>

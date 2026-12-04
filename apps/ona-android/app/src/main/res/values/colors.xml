@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The logo's navy (ona.svg) -->
+    <color name="icon_background">#203864</color>
+    <color name="orange">#ED7D31</color>
+</resources>

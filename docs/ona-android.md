@@ -158,11 +158,16 @@ Things that were difficulties in the earlier plan and no longer are:
      - The relay takes kind 30078 only from owners, with `d` starting `ona/`, and shows it only to its author, signed in.
    - **Blossom uploads** (`ona/blossom.go`): `PUT /upload` with a kind 24242 authorization signed by an owner key, its `x` tag matching the file. The file joins `files/sent` and is served at `/<sha256>`. `UploadBlob` is the client, and `Inbox.UploadToRelay` makes the inbox send its files that way.
    - Tests: two inboxes with one key and one relay converge, including changes made on both at once and a trash emptied on one; uploads are refused to strangers and to expired, tampered or mismatched authorizations.
-4. **App 0.1.**
-   - Connect to Clau by scanning a bunker QR.
-   - Inbox, conversations, reply and compose, with the encrypted cache.
-   - Checks every 15 minutes.
-   - Distributed through Zapstore and GitHub Releases, like ShakePortal.
+4. **App 0.1: built (4 December 2026), not yet released.** In `apps/ona-android`.
+   - **The engine, `onad`** (`apps/ona-android/go`): Ona's inbox and ShakePortal's `hns`, built as a static Linux program and shipped in the APK as `libonad.so`. The app starts it as a child process; it serves the inbox page, the same `web.Inbox` as the Umbrel's, on the loopback, to whoever has the token the app made.
+   - **Your relay is the inbox's home** (`ona/relayhome.go`): drafts, marks and the synced state are kept there, mail you send is stored there, and files go there by Blossom. The phone finds it among the inbox relays your address lists (the first one whose NIP-11 says it's Ona), or you give it in Settings.
+   - **Opened mail is cached** (`ona/cache.go`), AES-GCM encrypted with a random key the Android Keystore wraps, so Clau opens each message once.
+   - **Handshake on the phone:** addresses and your relay's certificate (TLSA, usage 3) are proven from the chain. ShakePortal's `hns` gained `TrustSaved`: saved headers under 12 hours old are used at once, so a mail check doesn't wait for a sync. Its DNS seeds are now asked at once, and peers get 10 seconds before the proof services are asked: one dead seed made every name lookup on the emulator fail.
+   - **Connecting Clau:** a `bunker://` link opens Ona (scanned with the camera, or tapped), or it's pasted in the page, as on the Umbrel.
+   - **Checks every 15 minutes** with JobScheduler, even with Ona closed, and notifies one line per sender ("Request from …" for people you haven't written to). The lock screen shows only "New mail".
+   - **Checked on the Android 17 emulator,** against a real Ona relay on the computer: mail arrived and opened, a request showed as one, drafts saved to the relay and came back after a reinstall, the check notified with the sender's npub, the notification opened Ona, and `hi@belikebill` was checked from the chain in 3 seconds. Sending failed only because the test sender has no inbox relays, as it should.
+   - **Found on the way: a data race in khatru** v0.19.1, the relay library. Sending an event read the list of subscriptions while a client closing one changed it. The phone's test found it, since the phone keeps one connection open. Ona's rules check every receiver again, so no mail went to the wrong person. Ona's relay now uses a copy of khatru with that fixed (`packages/ona-relay/third_party/khatru`), from Ona 0.2.12.
+   - **Still to do before a release:** signing in with Clau on a real phone (the passkey can't be tried on the emulator), a release keystore, and the Zapstore and GitHub Releases steps, like ShakePortal's.
 5. **Files and sharing.** Attachments both ways, plus the share sheet.
 6. **Choices.** Amber as a signer, "stay connected" notifications, Requests, People, search.
 7. **Maybe one app.** ShakePortal's portal inside Ona, or Ona inside ShakePortal.
@@ -171,4 +176,4 @@ Things that were difficulties in the earlier plan and no longer are:
 
 - **One app or two:** one app later, or keep ShakePortal and Ona as separate apps sharing the engine?
 - **Where the shared Go engine lives:** in the ShakePortal repository as a package, or in its own repository?
-- **Notifications:** is a 15-minute check acceptable for 0.1?
+- **Notifications:** is a 15-minute check acceptable for 0.1? It's what 0.1 does.

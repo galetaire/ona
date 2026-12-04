@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -128,6 +129,7 @@ type Inbox struct {
 	// Replaceable in tests
 	connect func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error)
 
+	current      atomic.Value // signerBox: the signer, for Signer
 	mu           sync.Mutex
 	signer       Signer
 	testKey      bool // signer is ONA_NSEC, not Clau
@@ -148,6 +150,9 @@ type Inbox struct {
 	shards       map[string]shardKnown      // the synced state on home, by d tag
 	stateAt      map[string]nostr.Timestamp // d tag -> its last created_at
 	stateDirty   bool                       // something to compare with home
+	cacheKey     []byte                     // opened mail kept between runs (cache.go)
+	cache        map[string]nostr.Event     // wrap id -> its message
+	cacheDirty   bool
 	publishing   bool
 	lastExpire   time.Time
 	failed       int
@@ -226,12 +231,26 @@ func (in *Inbox) useSigner(signer Signer, testKey bool) {
 	in.mu.Lock()
 	old := in.signer
 	in.signer, in.testKey = signer, testKey
+	in.current.Store(signerBox{signer})
 	in.reset()
+	in.loadCache()
 	in.mu.Unlock()
 	if closer, ok := old.(interface{ Close() }); ok && old != signer {
 		closer.Close()
 	}
 }
+
+// Signer: the signer in use (nil = none). It doesn't wait for the inbox's
+// lock, so a Home may call it from anywhere.
+func (in *Inbox) Signer() Signer {
+	if s, ok := in.current.Load().(signerBox); ok {
+		return s.Signer
+	}
+	return nil
+}
+
+// signerBox lets an atomic.Value hold a nil signer too.
+type signerBox struct{ Signer }
 
 func normalizeURL(u string) string {
 	u = strings.TrimRight(strings.TrimSpace(u), "/")
@@ -475,11 +494,20 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 		go func() {
 			defer wg.Done()
 			for w := range jobs {
-				rumor, err := Unwrap(ctx, signer, w)
+				in.mu.Lock()
+				rumor, cached := in.cache[w.ID]
+				in.mu.Unlock()
+				var err error
+				if !cached {
+					rumor, err = Unwrap(ctx, signer, w)
+				}
 				in.mu.Lock()
 				if in.signer != signer {
 					in.mu.Unlock()
 					continue // switched signer meanwhile
+				}
+				if err == nil && !cached && in.cacheKey != nil {
+					in.cache[w.ID], in.cacheDirty = rumor, true
 				}
 				in.opened[w.ID] = true
 				in.progress[0]++
@@ -521,6 +549,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 		}
 		in.mu.Unlock()
 	}
+	in.saveCache(signer)
 	in.publishState(ctx, signer)
 }
 
@@ -842,6 +871,9 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		if in.signer == signer {
 			in.opened[own.ID] = true
 			in.messages[rumor.ID] = messageFrom(rumor)
+			if in.cacheKey != nil {
+				in.cache[own.ID], in.cacheDirty = rumor, true
+			}
 		}
 		in.mu.Unlock()
 	}

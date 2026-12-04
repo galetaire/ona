@@ -1,0 +1,93 @@
+# Ona for Android
+
+Ona on your phone: private mail between Handshake names, over Nostr
+(NIP-17). It's a Nostr app of its own. It reads your inbox relays and your
+Ona relay directly, proves Handshake names from the chain itself, and signs
+through Clau. It doesn't go through your Umbrel.
+
+The plan and its reasons are in [docs/ona-android.md](../../docs/ona-android.md).
+
+## How it works
+
+- **The engine, `onad`** (`go/`), is Ona's inbox
+  (`packages/ona-relay/ona`) plus ShakePortal's Handshake engine
+  (`github.com/galetaire/ShakePortal/go/hns`), built as one static Linux
+  program. The APK carries it as `libonad.so`, so Android installs it with
+  the native libraries, the one place an app may run its own programs from.
+- **The app** (`app/`, Kotlin, no libraries) starts `onad` and shows its
+  page in a WebView. It's the same inbox page as on the Umbrel
+  (`packages/ona-relay/web`), plus a Settings page (`go/setup.html`).
+  - `onad` serves on `127.0.0.1`, on a port it picks, and only to whoever has
+    the token the app made for it.
+  - The app sends its startup settings on `onad`'s standard input, and
+    closing that input stops it.
+  - `Engine.kt` writes the phone's DNS servers to `dns.txt`, which `onad`
+    reads at each lookup.
+- **Your relay is the inbox's home.** Drafts, folders, the state synced with
+  your other devices, the mail you send and your files are kept there. Ona
+  finds it among the inbox relays your address lists (the first whose NIP-11
+  says it's Ona), or you give it in Settings.
+- **Opened mail is cached,** AES-GCM encrypted with a random key that the
+  Android Keystore wraps (`Keys.kt`). Clau opens each message once, and
+  copying the app's files elsewhere doesn't open the cache.
+- **New mail** is checked every 15 minutes, even with Ona closed
+  (`CheckJob.kt`, JobScheduler). There's one notification per sender, and the
+  lock screen only says "New mail".
+- **Clau:** a `bunker://` link opens Ona and connects it, whether it was
+  scanned with the camera or tapped. It can also be pasted in the page.
+
+## Building
+
+You need:
+
+- Docker, for the Go engine;
+- the Android SDK, and a JDK 17 or newer (Android Studio's `jbr` works).
+
+Then, from this folder:
+
+```powershell
+.\scripts\build-go.ps1
+```
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; .\gradlew assembleDebug
+```
+
+`build-go.ps1` runs `scripts/build-go.sh` in Docker. It fetches ICANN's list
+of top-level domains (names on it are never looked up on Handshake), vets and
+tests the engine, and builds it for arm64 phones and x86_64 emulators into
+`app/src/main/jniLibs/`.
+
+A release build is arm64 only and is signed with the key named in
+`keystore.properties`. That file and the keystore are never committed.
+
+## Testing without Clau
+
+Debug builds only: a key in the app's files signs instead of Clau, the same
+way `ONA_NSEC` does on the Umbrel. Use a throwaway key, never your own.
+
+```powershell
+Get-Content test-key.txt | adb shell "run-as io.github.galetaire.ona sh -c 'cat > files/test-key.txt'"
+```
+
+`test-key.txt` holds the throwaway key's nsec. Then restart the app.
+
+In the emulator, a relay on your computer is at `ws://10.0.2.2:<port>`. Give
+it in Settings, and run it with that key as its owner. To run the mail check
+at once:
+
+```powershell
+adb shell cmd jobscheduler run -f io.github.galetaire.ona 1
+```
+
+## Files
+
+- `go/main.go`: startup, the loopback listener, and DNS from `dns.txt`.
+- `go/handshake.go`: `hns`, and `ona.Net` set to resolve Handshake names
+  and check their certificates against TLSA records from the chain.
+- `go/engine.go`: the inbox with your relay as its home, the token, and the
+  phone's own API (`/api/phone`). `go/engine_test.go` tests it.
+- `app/src/main/java/io/github/galetaire/ona/`: `MainActivity.kt` (the
+  screen), `Engine.kt` (running `onad`), `Keys.kt` (the cache key),
+  `CheckJob.kt` (the 15-minute check) and `Npub.kt`.
+- `scripts/svg2vector.py` makes the launcher icon from Ona's logo.

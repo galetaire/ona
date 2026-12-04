@@ -20,19 +20,14 @@ import (
 
 	"github.com/galetaire/ones/packages/ona-relay/ona"
 	"github.com/galetaire/ones/packages/ona-relay/relay"
+	"github.com/galetaire/ones/packages/ona-relay/web"
 )
 
 //go:embed admin.html
 var adminPage []byte
 
-//go:embed inbox.html
-var inboxPage []byte
-
-// The app's logo, the same file as the store icon (ona-inbox/ona.svg; a test
-// checks they match)
-//
-//go:embed ona.svg
-var logo []byte
+// The inbox page and the logo (web/)
+var inboxPage, logo = web.Inbox, web.Logo
 
 type Admin struct {
 	settings *SettingsStore

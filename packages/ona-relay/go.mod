@@ -54,3 +54,5 @@ require (
 	golang.org/x/sys v0.32.0 // indirect
 	google.golang.org/protobuf v1.36.2 // indirect
 )
+
+replace github.com/fiatjaf/khatru => ./third_party/khatru

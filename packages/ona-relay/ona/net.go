@@ -155,3 +155,14 @@ func fetchInfo(ctx context.Context, relayURL string) (nip11.RelayInformationDocu
 	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&info)
 	return info, err
 }
+
+// RelaySoftware is what Ona's relay says it runs, in its NIP-11 document.
+const RelaySoftware = "https://github.com/galetaire/ones"
+
+// IsOnaRelay: is the relay at url an Ona inbox relay? An app away from the
+// Umbrel looks for yours among the inbox relays your address lists: it keeps
+// your drafts, your synced state and the files you send.
+func IsOnaRelay(ctx context.Context, url string) bool {
+	info, err := fetchInfo(ctx, url)
+	return err == nil && info.Software == RelaySoftware
+}
