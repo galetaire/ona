@@ -1,4 +1,4 @@
-package main
+package ona
 
 // The same cases as packages/ona-resolve/test/resolve.test.js.
 
@@ -130,6 +130,8 @@ type fakeResolver struct {
 	addr    string
 	mu      sync.Mutex
 	queries []string
+	// TLSA records (their wire data) by owner name
+	tlsa map[string][][]byte
 }
 
 // startResolver answers TXT questions from records over UDP, with the AD flag
@@ -142,7 +144,7 @@ func startResolver(t *testing.T, records map[string][]string, ad bool, rcode dns
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	f := &fakeResolver{addr: conn.LocalAddr().String()}
+	f := &fakeResolver{addr: conn.LocalAddr().String(), tlsa: map[string][][]byte{}}
 	go func() {
 		buf := make([]byte, 4096)
 		for {
@@ -162,8 +164,12 @@ func startResolver(t *testing.T, records map[string][]string, ad bool, rcode dns
 			owner := strings.TrimSuffix(q.Name.String(), ".")
 			f.mu.Lock()
 			f.queries = append(f.queries, owner)
+			tlsa, isTLSA := f.tlsa[owner]
 			f.mu.Unlock()
 			values, known := records[owner]
+			if q.Type == typeTLSA {
+				values, known = nil, isTLSA
+			}
 			code := rcode
 			if !known && code == dnsmessage.RCodeSuccess {
 				code = dnsmessage.RCodeNameError
@@ -179,6 +185,11 @@ func startResolver(t *testing.T, records map[string][]string, ad bool, rcode dns
 				}
 				parts = append(parts, v)
 				b.TXTResource(dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET, TTL: 60}, dnsmessage.TXTResource{TXT: parts})
+			}
+			for _, data := range tlsa {
+				if q.Type == typeTLSA {
+					b.UnknownResource(dnsmessage.ResourceHeader{Name: q.Name, Type: typeTLSA, Class: dnsmessage.ClassINET, TTL: 60}, dnsmessage.UnknownResource{Type: typeTLSA, Data: data})
+				}
 			}
 			out, err := b.Finish()
 			if err == nil {

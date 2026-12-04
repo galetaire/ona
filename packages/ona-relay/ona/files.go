@@ -1,4 +1,4 @@
-package main
+package ona
 
 // Attachments, as NIP-17 file messages (kind 15). Each file is encrypted
 // with its own random AES-256-GCM key and kept on this relay, which serves
@@ -30,14 +30,13 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 )
 
 const (
-	kindFileMessage = 15
+	kindFileMessage = KindFileMessage
 	// The largest file, as in most mail
 	maxFileSize = 25 << 20
 	// Most files in one message
@@ -353,20 +352,11 @@ var errPrivateAddress = errors.New("this file is on a private network address, a
 // inside your network (your router, other apps) are refused, so a message
 // can't make Ona call them.
 func (in *Inbox) download(ctx context.Context, link string, trusted bool) ([]byte, error) {
-	dialer := &net.Dialer{Timeout: 15 * time.Second}
+	var allow func(net.IP) bool
 	if !trusted {
-		dialer.Control = func(network, address string, _ syscall.RawConn) error {
-			host, _, _ := net.SplitHostPort(address)
-			if ip := net.ParseIP(host); ip == nil || !publicIP(ip) {
-				return errPrivateAddress
-			}
-			return nil
-		}
+		allow = publicIP
 	}
-	client := &http.Client{
-		Timeout:   fileFetchWait,
-		Transport: &http.Transport{DialContext: dialer.DialContext, Proxy: nil, TLSHandshakeTimeout: 15 * time.Second},
-	}
+	client := Net.httpClient(link, fileFetchWait, allow)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return nil, err
@@ -411,9 +401,9 @@ func (in *Inbox) forgetFiles(files []fileMeta) {
 	}
 }
 
-// serveBlob answers GET /<sha256> on the relay: the encrypted files sent from
+// ServeBlob answers GET /<sha256> on the relay: the encrypted files sent from
 // here, for the people they were sent to (as Blossom servers do).
-func serveBlob(dir string, w http.ResponseWriter, r *http.Request) bool {
+func ServeBlob(dir string, w http.ResponseWriter, r *http.Request) bool {
 	m := blobPathRE.FindStringSubmatch(r.URL.Path)
 	if dir == "" || m == nil || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		return false

@@ -1,4 +1,4 @@
-package main
+package ona
 
 import (
 	"bytes"
@@ -17,12 +17,13 @@ import (
 	"time"
 
 	"github.com/fiatjaf/eventstore"
-	"github.com/fiatjaf/eventstore/slicestore"
 	"github.com/fiatjaf/khatru"
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip13"
 	"github.com/nbd-wtf/go-nostr/nip19"
 	"github.com/nbd-wtf/go-nostr/nip44"
+
+	"github.com/galetaire/ones/packages/ona-relay/relay"
 )
 
 func signerFor(t *testing.T, k key) *localSigner {
@@ -120,7 +121,7 @@ func startFakeClau(t *testing.T, relayURL string, user key, secret string) *fake
 	}
 	t.Cleanup(conn.Close)
 	since := nostr.Now() - 5
-	events, err := conn.Subscribe(ctx, nostr.Filter{Kinds: []int{kindNostrConnect}, Tags: nostr.TagMap{"p": {user.pk}}, Since: &since})
+	events, err := conn.Subscribe(ctx, nostr.Filter{Kinds: []int{KindNostrConnect}, Tags: nostr.TagMap{"p": {user.pk}}, Since: &since})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +152,7 @@ func startFakeClau(t *testing.T, relayURL string, user key, secret string) *fake
 			reply := func(result, errText string) {
 				body, _ := json.Marshal(map[string]string{"id": req.ID, "result": result, "error": errText})
 				content, _ := nip44.Encrypt(string(body), ck)
-				out := nostr.Event{Kind: kindNostrConnect, CreatedAt: nostr.Now(), Tags: nostr.Tags{{"p", ev.PubKey}}, Content: content}
+				out := nostr.Event{Kind: KindNostrConnect, CreatedAt: nostr.Now(), Tags: nostr.Tags{{"p", ev.PubKey}}, Content: content}
 				out.Sign(user.sk)
 				conn.Publish(ctx, out)
 			}
@@ -318,56 +319,30 @@ func TestBunkerLinks(t *testing.T) {
 
 // ---------- the inbox ----------
 
-// testStore: the in-memory store, except that SliceStore's ReplaceEvent
-// deletes while its own query is still reading (a race in the test store;
-// Badger, used for real, replaces in one transaction). This one reads first.
-type testStore struct{ *slicestore.SliceStore }
-
-func (s testStore) ReplaceEvent(ctx context.Context, evt *nostr.Event) error {
-	filter := nostr.Filter{Kinds: []int{evt.Kind}, Authors: []string{evt.PubKey}}
-	if nostr.IsAddressableKind(evt.Kind) {
-		filter.Tags = nostr.TagMap{"d": {evt.Tags.GetD()}}
-	}
-	ch, err := s.QueryEvents(ctx, filter)
-	if err != nil {
-		return err
-	}
-	var older []*nostr.Event
-	for e := range ch { // read it all before changing anything
-		older = append(older, e)
-	}
-	for _, e := range older {
-		if !(e.CreatedAt < evt.CreatedAt || (e.CreatedAt == evt.CreatedAt && e.ID > evt.ID)) {
-			return nil // a newer one is stored already
-		}
-	}
-	for _, e := range older {
-		if err := s.DeleteEvent(ctx, e); err != nil {
-			return err
-		}
-	}
-	return s.SaveEvent(ctx, evt)
-}
-
 type ona struct {
 	dir   string // its data folder: an Inbox there serves the files it sends
 	url   string
 	relay *khatru.Relay
 	db    eventstore.Store
-	rules *Rules
+	rules *relay.Rules
 }
+
+// home: this relay as an inbox's home
+func (o ona) home() relay.Home { return relay.Home{Store: o.db, Relay: o.relay, Rules: o.rules} }
 
 func startOna(t *testing.T, minPow int, owners ...string) ona {
 	t.Helper()
-	db := testStore{&slicestore.SliceStore{}}
-	db.Init()
-	rules := NewRules(owners, minPow)
+	db := relay.NewMemoryStore()
+	rules := relay.NewRules(owners, minPow)
 	dir := t.TempDir()
-	relay := buildRelay("", rules, filepath.Join(dir, "files", "sent"))
-	attachStore(relay, db)
-	server := httptest.NewServer(relay)
+	filesDir := filepath.Join(dir, "files", "sent")
+	r := relay.Build("", rules, func(w http.ResponseWriter, req *http.Request) bool {
+		return ServeBlob(filesDir, w, req) || ServeProbe(w, req)
+	})
+	relay.AttachStore(r, db)
+	server := httptest.NewServer(r)
 	t.Cleanup(server.Close)
-	return ona{dir, "ws" + strings.TrimPrefix(server.URL, "http"), relay, db, rules}
+	return ona{dir, "ws" + strings.TrimPrefix(server.URL, "http"), r, db, rules}
 }
 
 // readAs reads, signed in as k, the wraps a relay holds for k, opened.
@@ -424,7 +399,7 @@ func TestInbox(t *testing.T) {
 		return a, err
 	}
 	dir := t.TempDir()
-	in, err := NewInbox(dir, unsignedAware, here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+	in, err := NewInbox(dir, unsignedAware, here.home(), here.url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,7 +520,7 @@ func TestInbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Kept across restarts
-	again, err := NewInbox(dir, unsignedAware, here.db, here.rules, here.url, nil)
+	again, err := NewInbox(dir, unsignedAware, here.home(), here.url)
 	if err != nil || again.state.Address != "mine" || again.state.Contacts[stranger.pk] != "nokey.test" {
 		t.Fatalf("inbox.json: %+v %v", again.state, err)
 	}
@@ -560,7 +535,7 @@ func TestInbox(t *testing.T) {
 func TestInboxAPI(t *testing.T) {
 	me := newKey()
 	here := startOna(t, 0, me.pk)
-	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.home(), here.url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -569,8 +544,7 @@ func TestInboxAPI(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 		return signerFor(t, me), nil
 	}
-	f := newAdmin(t, true)
-	f.admin.inbox = in
+	f := apiOf{in}
 	xona := map[string]string{"X-Ona": "1"}
 
 	if code, _ := f.do("GET", "/api/inbox", "", nil); code != http.StatusForbidden {
@@ -614,16 +588,6 @@ func TestInboxAPI(t *testing.T) {
 	if code, out := f.do("POST", "/api/inbox/disconnect", ``, xona); code != http.StatusOK || out["connected"] != false {
 		t.Fatalf("disconnect: %d %v", code, out)
 	}
-	// The pages: the inbox at /, the setup page at /setup
-	for path, want := range map[string]string{"/": "Connect Clau", "/setup": "Owner keys"} {
-		req := httptest.NewRequest("GET", path, nil)
-		req.RemoteAddr = "127.0.0.1:5555"
-		rec := httptest.NewRecorder()
-		f.admin.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
-			t.Errorf("GET %s: %d, want a page with %q", path, rec.Code, want)
-		}
-	}
 }
 
 // ONA_NSEC: a test key as nsec or hex; the inbox reports it and keeps Clau's
@@ -648,7 +612,7 @@ func TestTestKey(t *testing.T) {
 	}
 
 	here := startOna(t, 0, me.pk)
-	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.home(), here.url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -681,7 +645,7 @@ func TestMarks(t *testing.T) {
 	}, func(a *TXTAnswer) {})
 	dir := t.TempDir()
 	open := func() *Inbox {
-		in, err := NewInbox(dir, lookup, here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+		in, err := NewInbox(dir, lookup, here.home(), here.url)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -805,7 +769,7 @@ func TestDrafts(t *testing.T) {
 	friendNpub, _ := nip19.EncodePublicKey(friend.pk)
 	here := startOna(t, 0, me.pk)
 	open := func() *Inbox {
-		in, err := NewInbox(t.TempDir(), mapLookup(nil), here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+		in, err := NewInbox(t.TempDir(), mapLookup(nil), here.home(), here.url)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -888,7 +852,7 @@ func TestRequests(t *testing.T) {
 	here := startOna(t, 0, me.pk)
 	dir := t.TempDir()
 	open := func() *Inbox {
-		in, err := NewInbox(dir, mapLookup(nil, func(a *TXTAnswer) {}), here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+		in, err := NewInbox(dir, mapLookup(nil, func(a *TXTAnswer) {}), here.home(), here.url)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -952,7 +916,7 @@ func TestFiles(t *testing.T) {
 		"me._nostr.test":     {"v=nostr1;pk=" + me.pk + ";inbox=" + here.url},
 	}, func(a *TXTAnswer) {})
 	open := func(o ona, k key) *Inbox {
-		in, err := NewInbox(o.dir, lookup, o.db, o.rules, o.url, localDelivery(o.relay, o.db, o.rules))
+		in, err := NewInbox(o.dir, lookup, o.home(), o.url)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -974,7 +938,7 @@ func TestFiles(t *testing.T) {
 	}
 
 	// Without a public address there's nowhere to serve files from
-	noURL, err := NewInbox(t.TempDir(), lookup, here.db, here.rules, "", nil)
+	noURL, err := NewInbox(t.TempDir(), lookup, here.home(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1098,8 +1062,7 @@ func TestFiles(t *testing.T) {
 	}
 
 	// Through the page's API: upload, then read a message's file
-	f := newAdmin(t, true)
-	f.admin.inbox = mine
+	f := apiOf{mine}
 	if code, out := f.do("POST", "/api/inbox/files", "bytes", map[string]string{"X-Ona": "1", "Content-Type": "text/plain", "X-File-Name": "hola%20m%C3%B3n.txt"}); code != http.StatusOK || out["name"] != "hola món.txt" || out["size"] != 5.0 {
 		t.Fatalf("upload: %d %v", code, out)
 	}
@@ -1110,10 +1073,9 @@ func TestFiles(t *testing.T) {
 		t.Fatalf("upload without X-Ona: %d", code)
 	}
 	req := httptest.NewRequest("GET", "/api/inbox/files/"+myFile.ID, nil)
-	req.RemoteAddr = "127.0.0.1:5555"
 	req.Header.Set("X-Ona", "1")
 	rec := httptest.NewRecorder()
-	f.admin.ServeHTTP(rec, req)
+	mine.ServeAPI(rec, req)
 	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), picture) || rec.Header().Get("X-File-Type") != "image/png" ||
 		rec.Header().Get("Content-Type") != "application/octet-stream" || !strings.Contains(rec.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatalf("file: %d %v", rec.Code, rec.Header())
@@ -1127,7 +1089,7 @@ func TestBlock(t *testing.T) {
 	ctx := context.Background()
 	me, pest, friend := newKey(), newKey(), newKey()
 	here := startOna(t, 0, me.pk)
-	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.home(), here.url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1177,7 +1139,7 @@ func TestBlock(t *testing.T) {
 		t.Fatalf("new mail from a blocked sender: %v", s.Marks)
 	}
 	// Kept across a restart
-	again, err := NewInbox(in.dataDir, mapLookup(nil), here.db, here.rules, here.url, nil)
+	again, err := NewInbox(in.dataDir, mapLookup(nil), here.home(), here.url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1194,8 +1156,7 @@ func TestBlock(t *testing.T) {
 	}
 
 	// Through the API
-	f := newAdmin(t, true)
-	f.admin.inbox = again
+	f := apiOf{again}
 	xona := map[string]string{"X-Ona": "1"}
 	if code, out := f.do("POST", "/api/inbox/block", `{"keys": ["`+pest.pk+`"], "block": true}`, xona); code != http.StatusOK || out["blocked"].(map[string]any)[pest.pk] != true {
 		t.Fatalf("block: %d %v", code, out)
@@ -1217,7 +1178,7 @@ func TestCheck(t *testing.T) {
 		"_nostr.theirs":    {"v=nostr1;pk=" + other.pk + ";inbox=" + public.url},
 	}, func(a *TXTAnswer) {})
 	open := func(ownURL string) *Inbox {
-		in, err := NewInbox(t.TempDir(), lookup, here.db, here.rules, ownURL, localDelivery(here.relay, here.db, here.rules))
+		in, err := NewInbox(t.TempDir(), lookup, here.home(), ownURL)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1296,8 +1257,7 @@ func TestCheck(t *testing.T) {
 	}
 
 	// Through the API
-	f := newAdmin(t, true)
-	f.admin.inbox = in
+	f := apiOf{in}
 	if code, out := f.do("POST", "/api/inbox/check", "", map[string]string{"X-Ona": "1"}); code != http.StatusOK || out["steps"] == nil {
 		t.Fatalf("check: %d %v", code, out)
 	}
@@ -1308,7 +1268,7 @@ func TestPeople(t *testing.T) {
 	ctx := context.Background()
 	me, friend := newKey(), newKey()
 	here := startOna(t, 0, me.pk)
-	in, err := NewInbox(t.TempDir(), mapLookup(map[string][]string{"_nostr.friend": {"v=nostr1;pk=" + friend.pk}}), here.db, here.rules, here.url, nil)
+	in, err := NewInbox(t.TempDir(), mapLookup(map[string][]string{"_nostr.friend": {"v=nostr1;pk=" + friend.pk}}), here.home(), here.url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1328,4 +1288,19 @@ func TestPeople(t *testing.T) {
 	if _, err := in.NameContact(ctx, friend.pk, " "); err != nil || in.Status().Contacts[friend.pk] != "" {
 		t.Fatalf("forgetting the name: %v", err)
 	}
+}
+
+// apiOf calls an inbox's API as the page does
+type apiOf struct{ in *Inbox }
+
+func (f apiOf) do(method, path, body string, headers map[string]string) (int, map[string]any) {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	f.in.ServeAPI(rec, req)
+	var out map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec.Code, out
 }

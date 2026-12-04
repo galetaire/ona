@@ -1,4 +1,4 @@
-package main
+package ona
 
 // Requests, as in Signal or Instagram: mail from someone you've never
 // written to waits in Requests until you accept them. Who you know is

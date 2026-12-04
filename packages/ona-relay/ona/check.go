@@ -1,4 +1,4 @@
-package main
+package ona
 
 // The address check (Settings): the whole path a message takes to you,
 // tested one step at a time, as a mail tester does. Clau, the owner key,
@@ -45,9 +45,9 @@ type CheckReport struct {
 // The tokens a running check is waiting for (shared by the relay's handler)
 var probes sync.Map
 
-// serveProbe answers GET /.well-known/ona-check/<token> on the relay, for a
+// ServeProbe answers GET /.well-known/ona-check/<token> on the relay, for a
 // token a check of this Ona is waiting for.
-func serveProbe(w http.ResponseWriter, r *http.Request) bool {
+func ServeProbe(w http.ResponseWriter, r *http.Request) bool {
 	token, ok := strings.CutPrefix(r.URL.Path, probePath)
 	if !ok || r.Method != http.MethodGet {
 		return false
@@ -90,7 +90,7 @@ func (in *Inbox) Check(ctx context.Context) (rep CheckReport) {
 		add("ok", "Clau", fmt.Sprintf("Connected; Clau signs as %s.", npub))
 	}
 
-	if in.rules.isOwner(me) {
+	if in.home.IsOwner(me) {
 		add("ok", "Owner key", "This relay keeps mail sent to your key.")
 	} else {
 		add("fail", "Owner key", fmt.Sprintf("Your key isn't an owner of this relay, so it refuses mail to you: add %s under Owner keys.", npub))
@@ -205,14 +205,12 @@ func (in *Inbox) checkOwnRelay(ctx context.Context, add func(status, title, deta
 	if ip := net.ParseIP(host); ip != nil {
 		ips = []net.IP{ip}
 	} else {
-		addrs, err := in.resolver().LookupIPAddr(ctx, host)
-		if err != nil || len(addrs) == 0 {
+		found, err := in.addresses(ctx, host)
+		if err != nil || len(found) == 0 {
 			add("fail", title, fmt.Sprintf("%s doesn't resolve to an address: publish the A record Castell gives you for it.", host))
 			return
 		}
-		for _, a := range addrs {
-			ips = append(ips, a.IP)
-		}
+		ips = found
 	}
 	anyPublic := false
 	for _, ip := range ips {
@@ -279,12 +277,16 @@ func joinIPs(ips []net.IP) string {
 	return strings.Join(out, ", ")
 }
 
-// resolver: looks names up through Dit, which knows Handshake names.
-func (in *Inbox) resolver() *net.Resolver {
-	if in.resolverAddr == "" {
-		return net.DefaultResolver
+// addresses: a name's addresses, as Handshake-aware resolvers see it
+func (in *Inbox) addresses(ctx context.Context, host string) ([]net.IP, error) {
+	if in.lookupIP != nil {
+		return in.lookupIP(ctx, host)
 	}
-	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, in.resolverAddr)
-	}}
+	return net.DefaultResolver.LookupIP(ctx, "ip", host)
+}
+
+// SetLookupIP: how the address check finds a name's addresses (Dit on the
+// Umbrel); nil means the system's resolver.
+func (in *Inbox) SetLookupIP(lookup func(ctx context.Context, host string) ([]net.IP, error)) {
+	in.lookupIP = lookup
 }

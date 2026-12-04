@@ -1,4 +1,4 @@
-package main
+package ona
 
 // A small Nostr client for the tests. go-nostr's own client (nostr.Relay)
 // reads the sign-in challenge without a lock while its read loop writes it,
@@ -9,11 +9,15 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/fasthttp/websocket"
 	"github.com/nbd-wtf/go-nostr"
+
+	"github.com/galetaire/ones/packages/ona-relay/relay"
 )
 
 type client struct {
@@ -170,4 +174,61 @@ func (c *client) event(id string, timeout time.Duration) (nostr.Event, bool) {
 		return nostr.Event{}, false
 	}
 	return env.(*nostr.EventEnvelope).Event, true
+}
+
+type key struct{ sk, pk string }
+
+func newKey() key {
+	sk := nostr.GeneratePrivateKey()
+	pk, _ := nostr.GetPublicKey(sk)
+	return key{sk, pk}
+}
+
+func signed(t *testing.T, k key, ev nostr.Event) nostr.Event {
+	t.Helper()
+	if ev.CreatedAt == 0 {
+		ev.CreatedAt = nostr.Now()
+	}
+	if err := ev.Sign(k.sk); err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+// connect opens a client, signed in as `as` unless it's nil.
+func connect(t *testing.T, url string, as *key) *client {
+	t.Helper()
+	c := dial(t, url)
+	if as != nil {
+		c.signIn(*as)
+	}
+	return c
+}
+
+// The p tags of an event, in order
+func pTags(event *nostr.Event) []string {
+	var ps []string
+	for _, tag := range event.Tags {
+		if len(tag) >= 2 && tag[0] == "p" {
+			ps = append(ps, tag[1])
+		}
+	}
+	return ps
+}
+
+// startRelay: an Ona relay for these owners, with nothing else
+func startRelay(t *testing.T, owners ...string) string {
+	t.Helper()
+	r := relay.Build("", relay.NewRules(owners, 0), nil)
+	relay.AttachStore(r, relay.NewMemoryStore())
+	server := httptest.NewServer(r)
+	t.Cleanup(server.Close)
+	return "ws" + strings.TrimPrefix(server.URL, "http")
+}
+
+// A gift wrap for reader, signed by a fresh random key as NIP-59 does. The
+// relay never decrypts, so the content is only a stand-in.
+func wrapFor(t *testing.T, reader string) nostr.Event {
+	return signed(t, newKey(), nostr.Event{Kind: KindGiftWrap, Tags: nostr.Tags{{"p", reader}}, Content: "sealed",
+		CreatedAt: nostr.Now() - 3600})
 }

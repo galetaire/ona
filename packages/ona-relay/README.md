@@ -235,24 +235,61 @@ Upgrade on purpose, and re-run the tests.
 go test ./...
 ```
 
-- `inbox.go` and `inbox.html`: the web inbox. `signer.go`: Clau (NIP-46) and
-  local keys. `nip17.go`: sealing and opening messages, as `ona-cli` does.
-  `resolve.go`: Handshake addresses, the Go port of `ona-resolve`.
-  `nostrclient.go`: the client the inbox uses to talk to relays.
-- `rules.go`: the rules above. `main.go`: storage, khatru setup, the two
-  listeners. `settings.go`: `settings.json` and parsing owner keys.
-  `admin.go` and `admin.html`: the setup page. `source.go`: who may reach it.
-- `resolve_test.go` runs `ona-resolve`'s cases, over a fake DNS resolver too.
-  `inbox_test.go` tests NIP-17 (forged senders included), the NIP-46 client
-  against a fake Clau answering over a real relay, and the inbox: reading this
-  relay and another one that needs sign-in, sending by address and by npub
-  with proof of work, refusing names that aren't validated, and its API.
-- `admin_test.go` tests settings, saving owners (applied without a restart),
-  the restart for a new address, and refusing connections from outside Umbrel.
-- `relay_test.go` tests the rules on their own, then runs a real relay
-  in-process with a small client (`client_test.go`; go-nostr's own client
-  has a data race of its own under `-race`): delivering, refused writes, reading not
-  signed in, as a stranger and as the owner, and live delivery.
+Three packages:
+
+- **`ona/`, the mail engine** (package `ona`). It's independent of the relay
+  and of Umbrel, so Ona's Android app runs the same code on the phone.
+  - `inbox.go`: the inbox. It reads mail from `Home` (your relay; here, the
+    relay's own store) and your other inbox relays.
+  - `signer.go`: Clau (NIP-46) and local keys.
+  - `nip17.go`: sealing and opening messages, as `ona-cli` does.
+  - `resolve.go`: Handshake addresses, the Go port of `ona-resolve`. The
+    lookup is passed in.
+  - `nostrclient.go`: the client the inbox uses to talk to relays.
+  - `net.go`: how relays and file hosts are reached, which an app can
+    replace.
+  - `dane.go`: DANE through a validating resolver. Here, `main.go` points
+    `ona.Net` at Dit, so a Handshake relay's certificate (Castell's) is
+    accepted when it matches a TLSA record Dit validated. Other hosts keep the
+    system's certificate authorities.
+  - `marks.go`, `senders.go`, `drafts.go`, `files.go` and `check.go`: folders,
+    trusted and blocked senders, drafts, attachments, and the address check.
+  - `api.go`: the JSON API that `inbox.html` uses.
+- **`relay/`, the relay** (package `relay`).
+  - `rules.go`: the rules above.
+  - `relay.go`: khatru set up with those rules, and `Home`, the relay as the
+    inbox's home.
+- **The program** (package `main`).
+  - `main.go`: storage, wiring and the two listeners.
+  - `settings.go`: `settings.json` and parsing owner keys.
+  - `admin.go`, `admin.html` and `inbox.html`: the pages behind the Umbrel
+    login.
+  - `source.go`: who may reach those pages.
+
+Tests:
+
+- **`ona/resolve_test.go`** runs `ona-resolve`'s cases, over a fake DNS
+  resolver too.
+- **`ona/inbox_test.go`** tests:
+  - NIP-17, forged senders included;
+  - the NIP-46 client, against a fake Clau answering over a real relay;
+  - the inbox: reading this relay and another one that needs sign-in, sending
+    by address and by npub with proof of work, refusing names that aren't
+    validated, and its API.
+- **`ona/net_test.go`** reaches relays, NIP-11 documents and files through an
+  app's own resolver and certificate check.
+- **`ona/dane_test.go`** matches TLSA records, then reaches a file and a relay
+  over TLS with a certificate no authority signed, through a fake validating
+  resolver. It's accepted with a matching validated record, and refused with
+  another key, with no record, or with a record that wasn't validated.
+- **`admin_test.go`** tests settings, saving owners (applied without a
+  restart), the restart for a new address, the pages, and refusing
+  connections from outside Umbrel.
+- **`relay/relay_test.go`** tests the rules on their own, then runs a real
+  relay in-process with a small client (`client_test.go`; go-nostr's own
+  client has a data race of its own under `-race`). It covers delivering,
+  refused writes, reading when not signed in, as a stranger and as the owner,
+  and live delivery.
 - `ona-cli` was also run against the built binary: two owners exchanged
   messages and read them back, a non-owner couldn't store a message there, and
   signed in as itself it got `restricted` when asking for an owner's messages.

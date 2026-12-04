@@ -1,4 +1,4 @@
-package main
+package ona
 
 // Handshake addresses, the Go port of packages/ona-resolve: hola@galetaire is
 // looked up as the TXT record hola._nostr.galetaire through a validating
@@ -225,7 +225,7 @@ const dnsTimeout = 6 * time.Second
 // DNSLookup asks a resolver ("host" or "host:port", plain DNS over UDP, TCP
 // when the answer is truncated) to recurse and report validation.
 func DNSLookup(server string) (LookupTXT, error) {
-	addr, err := dnsServer(server)
+	addr, err := DNSServer(server)
 	if err != nil {
 		return nil, err
 	}
@@ -245,8 +245,8 @@ func DNSLookup(server string) (LookupTXT, error) {
 	}, nil
 }
 
-// "host", "host:port", "1.2.3.4", "2001:db8::1" or "[2001:db8::1]:5353"
-func dnsServer(server string) (string, error) {
+// DNSServer: "host:port" from "host", "host:port", "1.2.3.4", "2001:db8::1" or "[2001:db8::1]:5353"
+func DNSServer(server string) (string, error) {
 	s := strings.TrimSpace(server)
 	if ip := net.ParseIP(s); ip != nil {
 		return net.JoinHostPort(s, "53"), nil
@@ -261,9 +261,11 @@ func dnsServer(server string) (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
-// A TXT question with RD (recurse), AD (report validation) and an EDNS record
+func dnsQuery(owner string) ([]byte, uint16, error) { return dnsQueryType(owner, dnsmessage.TypeTXT) }
+
+// A question with RD (recurse), AD (report validation) and an EDNS record
 // with the DO bit (ask for signatures).
-func dnsQuery(owner string) ([]byte, uint16, error) {
+func dnsQueryType(owner string, qtype dnsmessage.Type) ([]byte, uint16, error) {
 	name, err := dnsmessage.NewName(strings.TrimSuffix(owner, ".") + ".")
 	if err != nil {
 		return nil, 0, err
@@ -274,7 +276,7 @@ func dnsQuery(owner string) ([]byte, uint16, error) {
 	if err := b.StartQuestions(); err != nil {
 		return nil, 0, err
 	}
-	if err := b.Question(dnsmessage.Question{Name: name, Type: dnsmessage.TypeTXT, Class: dnsmessage.ClassINET}); err != nil {
+	if err := b.Question(dnsmessage.Question{Name: name, Type: qtype, Class: dnsmessage.ClassINET}); err != nil {
 		return nil, 0, err
 	}
 	if err := b.StartAdditionals(); err != nil {

@@ -14,6 +14,9 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
+
+	"github.com/galetaire/ones/packages/ona-relay/ona"
+	"github.com/galetaire/ones/packages/ona-relay/relay"
 )
 
 func TestSettingsStore(t *testing.T) {
@@ -54,7 +57,7 @@ func TestSettingsStore(t *testing.T) {
 
 type adminFixture struct {
 	admin    *Admin
-	rules    *Rules
+	rules    *relay.Rules
 	restarts atomic.Int32
 }
 
@@ -69,7 +72,7 @@ func newAdmin(t *testing.T, trusted bool) *adminFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &adminFixture{rules: NewRules(nil, 0)}
+	f := &adminFixture{rules: relay.NewRules(nil, 0)}
 	source := NewSourceCheck()
 	if !trusted {
 		// Only a made-up address counts as Umbrel's
@@ -175,4 +178,58 @@ func TestLogoMatchesStoreIcon(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" {
 		t.Fatalf("GET /ona.svg: %d %s", rec.Code, rec.Header().Get("Content-Type"))
 	}
+}
+
+func TestOwners(t *testing.T) {
+	k := newKey()
+	npub, _ := nip19.EncodePublicKey(k.pk)
+	other := newKey()
+	owners, err := ParseOwners(" " + npub + ",\n" + strings.ToUpper(k.pk) + " nostr:" + npub + "\r\n" + other.pk)
+	if err != nil || len(owners) != 2 || owners[0] != k.pk || owners[1] != other.pk {
+		t.Fatalf("ParseOwners: %v, %v", owners, err)
+	}
+	if owners, err := ParseOwners("  "); err != nil || len(owners) != 0 {
+		t.Fatalf("ParseOwners of nothing: %v, %v", owners, err)
+	}
+	for _, bad := range []string{"npub1abc", "123"} {
+		if _, err := ParseOwners(bad); err == nil {
+			t.Errorf("ParseOwners(%q): want an error", bad)
+		}
+	}
+	nsec, _ := nip19.EncodePrivateKey(k.sk)
+	if _, err := ParseOwners(nsec); err == nil || !strings.Contains(err.Error(), "secret key") {
+		t.Errorf("an nsec: got %v, want a warning about secret keys", err)
+	}
+}
+
+// The pages: the inbox at /, the setup page at /setup
+func TestAdminPages(t *testing.T) {
+	f := newAdmin(t, true)
+	in, err := ona.NewInbox(t.TempDir(), nil, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.admin.inbox = in
+	for path, want := range map[string]string{"/": "Connect Clau", "/setup": "Owner keys"} {
+		code, body := f.page(path)
+		if code != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("GET %s: %d, want a page with %q", path, code, want)
+		}
+	}
+	// The inbox's API goes to the inbox, through the same checks
+	if code, out := f.do("GET", "/api/inbox", "", map[string]string{"X-Ona": "1"}); code != http.StatusOK || out["connected"] != false {
+		t.Errorf("GET /api/inbox: %d %v", code, out)
+	}
+	f.admin.inbox = nil
+	if code, _ := f.do("GET", "/api/inbox", "", map[string]string{"X-Ona": "1"}); code != http.StatusNotFound {
+		t.Errorf("GET /api/inbox without an inbox: %d", code)
+	}
+}
+
+func (f *adminFixture) page(path string) (int, string) {
+	req := httptest.NewRequest("GET", path, nil)
+	req.RemoteAddr = "127.0.0.1:5555"
+	rec := httptest.NewRecorder()
+	f.admin.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.String()
 }

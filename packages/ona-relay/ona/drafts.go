@@ -1,4 +1,4 @@
-package main
+package ona
 
 // Drafts that save themselves, as NIP-37 draft wraps: a kind 31234 event per
 // draft (its d tag is the draft's id), whose content is the unsigned kind 14
@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	kindDraft = 31234
+	kindDraft = KindDraft
 	// NIP-37 suggests drafts expire (NIP-40); each save pushes it back
 	draftLife = 90 * 24 * time.Hour
 	// The longest draft text, as for a message
@@ -181,13 +181,13 @@ func (in *Inbox) draftWrap(ctx context.Context, signer Signer, id, content strin
 	if err := signer.Sign(ctx, &ev); err != nil {
 		return ev, err
 	}
-	return ev, in.db.ReplaceEvent(ctx, &ev)
+	return ev, in.home.ReplaceEvent(ctx, &ev)
 }
 
 // loadDrafts opens the drafts in the store that changed since last time.
 func (in *Inbox) loadDrafts(ctx context.Context, signer Signer) {
 	me := signer.PublicKey()
-	ch, err := in.db.QueryEvents(ctx, nostr.Filter{Kinds: []int{kindDraft}, Authors: []string{me}, Limit: 10_000})
+	ch, err := in.home.QueryEvents(ctx, nostr.Filter{Kinds: []int{kindDraft}, Authors: []string{me}, Limit: 10_000})
 	if err != nil {
 		return
 	}

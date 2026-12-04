@@ -1,4 +1,4 @@
-package main
+package ona
 
 // A small Nostr relay client for the inbox: dial, sign in (NIP-42), publish,
 // query until EOSE, and live subscriptions. go-nostr's own client (nostr.Relay)
@@ -64,7 +64,7 @@ type RelayConn struct {
 func DialRelay(ctx context.Context, url string) (*RelayConn, error) {
 	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
-	ws, _, err := websocket.DefaultDialer.DialContext(ctx, url, nil)
+	ws, _, err := Net.websocketDialer(url).DialContext(ctx, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", url, err)
 	}

@@ -1,4 +1,4 @@
-package main
+package ona
 
 // Who the inbox signs and decrypts as. In production that's Clau's remote
 // signer (NIP-46 "bunker"): the key stays in Clau, and Ona only holds a

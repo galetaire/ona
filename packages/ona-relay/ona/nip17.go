@@ -1,4 +1,4 @@
-package main
+package ona
 
 // NIP-17 private messages (kind 14), sealed (NIP-59 kind 13) and gift-wrapped
 // (kind 1059), through a Signer so the key can stay in Clau. The same steps
@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	kindPrivateMessage = 14
+	kindPrivateMessage = KindPrivateMessage
 	kindSeal           = 13
 	twoDays            = 2 * 24 * 60 * 60
 	// NIP-44 payloads hold at most 64 KiB of plaintext; base64 makes them larger

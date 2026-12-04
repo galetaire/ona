@@ -1,4 +1,4 @@
-package main
+package relay
 
 import (
 	"context"
@@ -7,10 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fiatjaf/eventstore/slicestore"
 	"github.com/fiatjaf/khatru"
 	"github.com/nbd-wtf/go-nostr"
-	"github.com/nbd-wtf/go-nostr/nip19"
 )
 
 type key struct{ sk, pk string }
@@ -144,36 +142,12 @@ func TestReadRules(t *testing.T) {
 	}
 }
 
-func TestOwners(t *testing.T) {
-	k := newKey()
-	npub, _ := nip19.EncodePublicKey(k.pk)
-	other := newKey()
-	owners, err := ParseOwners(" " + npub + ",\n" + strings.ToUpper(k.pk) + " nostr:" + npub + "\r\n" + other.pk)
-	if err != nil || len(owners) != 2 || owners[0] != k.pk || owners[1] != other.pk {
-		t.Fatalf("ParseOwners: %v, %v", owners, err)
-	}
-	if owners, err := ParseOwners("  "); err != nil || len(owners) != 0 {
-		t.Fatalf("ParseOwners of nothing: %v, %v", owners, err)
-	}
-	for _, bad := range []string{"npub1abc", "123"} {
-		if _, err := ParseOwners(bad); err == nil {
-			t.Errorf("ParseOwners(%q): want an error", bad)
-		}
-	}
-	nsec, _ := nip19.EncodePrivateKey(k.sk)
-	if _, err := ParseOwners(nsec); err == nil || !strings.Contains(err.Error(), "secret key") {
-		t.Errorf("an nsec: got %v, want a warning about secret keys", err)
-	}
-}
-
 // ---------- a real relay, through go-nostr's client ----------
 
 func startRelay(t *testing.T, owners ...string) string {
 	t.Helper()
-	db := testStore{&slicestore.SliceStore{}}
-	db.Init()
-	relay := buildRelay("", NewRules(owners, 0), "")
-	attachStore(relay, db)
+	relay := Build("", NewRules(owners, 0), nil)
+	AttachStore(relay, NewMemoryStore())
 	server := httptest.NewServer(relay)
 	t.Cleanup(server.Close)
 	return "ws" + strings.TrimPrefix(server.URL, "http")

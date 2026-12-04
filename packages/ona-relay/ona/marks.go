@@ -1,4 +1,4 @@
-package main
+package ona
 
 // Folders, as in email: Archive and Trash, plus read and starred. They're
 // kept per message (by rumor id) in inbox.json, so every device that opens
@@ -116,7 +116,7 @@ func (in *Inbox) purgeTrash(ctx context.Context, cutoff time.Time) (int, error) 
 	in.mu.Unlock()
 	in.forgetFiles(files)
 	for i := range wraps {
-		if e := in.db.DeleteEvent(ctx, &wraps[i]); e != nil && err == nil {
+		if e := in.home.DeleteEvent(ctx, &wraps[i]); e != nil && err == nil {
 			err = e
 		}
 	}

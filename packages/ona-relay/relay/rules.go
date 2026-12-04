@@ -1,4 +1,4 @@
-package main
+package relay
 
 // Ona's inbox rules (docs/ona-design.md, "The inbox relay"):
 //
@@ -29,6 +29,7 @@ const (
 	kindGiftWrap     = 1059
 	kindInboxList    = 10050
 	kindNostrConnect = 24133
+	kindDraft        = 31234 // NIP-37
 	// A gift wrap holds one sealed message: 64 KiB of NIP-44 plaintext, twice
 	// encrypted and base64-encoded, stays well under this
 	maxWrapContent = 256 * 1024
@@ -63,7 +64,8 @@ func (r *Rules) Set(owners []string, minPow int) {
 	r.state.Store(&ruleState{owners: set, minPow: minPow})
 }
 
-func (r *Rules) isOwner(pubkey string) bool { return r.state.Load().owners[pubkey] }
+// IsOwner: is pubkey one of the keys this relay keeps mail for?
+func (r *Rules) IsOwner(pubkey string) bool { return r.state.Load().owners[pubkey] }
 
 // The p tags of an event, in order
 func pTags(event *nostr.Event) []string {
@@ -85,7 +87,7 @@ func (r *Rules) RejectEvent(ctx context.Context, event *nostr.Event) (bool, stri
 		if len(ps) != 1 {
 			return true, "invalid: a gift wrap has exactly one p tag"
 		}
-		if !r.isOwner(ps[0]) {
+		if !r.IsOwner(ps[0]) {
 			return true, "blocked: this relay only takes messages for its owner"
 		}
 		if len(event.Content) > maxWrapContent {
@@ -98,12 +100,12 @@ func (r *Rules) RejectEvent(ctx context.Context, event *nostr.Event) (bool, stri
 		}
 		return false, ""
 	case kindInboxList:
-		if !r.isOwner(event.PubKey) {
+		if !r.IsOwner(event.PubKey) {
 			return true, "blocked: only the owner's inbox list is kept here"
 		}
 		return false, ""
 	case kindDraft:
-		if !r.isOwner(event.PubKey) {
+		if !r.IsOwner(event.PubKey) {
 			return true, "blocked: only the owner's drafts are kept here"
 		}
 		if len(event.Content) > maxWrapContent {
@@ -111,7 +113,7 @@ func (r *Rules) RejectEvent(ctx context.Context, event *nostr.Event) (bool, stri
 		}
 		return false, ""
 	case kindNostrConnect:
-		if r.isOwner(event.PubKey) || slices.ContainsFunc(pTags(event), r.isOwner) {
+		if r.IsOwner(event.PubKey) || slices.ContainsFunc(pTags(event), r.IsOwner) {
 			return false, ""
 		}
 		return true, "blocked: only remote-signer traffic for the owner is relayed here"

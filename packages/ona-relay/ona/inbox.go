@@ -1,9 +1,9 @@
-package main
+package ona
 
-// The web inbox, behind the Umbrel login: read and send Ona messages with the
-// key in Clau. Messages addressed to the owner are read straight from this
-// relay's store, and from the owner's other inbox relays (the inbox= list in
-// their _nostr record, such as wss://nos.lol) after signing in there. Every
+// The inbox: read and send Ona messages with the key in Clau. Messages
+// addressed to the owner are read from home (on the Umbrel, straight from
+// the relay's store), and from the owner's other inbox relays (the inbox=
+// list in their _nostr record, such as wss://nos.lol) after signing in there. Every
 // message is opened through Clau (two NIP-44 decryptions per message). The
 // opened messages are kept in memory only: on disk there are only the
 // encrypted gift wraps, as before.
@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,9 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fiatjaf/eventstore"
 	"github.com/nbd-wtf/go-nostr"
-	"github.com/nbd-wtf/go-nostr/nip11"
 	"github.com/nbd-wtf/go-nostr/nip13"
 	"github.com/nbd-wtf/go-nostr/nip19"
 )
@@ -99,18 +98,29 @@ type inboxState struct {
 	Blocked map[string]int64 `json:"blocked,omitempty"`
 }
 
+// Home is your own relay as the inbox uses it: where your mail is kept and
+// your drafts are saved. On the Umbrel that's the relay in the same program
+// (its store); an app elsewhere reaches your relay over the network.
+type Home interface {
+	QueryEvents(ctx context.Context, filter nostr.Filter) (chan *nostr.Event, error)
+	ReplaceEvent(ctx context.Context, ev *nostr.Event) error
+	DeleteEvent(ctx context.Context, ev *nostr.Event) error
+	// Deliver keeps a gift wrap for one of its owners, as if it had arrived
+	// over the relay
+	Deliver(ctx context.Context, wrap *nostr.Event) error
+	// IsOwner: does it keep mail for this key?
+	IsOwner(pubkey string) bool
+}
+
 type Inbox struct {
 	dataDir string
 	lookup  LookupTXT
-	db      eventstore.Store
-	rules   *Rules
-	// The address this relay runs at ("" = not set): sending there means
-	// storing here, and reading it is reading the store
+	home    Home
+	// Your relay's public address ("" = not set): sending there means
+	// delivering to home, and reading it is reading home
 	ownURL string
-	// Stores a wrap for an owner, as if it arrived over the relay
-	deliverLocal func(ctx context.Context, wrap *nostr.Event) error
-	// Dit's address, for the address check's A lookups ("" = the system's)
-	resolverAddr string
+	// A name's addresses, for the address check (nil = the system's resolver)
+	lookupIP func(ctx context.Context, host string) ([]net.IP, error)
 	// Replaceable in tests
 	connect func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error)
 
@@ -139,8 +149,10 @@ type Inbox struct {
 	refreshDone chan struct{}
 }
 
-func NewInbox(dataDir string, lookup LookupTXT, db eventstore.Store, rules *Rules, ownURL string, deliverLocal func(context.Context, *nostr.Event) error) (*Inbox, error) {
-	in := &Inbox{dataDir: dataDir, lookup: lookup, db: db, rules: rules, ownURL: normalizeURL(ownURL), deliverLocal: deliverLocal,
+// NewInbox: the inbox kept in dataDir (inbox.json), resolving addresses
+// with lookup, for your relay home at ownURL.
+func NewInbox(dataDir string, lookup LookupTXT, home Home, ownURL string) (*Inbox, error) {
+	in := &Inbox{dataDir: dataDir, lookup: lookup, home: home, ownURL: normalizeURL(ownURL),
 		state: inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{}, Blocked: map[string]int64{}}}
 	in.connect = func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error) {
 		return ConnectBunker(ctx, dataDir, link, onAuth)
@@ -372,7 +384,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 	local := map[string]bool{}
 
 	// This relay's store
-	if ch, err := in.db.QueryEvents(ctx, nostr.Filter{Kinds: filter.Kinds, Tags: filter.Tags, Limit: 100_000}); err == nil {
+	if ch, err := in.home.QueryEvents(ctx, nostr.Filter{Kinds: filter.Kinds, Tags: filter.Tags, Limit: 100_000}); err == nil {
 		for ev := range ch {
 			wraps[ev.ID] = *ev
 			local[ev.ID] = true
@@ -469,7 +481,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 				}
 				in.mu.Unlock()
 				if stale {
-					if err := in.db.DeleteEvent(ctx, &w); err != nil {
+					if err := in.home.DeleteEvent(ctx, &w); err != nil {
 						log.Printf("Deleting a message's leftover copy: %v", err)
 					}
 				}
@@ -558,7 +570,7 @@ func (in *Inbox) Status() InboxStatus {
 	if in.signer != nil {
 		s.Connected, s.PubKey, s.TestKey = true, in.signer.PublicKey(), in.testKey
 		s.Npub, _ = nip19.EncodePublicKey(s.PubKey)
-		s.IsOwner = in.rules.isOwner(s.PubKey)
+		s.IsOwner = in.home.IsOwner(s.PubKey)
 		s.Known = in.knownSenders(s.PubKey)
 		for k := range in.state.Blocked {
 			s.Blocked[k] = true
@@ -800,7 +812,7 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		if err != nil {
 			return SendResult{}, err
 		}
-		if err := in.deliverLocal(ctx, &own); err != nil {
+		if err := in.home.Deliver(ctx, &own); err != nil {
 			self.Results = []RelayResult{{Relay: "this relay", Message: err.Error()}}
 			break
 		}
@@ -840,7 +852,7 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 				var err error
 				if in.isOwnRelay(relay) {
 					for _, w := range wraps {
-						if err = in.deliverLocal(ctx, &w); err != nil {
+						if err = in.home.Deliver(ctx, &w); err != nil {
 							break
 						}
 					}
@@ -917,7 +929,7 @@ func publishTo(ctx context.Context, url string, signer Signer, events ...nostr.E
 func relayMinPow(ctx context.Context, url string) int {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	info, err := nip11.Fetch(ctx, url)
+	info, err := fetchInfo(ctx, url)
 	if err != nil || info.Limitation == nil {
 		return 0
 	}
