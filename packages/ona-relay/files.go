@@ -307,6 +307,17 @@ func (in *Inbox) OpenFile(ctx context.Context, messageID string) (Attachment, []
 	return a, plain, nil
 }
 
+// ForwardFile attaches a message's file to a new message: opened, then
+// encrypted again with a new key and kept here, so it doesn't depend on the
+// original sender's server.
+func (in *Inbox) ForwardFile(ctx context.Context, messageID string) (Attachment, error) {
+	a, data, err := in.OpenFile(ctx, messageID)
+	if err != nil {
+		return Attachment{}, err
+	}
+	return in.Upload(a.Name, a.Type, data)
+}
+
 func (in *Inbox) fileBlob(ctx context.Context, f fileMeta, trusted bool) ([]byte, error) {
 	cacheName := f.ID
 	if cacheName == "" {

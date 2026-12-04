@@ -155,7 +155,14 @@ function themeToggle(button) {
   .compose .bar .saved { font-size: 12.5px; color: #A9BCD9; margin-right: 6px; }
   .replybox .saved { font-size: 12.5px; color: var(--muted); }
   .compose .bar .icon-btn { color: #A9BCD9; } .compose .bar .icon-btn:hover { background: rgba(127, 177, 219, .2); color: #fff; }
-  .field { display: flex; align-items: baseline; gap: 10px; border-bottom: 1px solid var(--line); padding: 8px 16px; }
+  .field { display: flex; align-items: baseline; gap: 10px; border-bottom: 1px solid var(--line); padding: 8px 16px; position: relative; }
+  /* People you know, as you type in To */
+  .suggest { position: absolute; left: 12px; right: 12px; top: calc(100% + 2px); background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(23, 44, 81, .2); z-index: 5; max-height: 260px; overflow-y: auto; padding: 4px; }
+  .suggest button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; color: var(--ink); padding: 7px 8px; border-radius: 8px; text-align: left; }
+  .suggest button.on, .suggest button:hover { background: var(--select); }
+  .suggest .av { width: 28px; height: 28px; font-size: 13px; flex: none; }
+  .suggest .who { display: flex; flex-direction: column; min-width: 0; }
+  .suggest .sub { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .field label { color: var(--muted); font-size: 14px; min-width: 52px; }
   .field input { flex: 1; border: 0; background: transparent; outline: none; padding: 2px 0; }
   .compose textarea { border: 0; background: transparent; resize: none; outline: none; padding: 12px 16px; height: 260px; }
@@ -249,6 +256,8 @@ const ICONS = {
   accept: '<path d="m5 12 5 5L20 7"/>',
   clip: '<path d="m20.5 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/>',
   file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
+  forward: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0-6 6v4"/>',
+  block: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
 };
 const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -447,6 +456,18 @@ function attacher(box, changed) {
     get busy() { return list.some(f => !f.id && !f.error); },
     ids: () => list.filter(f => f.id).map(f => f.id),
     set(files) { list = (files || []).map(f => ({...f})); draw(); },
+    // Files of messages being forwarded: Ona encrypts each again, as new
+    forward(messages) {
+      for (const m of messages) {
+        const f = {name: m.file.name || 'File', size: m.file.size};
+        list.push(f);
+        api('POST', 'api/inbox/files/forward', {ids: [m.id]})
+          .then(d => Object.assign(f, d))
+          .catch(e => { f.error = e.message; toast(`${f.name}: ${e.message}`); })
+          .finally(() => { draw(); changed(); });
+      }
+      draw();
+    },
     add(files) {
       for (const file of files) {
         const f = {name: file.name, size: file.size};
@@ -468,6 +489,57 @@ function wireAttach(button, input, target, att) {
   target.ondragover = e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); target.classList.add('dropping'); } };
   target.ondragleave = () => target.classList.remove('dropping');
   target.ondrop = e => { e.preventDefault(); target.classList.remove('dropping'); att.add([...e.dataTransfer.files]); };
+}
+
+// ---------- autocomplete ----------
+// In To: the people you know (written to or accepted) and named contacts,
+// the ones you wrote with most recently first
+function people() {
+  const last = new Map();
+  for (const m of S.messages) for (const p of [m.from, ...m.to]) last.set(p, Math.max(last.get(p) || 0, m.createdAt));
+  const keys = new Set([...Object.keys(S.contacts || {}), ...Object.keys(S.known || {})]);
+  return [...keys].filter(k => k !== S.pubkey && !S.blocked?.[k])
+    .map(k => ({key: k, target: targetOf(k), name: nameOf(k), at: last.get(k) || 0}))
+    .sort((a, b) => b.at - a.at);
+}
+function suggester(input) {
+  const box = document.createElement('div');
+  box.className = 'suggest';
+  box.setAttribute('role', 'listbox');
+  box.hidden = true;
+  input.parentNode.append(box);
+  let options = [], at = 0;
+  const tokens = () => input.value.split(',');
+  const close = () => { box.hidden = true; options = []; };
+  const pick = o => {
+    const t = tokens();
+    t[t.length - 1] = ` ${o.target}`;
+    input.value = `${t.join(',').trim()}, `;
+    close();
+    input.focus();
+    input.dispatchEvent(new Event('input'));
+  };
+  const draw = () => {
+    box.innerHTML = options.map((o, i) => `<button type="button" role="option" class="${i === at ? 'on' : ''}" data-i="${i}">${avatar(o.key)}
+      <span class="who"><span>${esc(o.name)}</span>${o.name !== o.target ? `<span class="sub">${esc(o.target)}</span>` : ''}</span></button>`).join('');
+    for (const b of box.querySelectorAll('[data-i]')) b.onmousedown = e => { e.preventDefault(); pick(options[Number(b.dataset.i)]); };
+    box.hidden = !options.length;
+  };
+  input.addEventListener('input', () => {
+    const t = tokens(), q = fold(t[t.length - 1].trim());
+    const taken = new Set(t.slice(0, -1).map(x => fold(x.trim())));
+    options = q ? people().filter(o => !taken.has(fold(o.target)) && (fold(o.target).includes(q) || fold(o.name).includes(q) || toNpub(o.key).startsWith(q))).slice(0, 6) : [];
+    if (options.length === 1 && fold(options[0].target) === q) options = [];
+    at = 0;
+    draw();
+  });
+  input.addEventListener('keydown', e => {
+    if (box.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length; draw(); }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(options[at]); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+  });
+  input.addEventListener('blur', close);
 }
 
 // ---------- drafts ----------
@@ -588,6 +660,10 @@ function actionsFor(t, list) {
   if (shown(t, 'inbox')) acts.push({id: 'archive', label: 'Archive', key: 'e', icon: 'archive', run: () => move('archive', 'Archived.')});
   else if (shown(t, 'archive')) acts.push({id: 'inbox', label: 'Move to Inbox', icon: 'inbox', run: () => move('inbox', 'Moved to Inbox.')});
   acts.push({id: 'trash', label: 'Delete', key: '#', icon: 'trash', run: () => move('trash', 'Moved to Trash.')});
+  const mails = mailsOf(list);
+  acts.push({id: 'forward', label: 'Forward', key: 'f', icon: 'forward', run: () => forward(mails[mails.length - 1], list)});
+  const them = strangers(t).filter(k => !S.blocked?.[k]);
+  if (them.length) acts.push({id: 'block', label: `Block ${them.map(nameOf).join(', ')}`, icon: 'block', run: () => block(them)});
   const received = list.filter(fromOthers);
   if (received.length) acts.push({id: 'unread', label: 'Mark as unread', key: 'U', icon: 'unread', run: () => {
     closeThread();
@@ -597,6 +673,40 @@ function actionsFor(t, list) {
   acts.push({id: 'star', label: starred.length ? 'Remove star' : 'Star', key: 's', icon: 'star', on: starred.length > 0, run: () =>
     setMarks(starred.length ? starred : [list[list.length - 1]], {starred: !starred.length})});
   return acts;
+}
+
+// Blocks senders: their mail goes to Trash, now and later. Undo unblocks
+// them and puts each message back where it was.
+async function block(keys) {
+  const names = keys.map(nameOf).join(', ');
+  if (!confirm(`Block ${names}? Their mail goes to Trash, now and from now on, and Trash deletes it after 30 days.`)) return;
+  const was = S.messages.filter(m => keys.includes(m.from)).map(m => [m, mk(m).folder || 'inbox']);
+  try { S = await api('POST', 'api/inbox/block', {keys, block: true}); } catch (e) { return toast(e.message); }
+  closeThread();
+  toast(`Blocked ${names}.`, async () => {
+    try { S = await api('POST', 'api/inbox/block', {keys, block: false}); } catch (e) { return toast(e.message); }
+    const back = new Map();
+    for (const [m, f] of was) back.set(f, [...(back.get(f) || []), m]);
+    for (const [f, list] of back) await setMarks(list, {folder: f});
+  });
+}
+async function unblock(keys) {
+  try { S = await api('POST', 'api/inbox/block', {keys, block: false}); render(); toast(`Unblocked ${keys.map(nameOf).join(', ')}. Their new mail arrives as before.`); }
+  catch (e) { toast(e.message); }
+}
+
+// Forwards a message, with its attachments, from a new compose window
+function forward(m, list) {
+  composeSaver.flush();
+  clearCompose();
+  const to = m.to.filter(p => p !== m.from).map(p => p === S.pubkey ? 'me' : nameOf(p)).join(', ') || 'me';
+  const subject = bareSubject(m.subject) || threads().find(t => t.messages.includes(m))?.subject || '';
+  $('c-subject').value = subject ? `Fwd: ${subject}` : '';
+  $('c-text').value = `\n\n---------- Forwarded message ----------\nFrom: ${m.from === S.pubkey ? (S.address || 'me') : targetOf(m.from)}\nDate: ${when(m.createdAt, true)}\nSubject: ${subject || '(no subject)'}\nTo: ${to}\n\n${m.content}`;
+  composeFiles.forward(filesOf(m, list));
+  openCompose();
+  $('c-to').focus();
+  composeSaver.changed(composeNow());
 }
 
 // Accepts everyone who wrote in t: their mail moves to the Inbox, now and later
@@ -741,6 +851,7 @@ function buildApp() {
   $('write').onclick = () => openCompose();
   for (const id of ['c-to', 'c-subject', 'c-text']) $(id).oninput = () => composeSaver.changed(composeNow());
   composeFiles = attacher($('c-files'), () => composeSaver.changed(composeNow()));
+  suggester($('c-to'));
   wireAttach($('c-attach'), $('c-file'), $('compose'), composeFiles);
   // Closing keeps the draft; the bin deletes it
   $('compose-close').onclick = async () => {
@@ -947,19 +1058,27 @@ function renderReading(all) {
   }
   $('r-title').textContent = t.subject || '(no subject)';
   const who = shown(t, 'requests') ? strangers(t).map(nameOf).join(', ') : '';
+  const blocked = strangers(t).filter(k => S.blocked?.[k]);
   const ask = who ? `<div class="request"><span><b>${esc(who)}</b> ${strangers(t).length > 1 ? "aren't" : "isn't"} someone you've written to. Accept to get their mail in your Inbox from now on, or delete this. Replying accepts them too.</span>
-    <span class="row"><button class="act" id="req-accept">${icon('accept')}<span>Accept</span></button><button class="plain" id="req-delete">${icon('trash')} Delete</button></span></div>` : '';
+    <span class="row"><button class="act" id="req-accept">${icon('accept')}<span>Accept</span></button><button class="plain" id="req-delete">${icon('trash')} Delete</button><button class="plain" id="req-block">${icon('block')} Block</button></span></div>`
+    : blocked.length ? `<div class="request"><span>You blocked <b>${esc(blocked.map(nameOf).join(', '))}</b>: their mail goes to Trash, which deletes it after 30 days.</span>
+    <span class="row"><button class="plain" id="req-unblock">${icon('block')} Unblock</button></span></div>` : '';
   if ($('r-request').dataset.html !== ask) {
     $('r-request').dataset.html = ask;
     $('r-request').innerHTML = ask;
     if (ask) {
-      $('req-accept').onclick = () => { const c = current(); if (c) accept(c.t); };
-      $('req-delete').onclick = () => move('trash', 'Moved to Trash.');
+      if ($('req-accept')) $('req-accept').onclick = () => { const c = current(); if (c) accept(c.t); };
+      if ($('req-accept')) {
+        $('req-delete').onclick = () => move('trash', 'Moved to Trash.');
+        $('req-block').onclick = () => { const c = current(); if (c) block(strangers(c.t)); };
+      }
+      if ($('req-unblock')) $('req-unblock').onclick = () => { const c = current(); if (c) unblock(strangers(c.t).filter(k => S.blocked?.[k])); };
     }
   }
   $('reply-to').textContent = `To ${t.people.map(nameOf).join(', ')}`;
-  // Pictures from people you haven't accepted wait for a click, as in mail
-  const auto = !shown(t, 'requests');
+  // Pictures show themselves only from people you know (not Requests, not
+  // blocked senders, wherever they are): the rest wait for a click, as in mail
+  const auto = strangers(t).every(k => S.known?.[k] && !S.blocked?.[k]);
   const html = mailsOf(list).map((m, i, mails) => {
     const mine = m.from === S.pubkey;
     const to = m.to.filter(p => p !== m.from).map(p => p === S.pubkey ? 'me' : nameOf(p)).join(', ') || 'me';

@@ -914,13 +914,13 @@ func TestRequests(t *testing.T) {
 		t.Fatalf("%d messages, known %v", len(s.Messages), s.Known)
 	}
 
-	if err := in.Accept(AcceptRequest{}); err == nil {
+	if err := in.Accept(nil, true); err == nil {
 		t.Error("accepted nobody")
 	}
-	if err := in.Accept(AcceptRequest{Keys: []string{"npub1abc"}, Accept: true}); err == nil {
+	if err := in.Accept([]string{"npub1abc"}, true); err == nil {
 		t.Error("accepted something that isn't a key")
 	}
-	if err := in.Accept(AcceptRequest{Keys: []string{stranger.pk}, Accept: true}); err != nil {
+	if err := in.Accept([]string{stranger.pk}, true); err != nil {
 		t.Fatal(err)
 	}
 	if !in.Status().Known[stranger.pk] {
@@ -931,7 +931,7 @@ func TestRequests(t *testing.T) {
 	if !in.Status().Known[stranger.pk] {
 		t.Fatal("the acceptance was lost on restart")
 	}
-	if err := in.Accept(AcceptRequest{Keys: []string{stranger.pk}, Accept: false}); err != nil {
+	if err := in.Accept([]string{stranger.pk}, false); err != nil {
 		t.Fatal(err)
 	}
 	if s := in.Status(); s.Known[stranger.pk] || !s.Known[friend.pk] {
@@ -1052,7 +1052,7 @@ func TestFiles(t *testing.T) {
 	if _, _, err := theirs.OpenFile(ctx, file.ID); !errors.Is(err, errPrivateAddress) {
 		t.Fatalf("a stranger's file on a private address: %v", err)
 	}
-	if err := theirs.Accept(AcceptRequest{Keys: []string{me.pk}, Accept: true}); err != nil {
+	if err := theirs.Accept([]string{me.pk}, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, data, err := theirs.OpenFile(ctx, file.ID); err != nil || !bytes.Equal(data, picture) {
@@ -1060,6 +1060,17 @@ func TestFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(there.dir, "files", "cache", att.ID)); err != nil {
 		t.Fatalf("not kept: %v", err)
+	}
+	// The friend forwards it: encrypted again, with a new key, on their relay
+	fwd, err := theirs.ForwardFile(ctx, file.ID)
+	if err != nil || fwd.ID == att.ID || fwd.Name != "boat..trip.png" || fwd.Type != "image/png" || fwd.Size != int64(len(picture)) {
+		t.Fatalf("forward: %+v, %v", fwd, err)
+	}
+	if _, err := os.Stat(filepath.Join(there.dir, "files", "sent", fwd.ID)); err != nil {
+		t.Fatalf("the forwarded file isn't on the friend's relay: %v", err)
+	}
+	if _, err := theirs.ForwardFile(ctx, text.ID); err == nil {
+		t.Fatal("forwarded a file from a message without one")
 	}
 
 	// Only files, no text
@@ -1092,6 +1103,9 @@ func TestFiles(t *testing.T) {
 	if code, out := f.do("POST", "/api/inbox/files", "bytes", map[string]string{"X-Ona": "1", "Content-Type": "text/plain", "X-File-Name": "hola%20m%C3%B3n.txt"}); code != http.StatusOK || out["name"] != "hola món.txt" || out["size"] != 5.0 {
 		t.Fatalf("upload: %d %v", code, out)
 	}
+	if code, out := f.do("POST", "/api/inbox/files/forward", `{"ids": ["`+myFile.ID+`"]}`, map[string]string{"X-Ona": "1"}); code != http.StatusOK || out["name"] != "boat..trip.png" {
+		t.Fatalf("forward: %d %v", code, out)
+	}
 	if code, _ := f.do("POST", "/api/inbox/files", "bytes", nil); code != http.StatusForbidden {
 		t.Fatalf("upload without X-Ona: %d", code)
 	}
@@ -1103,5 +1117,90 @@ func TestFiles(t *testing.T) {
 	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), picture) || rec.Header().Get("X-File-Type") != "image/png" ||
 		rec.Header().Get("Content-Type") != "application/octet-stream" || !strings.Contains(rec.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatalf("file: %d %v", rec.Code, rec.Header())
+	}
+}
+
+// Blocking: a sender's mail goes to Trash, what's here and what comes later;
+// mail from before the block that you take out of Trash stays out. They're
+// not known any more, and accepting or unblocking undoes it.
+func TestBlock(t *testing.T) {
+	ctx := context.Background()
+	me, pest, friend := newKey(), newKey(), newKey()
+	here := startOna(t, 0, me.pk)
+	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.db, here.rules, here.url, localDelivery(here.relay, here.db, here.rules))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.UseSigner(signerFor(t, me))
+	post := func(from key, text string, at nostr.Timestamp) nostr.Event {
+		rumor := NewRumor(from.pk, []Recipient{{PubKey: me.pk}}, text, "hi", "")
+		rumor.CreatedAt = at
+		rumor.ID = rumor.GetID()
+		wrap, err := SealAndWrap(ctx, signerFor(t, from), rumor, me.pk, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := connect(t, here.url, nil).publish(wrap); err != nil {
+			t.Fatal(err)
+		}
+		return rumor
+	}
+	old := nostr.Now() - 100
+	a, b := post(pest, "buy", old), post(pest, "buy now", old)
+	c := post(friend, "hola", old)
+	waitRefresh(t, in, false)
+	str := func(s string) *string { return &s }
+	if err := in.Mark(MarkRequest{IDs: []string{b.ID}, Folder: str("archive")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.Accept([]string{pest.pk}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := in.Block([]string{"nope"}, true); err == nil {
+		t.Error("blocked something that isn't a key")
+	}
+	if err := in.Block([]string{pest.pk}, true); err != nil {
+		t.Fatal(err)
+	}
+	s := in.Status()
+	if s.Marks[a.ID].Folder != "trash" || s.Marks[b.ID].Folder != "trash" || s.Marks[c.ID].Folder != "" || !s.Blocked[pest.pk] || s.Known[pest.pk] {
+		t.Fatalf("after blocking: marks %v, blocked %v, known %v", s.Marks, s.Blocked, s.Known)
+	}
+	// Taken out of Trash by hand, mail from before the block stays out
+	if err := in.Mark(MarkRequest{IDs: []string{a.ID}, Folder: str("inbox")}); err != nil {
+		t.Fatal(err)
+	}
+	d := post(pest, "buy again", nostr.Now()+1)
+	s = waitRefresh(t, in, false)
+	if s.Marks[d.ID].Folder != "trash" || s.Marks[a.ID].Folder != "" {
+		t.Fatalf("new mail from a blocked sender: %v", s.Marks)
+	}
+	// Kept across a restart
+	again, err := NewInbox(in.dataDir, mapLookup(nil), here.db, here.rules, here.url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.UseSigner(signerFor(t, me))
+	if s := waitRefresh(t, again, false); !s.Blocked[pest.pk] || s.Marks[d.ID].Folder != "trash" {
+		t.Fatalf("after a restart: %v %v", s.Blocked, s.Marks)
+	}
+	if err := again.Block([]string{pest.pk}, false); err != nil || again.Status().Blocked[pest.pk] {
+		t.Fatalf("unblock: %v", err)
+	}
+	again.Block([]string{pest.pk}, true)
+	if err := again.Accept([]string{pest.pk}, true); err != nil || again.Status().Blocked[pest.pk] || !again.Status().Known[pest.pk] {
+		t.Fatalf("accepting a blocked sender: %v", err)
+	}
+
+	// Through the API
+	f := newAdmin(t, true)
+	f.admin.inbox = again
+	xona := map[string]string{"X-Ona": "1"}
+	if code, out := f.do("POST", "/api/inbox/block", `{"keys": ["`+pest.pk+`"], "block": true}`, xona); code != http.StatusOK || out["blocked"].(map[string]any)[pest.pk] != true {
+		t.Fatalf("block: %d %v", code, out)
+	}
+	if code, _ := f.do("POST", "/api/inbox/block", `{"keys": ["`+pest.pk+`"]}`, xona); code != http.StatusBadRequest {
+		t.Fatalf("block without saying true or false: %d", code)
 	}
 }

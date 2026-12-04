@@ -95,6 +95,8 @@ type inboxState struct {
 	Marks map[string]Mark `json:"marks,omitempty"`
 	// Senders accepted out of Requests -> when
 	Accepted map[string]int64 `json:"accepted,omitempty"`
+	// Blocked senders -> when; their mail goes to Trash
+	Blocked map[string]int64 `json:"blocked,omitempty"`
 }
 
 type Inbox struct {
@@ -137,7 +139,7 @@ type Inbox struct {
 
 func NewInbox(dataDir string, lookup LookupTXT, db eventstore.Store, rules *Rules, ownURL string, deliverLocal func(context.Context, *nostr.Event) error) (*Inbox, error) {
 	in := &Inbox{dataDir: dataDir, lookup: lookup, db: db, rules: rules, ownURL: normalizeURL(ownURL), deliverLocal: deliverLocal,
-		state: inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{}}}
+		state: inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{}, Blocked: map[string]int64{}}}
 	in.connect = func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error) {
 		return ConnectBunker(ctx, dataDir, link, onAuth)
 	}
@@ -155,6 +157,9 @@ func NewInbox(dataDir string, lookup LookupTXT, db eventstore.Store, rules *Rule
 		}
 		if in.state.Accepted == nil {
 			in.state.Accepted = map[string]int64{}
+		}
+		if in.state.Blocked == nil {
+			in.state.Blocked = map[string]int64{}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -419,6 +424,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 	in.progress = [2]int{0, len(todo)}
 	in.mu.Unlock()
 	jobs := make(chan nostr.Event)
+	blockedNew := false
 	var wg sync.WaitGroup
 	for i := 0; i < unwrapWorkers; i++ {
 		wg.Add(1)
@@ -441,7 +447,11 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 				case in.state.Marks[rumor.ID].Folder == "deleted":
 					stale = local[w.ID] // deleted for good, but a copy is still here
 				default:
-					in.messages[rumor.ID] = messageFrom(rumor)
+					m := messageFrom(rumor)
+					in.messages[rumor.ID] = m
+					if m.From != signer.PublicKey() && in.trashIfBlocked(m) {
+						blockedNew = true
+					}
 					if local[w.ID] {
 						in.localWraps[rumor.ID] = append(in.localWraps[rumor.ID], w)
 					}
@@ -460,6 +470,13 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 	}
 	close(jobs)
 	wg.Wait()
+	if blockedNew {
+		in.mu.Lock()
+		if err := in.saveState(); err != nil {
+			log.Printf("Saving the Trash marks of blocked senders' mail: %v", err)
+		}
+		in.mu.Unlock()
+	}
 }
 
 // fetchWraps reads the wraps for the signer's key from one relay, signing in.
@@ -507,7 +524,9 @@ type InboxStatus struct {
 	RelayErrors map[string]string `json:"relayErrors"`
 	Contacts    map[string]string `json:"contacts"`
 	// Senders whose mail goes to the Inbox; the rest goes to Requests
-	Known    map[string]bool `json:"known"`
+	Known map[string]bool `json:"known"`
+	// Blocked senders, whose mail goes to Trash
+	Blocked  map[string]bool `json:"blocked"`
 	Messages []Message       `json:"messages"`
 }
 
@@ -516,7 +535,7 @@ func (in *Inbox) Status() InboxStatus {
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address,
 		Refreshing: in.refreshing, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
-		Contacts: map[string]string{}, Known: map[string]bool{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
+		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}
@@ -528,6 +547,9 @@ func (in *Inbox) Status() InboxStatus {
 		s.Npub, _ = nip19.EncodePublicKey(s.PubKey)
 		s.IsOwner = in.rules.isOwner(s.PubKey)
 		s.Known = in.knownSenders(s.PubKey)
+		for k := range in.state.Blocked {
+			s.Blocked[k] = true
+		}
 	}
 	if in.selfCheck != nil && in.state.Address != "" {
 		ok := in.selfCheck.OK && in.selfCheck.PubKey == s.PubKey

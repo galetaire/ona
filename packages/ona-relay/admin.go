@@ -9,6 +9,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -209,7 +210,7 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 		PubKey  string `json:"pubkey"`
 		SendRequest
 		MarkRequest
-		AcceptRequest
+		SendersRequest
 	}
 	if r.Method != http.MethodGet {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&body); err != nil && err.Error() != "EOF" {
@@ -256,12 +257,31 @@ func (a *Admin) serveInbox(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, in.Status())
-	case "POST /api/inbox/accept":
-		if err := in.Accept(body.AcceptRequest); err != nil {
+	case "POST /api/inbox/accept", "POST /api/inbox/block":
+		var err error
+		if on := body.Accept; route == "POST /api/inbox/accept" && on != nil {
+			err = in.Accept(body.Keys, *on)
+		} else if on := body.Block; route == "POST /api/inbox/block" && on != nil {
+			err = in.Block(body.Keys, *on)
+		} else {
+			err = errors.New("say accept or block: true or false")
+		}
+		if err != nil {
 			fail(err)
 			return
 		}
 		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/files/forward":
+		if len(body.IDs) != 1 {
+			fail(errors.New("which message's file? Give one id"))
+			return
+		}
+		att, err := in.ForwardFile(r.Context(), body.IDs[0])
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, att)
 	case "POST /api/inbox/empty-trash":
 		if _, err := in.EmptyTrash(r.Context()); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
