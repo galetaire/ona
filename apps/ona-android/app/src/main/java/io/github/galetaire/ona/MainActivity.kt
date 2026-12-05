@@ -162,8 +162,22 @@ class MainActivity : Activity() {
         }
     }
 
-    @Deprecated("Files picked for an attachment")
+    override fun onResume() {
+        super.onResume()
+        SignerApp.activity = this
+    }
+
+    override fun onPause() {
+        if (SignerApp.activity === this) SignerApp.activity = null
+        super.onPause()
+    }
+
+    @Deprecated("Files picked for an attachment, and the signer app's answers")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == SignerApp.REQUEST) {
+            SignerApp.onResult(resultCode, data)
+            return
+        }
         if (requestCode == PICK_FILES) {
             val uris = when {
                 resultCode != RESULT_OK || data == null -> null

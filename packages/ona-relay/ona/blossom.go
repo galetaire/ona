@@ -215,7 +215,7 @@ func UploadBlob(ctx context.Context, server string, signer Signer, blob []byte) 
 		return "", fmt.Errorf("couldn't upload the file: %w", err)
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
+	if res.StatusCode/100 != 2 { // 200, or 201 from some public servers
 		reason := res.Header.Get("X-Reason")
 		if reason == "" {
 			reason = res.Status

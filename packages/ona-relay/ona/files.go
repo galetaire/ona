@@ -83,6 +83,15 @@ func (in *Inbox) UploadToRelay() {
 	in.mu.Unlock()
 }
 
+// UploadTo: the files you send are uploaded with Blossom to the first of
+// these servers that takes them (such as https://blossom.primal.net), for
+// an app with no relay of its own. They're encrypted before they leave.
+func (in *Inbox) UploadTo(servers ...string) {
+	in.mu.Lock()
+	in.uploadRemote, in.uploadTo = true, append([]string(nil), servers...)
+	in.mu.Unlock()
+}
+
 // cleanType: a MIME type without parameters, or a safe default.
 func cleanType(t string) string {
 	mt, _, err := mime.ParseMediaType(t)
@@ -150,7 +159,7 @@ func sha256Hex(b []byte) string {
 // be served. It returns the attachment to put in a draft or message.
 func (in *Inbox) Upload(name, fileType string, data []byte) (Attachment, error) {
 	in.mu.Lock()
-	signer, remote := in.signer, in.uploadRemote
+	signer, remote, servers := in.signer, in.uploadRemote, in.uploadTo
 	in.mu.Unlock()
 	if signer == nil {
 		return Attachment{}, errors.New("connect Clau first")
@@ -166,15 +175,26 @@ func (in *Inbox) Upload(name, fileType string, data []byte) (Attachment, error) 
 		return Attachment{}, err
 	}
 	id := sha256Hex(blob)
-	link, err := in.publicFileURL(id)
-	if err != nil {
-		return Attachment{}, err
+	var link string
+	if len(servers) == 0 {
+		if link, err = in.publicFileURL(id); err != nil {
+			return Attachment{}, err
+		}
+		servers = []string{strings.TrimSuffix(link, "/"+id)}
 	}
 	if remote {
-		ctx, cancel := context.WithTimeout(context.Background(), fileFetchWait)
-		defer cancel()
-		if link, err = UploadBlob(ctx, strings.TrimSuffix(link, "/"+id), signer, blob); err != nil {
-			return Attachment{}, err
+		var problems []string
+		for _, server := range servers {
+			ctx, cancel := context.WithTimeout(context.Background(), fileFetchWait)
+			link, err = UploadBlob(ctx, server, signer, blob)
+			cancel()
+			if err == nil {
+				break
+			}
+			problems = append(problems, err.Error())
+		}
+		if err != nil {
+			return Attachment{}, errors.New(strings.Join(problems, "; "))
 		}
 	} else {
 		if err := os.MkdirAll(in.filesDir("sent"), 0o700); err != nil {

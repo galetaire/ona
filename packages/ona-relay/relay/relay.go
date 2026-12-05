@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fiatjaf/eventstore"
@@ -94,30 +95,86 @@ func (h Home) Deliver(ctx context.Context, wrap *nostr.Event) error {
 
 func (h Home) IsOwner(pubkey string) bool { return h.Rules.IsOwner(pubkey) }
 
-// MemoryStore is an in-memory store for tests: SliceStore, except that its
-// ReplaceEvent deletes while its own query is still reading (a race in the
-// test store; Badger, used for real, replaces in one transaction). This one
-// reads first.
-type MemoryStore struct{ *slicestore.SliceStore }
+// MemoryStore is an in-memory store for tests: SliceStore with a lock.
+// SliceStore itself doesn't lock (a query reads the slice while a save
+// changes it), and its ReplaceEvent deletes while its own query is still
+// reading. Badger, used for real, does both safely. Here a query reads
+// everything it returns under the lock, and a replace reads first.
+type MemoryStore struct {
+	*slicestore.SliceStore
+	mu *sync.RWMutex
+}
 
 func NewMemoryStore() MemoryStore {
-	s := MemoryStore{&slicestore.SliceStore{}}
+	s := MemoryStore{&slicestore.SliceStore{}, &sync.RWMutex{}}
 	s.Init()
 	return s
 }
 
+func (s MemoryStore) QueryEvents(ctx context.Context, filter nostr.Filter) (chan *nostr.Event, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	found, err := s.query(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	ch := make(chan *nostr.Event, len(found))
+	for _, e := range found {
+		ch <- e
+	}
+	close(ch)
+	return ch, nil
+}
+
+// query reads all of a filter's events; the caller holds the lock.
+func (s MemoryStore) query(ctx context.Context, filter nostr.Filter) ([]*nostr.Event, error) {
+	ch, err := s.SliceStore.QueryEvents(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	var found []*nostr.Event
+	for {
+		select {
+		case e, ok := <-ch:
+			if !ok {
+				return found, nil
+			}
+			found = append(found, e)
+		case <-ctx.Done():
+			// SliceStore stops without closing the channel
+			return found, ctx.Err()
+		}
+	}
+}
+
+func (s MemoryStore) CountEvents(ctx context.Context, filter nostr.Filter) (int64, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.SliceStore.CountEvents(ctx, filter)
+}
+
+func (s MemoryStore) SaveEvent(ctx context.Context, evt *nostr.Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.SliceStore.SaveEvent(ctx, evt)
+}
+
+func (s MemoryStore) DeleteEvent(ctx context.Context, evt *nostr.Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.SliceStore.DeleteEvent(ctx, evt)
+}
+
 func (s MemoryStore) ReplaceEvent(ctx context.Context, evt *nostr.Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	filter := nostr.Filter{Kinds: []int{evt.Kind}, Authors: []string{evt.PubKey}}
 	if nostr.IsAddressableKind(evt.Kind) {
 		filter.Tags = nostr.TagMap{"d": {evt.Tags.GetD()}}
 	}
-	ch, err := s.QueryEvents(ctx, filter)
+	older, err := s.query(ctx, filter) // read it all before changing anything
 	if err != nil {
 		return err
-	}
-	var older []*nostr.Event
-	for e := range ch { // read it all before changing anything
-		older = append(older, e)
 	}
 	for _, e := range older {
 		if !(e.CreatedAt < evt.CreatedAt || (e.CreatedAt == evt.CreatedAt && e.ID > evt.ID)) {
@@ -125,9 +182,9 @@ func (s MemoryStore) ReplaceEvent(ctx context.Context, evt *nostr.Event) error {
 		}
 	}
 	for _, e := range older {
-		if err := s.DeleteEvent(ctx, e); err != nil {
+		if err := s.SliceStore.DeleteEvent(ctx, e); err != nil {
 			return err
 		}
 	}
-	return s.SaveEvent(ctx, evt)
+	return s.SliceStore.SaveEvent(ctx, evt)
 }

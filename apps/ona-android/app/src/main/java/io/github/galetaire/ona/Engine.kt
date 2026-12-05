@@ -11,6 +11,7 @@ import java.net.HttpURLConnection
 import java.net.Inet6Address
 import java.net.URL
 import java.security.SecureRandom
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -63,12 +64,13 @@ object Engine {
         watchNetwork(context, dns)
 
         val token = randomHex(32)
+        // stdout carries the address, then a signer app's requests; stderr is the log
         val process = ProcessBuilder(
             program.path,
             "-data", data.path,
             "-tlds", tlds.path,
             "-dns-file", dns.path,
-        ).redirectErrorStream(true).apply {
+        ).apply {
             // Where Android keeps the trusted CAs, for ICANN relays such as nos.lol
             environment()["SSL_CERT_DIR"] = "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts"
         }.start()
@@ -84,44 +86,60 @@ object Engine {
         process.outputStream.write(startup.toString().toByteArray())
         process.outputStream.flush()
 
-        // Its first line says where it listens; the rest is its log
-        val lines = process.inputStream.bufferedReader()
-        var base: String? = null
-        val reader = thread(name = "onad-start", isDaemon = true) {
+        thread(name = "onad-log", isDaemon = true) {
             try {
-                while (true) {
-                    val line = lines.readLine() ?: break
-                    if (line.startsWith("@listening ")) {
-                        base = "http://" + line.removePrefix("@listening ").trim()
-                        break
-                    }
-                    Log.i(TAG, line)
-                }
+                process.errorStream.bufferedReader().forEachLine { Log.i(TAG, it) }
             } catch (_: IOException) {
             }
         }
-        reader.join(TimeUnit.SECONDS.toMillis(20))
-        val address = base
+        // Its first line says where it listens; then come a signer app's requests
+        val listening = CompletableFuture<String?>()
+        thread(name = "onad-out", isDaemon = true) {
+            try {
+                process.inputStream.bufferedReader().forEachLine { line ->
+                    when {
+                        line.startsWith("@listening ") -> listening.complete("http://" + line.removePrefix("@listening ").trim())
+                        line.startsWith("@nip55 ") -> SignerApp.handle(context, line.removePrefix("@nip55 ")) { answer(process, it) }
+                        else -> Log.i(TAG, line)
+                    }
+                }
+            } catch (_: IOException) {
+            }
+            listening.complete(null)
+        }
+        val address = try {
+            listening.get(20, TimeUnit.SECONDS)
+        } catch (_: Exception) {
+            null
+        }
         if (address == null) {
             process.destroy()
             throw IOException("Ona's engine didn't start")
         }
-        thread(name = "onad-log", isDaemon = true) {
+        return Running(process, address, token)
+    }
+
+    /** A line for onad's stdin: a signer app's answer. */
+    private fun answer(process: Process, line: String) {
+        synchronized(process) {
             try {
-                lines.forEachLine { Log.i(TAG, it) }
+                process.outputStream.write((line + "\n").toByteArray())
+                process.outputStream.flush()
             } catch (_: IOException) {
+                // onad has stopped
             }
         }
-        return Running(process, address, token)
     }
 
     private fun stop() {
         val r = running ?: return
         running = null
         // Closing stdin tells it to exit; destroy in case it doesn't
-        try {
-            r.process.outputStream.close()
-        } catch (_: IOException) {
+        synchronized(r.process) {
+            try {
+                r.process.outputStream.close()
+            } catch (_: IOException) {
+            }
         }
         if (!r.process.waitFor(3, TimeUnit.SECONDS)) r.process.destroy()
     }

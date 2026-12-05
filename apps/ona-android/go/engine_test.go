@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -30,12 +32,23 @@ func startRelay(t *testing.T, owner string) (string, relay.Home) {
 	return "ws" + strings.TrimPrefix(server.URL, "http"), relay.Home{Store: db, Relay: r, Rules: rules}
 }
 
+// useDefaults points the public relays and file servers used by default at
+// local ones, so tests never reach the real ones.
+func useDefaults(t *testing.T, relays, servers []string) {
+	oldRelays, oldServers := defaultPublicRelays, defaultFileServers
+	defaultPublicRelays, defaultFileServers = relays, servers
+	t.Cleanup(func() { defaultPublicRelays, defaultFileServers = oldRelays, oldServers })
+}
+
 func TestEngine(t *testing.T) {
 	ctx := context.Background()
 	sk, friendSK := nostr.GeneratePrivateKey(), nostr.GeneratePrivateKey()
 	me, _ := nostr.GetPublicKey(sk)
 	friend, _ := nostr.GetPublicKey(friendSK)
 	mine, home := startRelay(t, me)
+	// Until your relay is found, the inbox lives on public relays
+	public, _ := startRelay(t, me)
+	useDefaults(t, []string{public}, nil)
 	// A relay that isn't Ona's, listed first
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/nostr+json")
@@ -48,7 +61,7 @@ func TestEngine(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	e, err := newEngine(dir, lookup, make([]byte, 32), token)
+	e, err := newEngine(dir, lookup, make([]byte, 32), token, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,8 +159,219 @@ func TestEngine(t *testing.T) {
 	if code, _, _ := call("PUT", "/api/phone/relay", `{"relay":"https://ona.example"}`, auth...); code != http.StatusBadRequest {
 		t.Errorf("an https relay: %d", code)
 	}
-	e2, err := newEngine(dir, lookup, make([]byte, 32), token)
+	e2, err := newEngine(dir, lookup, make([]byte, 32), token, nil)
 	if err != nil || e2.settings.Relay != mine {
 		t.Errorf("reopened: %+v %v", e2.settings, err)
+	}
+}
+
+// The phone without a relay of its own: mail, sent copies, drafts and marks
+// on public relays, files on public Blossom servers, and a second phone with
+// the same key seeing all of it.
+func TestPublicHome(t *testing.T) {
+	ctx := context.Background()
+	sk, friendSK := nostr.GeneratePrivateKey(), nostr.GeneratePrivateKey()
+	me, _ := nostr.GetPublicKey(sk)
+	friend, _ := nostr.GetPublicKey(friendSK)
+	r1, home1 := startRelay(t, me)
+	r2, home2 := startRelay(t, me)
+	r3, friendHome := startRelay(t, friend)
+	useDefaults(t, []string{"ws://127.0.0.1:1"}, nil) // replaced in Settings
+	// Files: a server that's down, then one that takes them
+	dead := httptest.NewServer(http.NotFoundHandler())
+	deadURL := dead.URL
+	dead.Close()
+	blobs := t.TempDir()
+	var blossom *httptest.Server
+	blossom = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !ona.ServeUpload(blobs, "ws"+strings.TrimPrefix(blossom.URL, "http"), func(string) bool { return true }, w, r) {
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(blossom.Close)
+	records := map[string][]string{
+		"_nostr.friend": {"v=nostr1;pk=" + friend + ";inbox=" + r3},
+		// Your record lists an Ona relay, but you chose public relays
+		"_nostr.mine": {"v=nostr1;pk=" + me + ";inbox=" + r1},
+	}
+	lookup := func(_ context.Context, owner string) (ona.TXTAnswer, error) {
+		return ona.TXTAnswer{Values: records[owner], Authenticated: true, RCode: "NOERROR"}, nil
+	}
+	phone := func(dir string) (*engine, func(method, path, body string) (int, string)) {
+		e, err := newEngine(dir, lookup, make([]byte, 32), token, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.useTestKey(sk); err != nil {
+			t.Fatal(err)
+		}
+		server := httptest.NewServer(e)
+		t.Cleanup(server.Close)
+		t.Cleanup(e.close)
+		return e, func(method, path, body string) (int, string) {
+			req, _ := http.NewRequest(method, server.URL+path, strings.NewReader(body))
+			req.Header.Set("X-Ona-Token", token)
+			req.Header.Set("X-Ona", "1")
+			req.Header.Set("Content-Type", "application/json")
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			b, _ := io.ReadAll(res.Body)
+			return res.StatusCode, string(b)
+		}
+	}
+	refresh := func(e *engine) {
+		t.Helper()
+		// Wait out one already running, then do a whole one
+		for range 2 {
+			select {
+			case <-e.current().StartRefresh(true):
+			case <-time.After(30 * time.Second):
+				t.Fatal("the refresh didn't finish")
+			}
+		}
+	}
+	countWraps := func(h relay.Home, to string) int {
+		ch, err := h.Store.QueryEvents(ctx, nostr.Filter{Kinds: []int{1059}, Tags: nostr.TagMap{"p": {to}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for range ch {
+			n++
+		}
+		return n
+	}
+
+	dirA := t.TempDir()
+	a, callA := phone(dirA)
+	settings, _ := json.Marshal(map[string]any{"publicRelays": []string{r1, r2 + "/"}, "fileServers": []string{deadURL, blossom.URL}})
+	if code, body := callA("PUT", "/api/phone/public", string(settings)); code != 200 {
+		t.Fatalf("choosing public relays: %d %s", code, body)
+	}
+	if code, _ := callA("PUT", "/api/phone/public", `{"publicRelays":["https://nos.lol"]}`); code != http.StatusBadRequest {
+		t.Errorf("an https relay: %d", code)
+	}
+	// Your address doesn't switch you to the Ona relay it lists
+	if code, body := callA("PUT", "/api/inbox/address", `{"address":"mine"}`); code != 200 {
+		t.Fatalf("address: %d %s", code, body)
+	}
+	_, body := callA("GET", "/api/phone", "")
+	var s phoneStatus
+	json.Unmarshal([]byte(body), &s)
+	if s.Relay != "" || len(s.PublicRelays) != 2 || s.PublicRelays[1] != r2 || s.DefaultPublic {
+		t.Fatalf("after choosing public relays: %+v", s)
+	}
+
+	// Mail that reached one public relay arrives
+	rumor := ona.NewRumor(friend, []ona.Recipient{{PubKey: me}}, "hola from a friend", "Hi", "")
+	fs, _ := ona.TestKeySigner(friendSK)
+	wrap, err := ona.SealAndWrap(ctx, fs, rumor, me, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := home2.Deliver(ctx, &wrap); err != nil {
+		t.Fatal(err)
+	}
+	refresh(a)
+	var got string
+	for _, m := range a.current().Status().Messages {
+		if m.Content == "hola from a friend" {
+			got = m.ID
+		}
+	}
+	if got == "" {
+		t.Fatal("the friend's message didn't arrive")
+	}
+
+	// A file goes to the second file server, the first being down
+	att, err := a.current().Upload("note.txt", "text/plain", []byte("a file from the phone"))
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(blobs, att.ID)); err != nil {
+		t.Errorf("the file isn't on the file server: %v", err)
+	}
+
+	// Sending: to the friend's relay, and your copy to both public relays
+	res, err := a.current().Send(ctx, ona.SendRequest{To: "friend", Subject: "From the phone", Text: "no relay of my own", Files: []string{att.ID}})
+	if err != nil || !res.Delivered {
+		t.Fatalf("send: %+v %v", res, err)
+	}
+	if n := countWraps(friendHome, friend); n != 2 {
+		t.Errorf("the friend's relay has %d wraps, not 2 (the text and the file)", n)
+	}
+	if n1, n2 := countWraps(home1, me), countWraps(home2, me); n1 != 2 || n2 != 3 {
+		t.Errorf("your copies: %d on the first relay, %d on the second (want 2 and 3)", n1, n2)
+	}
+
+	// A star and a draft, kept on the public relays
+	starred := true
+	if err := a.current().Mark(ona.MarkRequest{IDs: []string{got}, Starred: &starred}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.current().SaveDraft(ctx, ona.Draft{To: "friend", Text: "finish this later"}); err != nil {
+		t.Fatalf("draft: %v", err)
+	}
+	refresh(a)
+
+	// A second phone with the same key and relays sees all of it
+	b, callB := phone(t.TempDir())
+	if code, body := callB("PUT", "/api/phone/public", string(settings)); code != 200 {
+		t.Fatalf("phone B: %d %s", code, body)
+	}
+	refresh(b)
+	st := b.current().Status()
+	var sent bool
+	for _, m := range st.Messages {
+		sent = sent || m.Subject == "From the phone"
+	}
+	if !sent {
+		t.Error("phone B doesn't have the sent message")
+	}
+	if !st.Marks[got].Starred {
+		t.Errorf("phone B doesn't have the star: %+v", st.Marks[got])
+	}
+	if len(st.Drafts) != 1 || st.Drafts[0].Text != "finish this later" {
+		t.Errorf("phone B's drafts: %+v", st.Drafts)
+	}
+
+	// Of a replaceable event the relays disagree on, the newest counts
+	signer, _ := ona.TestKeySigner(sk)
+	for i, h := range []relay.Home{home1, home2} {
+		ev := nostr.Event{Kind: 30078, CreatedAt: nostr.Timestamp(1000 + i), Tags: nostr.Tags{{"d", "ona/test"}}, Content: fmt.Sprint("version ", i)}
+		if err := signer.Sign(ctx, &ev); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Store.SaveEvent(ctx, &ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ph := newPublicHome([]string{r1, r2}, func() ona.Signer { return signer })
+	defer ph.Close()
+	ch, err := ph.QueryEvents(ctx, nostr.Filter{Kinds: []int{30078}, Authors: []string{me}, Tags: nostr.TagMap{"d": {"ona/test"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var versions []string
+	for ev := range ch {
+		versions = append(versions, ev.Content)
+	}
+	if len(versions) != 1 || versions[0] != "version 1" {
+		t.Errorf("the replaceable event: %v", versions)
+	}
+
+	// The choice is kept
+	if data, _ := os.ReadFile(filepath.Join(dirA, "phone.json")); !strings.Contains(string(data), `"usePublic": true`) {
+		t.Errorf("phone.json: %s", data)
+	}
+	// Your own relay again
+	if code, _ := callA("PUT", "/api/phone/relay", `{"relay":"`+r1+`"}`); code != 200 {
+		t.Errorf("back to a relay: %d", code)
+	}
+	if a.settings.Relay != r1 || a.settings.UsePublic {
+		t.Errorf("back to a relay: %+v", a.settings)
 	}
 }

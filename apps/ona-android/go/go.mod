@@ -5,6 +5,10 @@ go 1.26.0
 // The inbox engine, from this repository
 replace github.com/galetaire/ones/packages/ona-relay => ../../../packages/ona-relay
 
+// The relay's copy of khatru, with its broadcasting race fixed (a module's
+// replace doesn't carry over to the modules that use it)
+replace github.com/fiatjaf/khatru => ../../../packages/ona-relay/third_party/khatru
+
 require (
 	github.com/galetaire/ShakePortal/go v0.0.0-20261204213621-a83031f46e3c
 	github.com/galetaire/ones/packages/ona-relay v0.0.0

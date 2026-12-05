@@ -214,6 +214,8 @@ function themeToggle(button) {
   .welcome h1 { margin: 14px 0 6px; font-size: 24px; letter-spacing: -0.01em; }
   .welcome p, .welcome li { color: var(--muted); }
   .welcome ol { padding-left: 20px; margin: 12px 0 18px; } .welcome li { margin: 4px 0; } .welcome li strong { color: var(--ink); }
+  .welcome .other { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .welcome h2 { margin: 0 0 4px; font-size: 16px; }
   .welcome input { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--paper); font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 13px; }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -285,6 +287,8 @@ const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC
 let S = null;   // the latest status from the server
 const V = {folder: 'inbox', thread: null, query: '', before: 'inbox', composeReplyTo: ''};
 let built = '';  // which screen is on the page, so drafts survive the polling
+// In the Android app (its engine marks the page): a signer app is offered beside Clau
+const ANDROID = document.documentElement.dataset.app === 'android';
 
 async function api(method, path, body) {
   const res = await fetch(path, {method, cache: 'no-store', headers: {'X-Ona': '1', ...(body ? {'Content-Type': 'application/json'} : {})}, body: body ? JSON.stringify(body) : undefined});
@@ -893,8 +897,17 @@ function renderWelcome() {
     </ol>
     <form id="connect"><input id="link" placeholder="bunker://…" autocomplete="off" spellcheck="false" aria-label="Bunker link" ${S.connecting ? 'disabled' : ''}>
       <div class="row"><span class="result" id="connect-msg">${status}</span><button class="act" ${S.connecting ? 'disabled' : ''}>Connect</button></div></form>
+    ${ANDROID ? `<div class="other"><h2>Or Amber, on this phone</h2>
+      <p>A signer app such as Amber keeps your key on this phone instead. Ona asks it to approve; tell it to remember, and it answers without asking.</p>
+      <div class="row"><span class="result" id="amber-msg"></span><button class="plain" id="amber" type="button">Use Amber</button></div></div>` : ''}
   </div></div>`;
   $('link').value = draft;
+  if (ANDROID) $('amber').onclick = async () => {
+    $('amber').disabled = true;
+    $('amber-msg').textContent = 'Approve in Amber…';
+    try { await api('POST', 'api/phone/amber'); S = await api('GET', 'api/inbox'); built = ''; render(); }
+    catch (err) { $('amber-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('amber').disabled = false; }
+  };
   $('connect').onsubmit = async e => {
     e.preventDefault();
     try { S = await api('POST', 'api/inbox/connect', {link: $('link').value}); $('link').value = ''; render(); }
@@ -1213,7 +1226,7 @@ function renderReading(all) {
 }
 
 async function askAddress() {
-  const address = prompt('Your address, such as hola@galetaire. Its _nostr record must have the key Clau signs with.', S.address || '');
+  const address = prompt('Your address, such as hola@galetaire. Its _nostr record must have the key you sign with.', S.address || '');
   if (address === null) return;
   try { S = await api('PUT', 'api/inbox/address', {address}); render(); toast(address ? `Your address is ${S.address}.` : 'Address removed.'); }
   catch (e) { toast(e.message); }
@@ -1267,7 +1280,7 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => {
 async function send(body, button, out) {
   if (!body.text.trim() && !body.files?.length) { out.innerHTML = '<span class="bad">Write something or attach a file first.</span>'; return null; }
   button.disabled = true;
-  out.textContent = 'Looking up the names and sealing it through Clau…';
+  out.textContent = 'Looking up the names and sealing it…';
   try {
     const r = await api('POST', 'api/inbox/send', body);
     const others = r.deliveries.filter(d => d.label !== 'your copy');

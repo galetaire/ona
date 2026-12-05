@@ -8,6 +8,8 @@
 //   - The app writes one line of JSON to stdin first ({"token", "cacheKey"});
 //     closing stdin stops onad. onad prints "@listening <addr>" once its
 //     page is up.
+//   - Then the pipes carry a signer app's work (NIP-55, nip55.go): onad's
+//     requests on stdout, the app's answers on stdin. The log is stderr.
 package main
 
 import (
@@ -17,8 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -64,9 +64,11 @@ func main() {
 	}
 
 	ctx, stop := context.WithCancel(context.Background())
-	// The app holds our stdin open: when it closes, we're done
+	bridge := newAppBridge(os.Stdout)
+	// The app holds our stdin open, for a signer app's answers: when it
+	// closes, we're done
 	go func() {
-		io.Copy(io.Discard, in)
+		bridge.serve(in)
 		stop()
 	}()
 
@@ -76,7 +78,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	e, err := newEngine(*dataDir, lookup, cacheKey, cfg.Token)
+	e, err := newEngine(*dataDir, lookup, cacheKey, cfg.Token, bridge)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -95,7 +97,7 @@ func main() {
 	}
 	srv := &http.Server{Handler: e, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
-	fmt.Printf("@listening %s\n", ln.Addr())
+	bridge.println("@listening " + ln.Addr().String())
 	<-ctx.Done()
 	sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

@@ -78,6 +78,8 @@ The Umbrel's Ona doesn't have to be running for any of this, but your relay does
 - Downloading: from the sender's address (`https://ona.<their name>/<sha256>`), verified with DANE by the Handshake engine, then decrypted on the phone.
 - Uploading: your relay accepts uploads signed by your key (Blossom, kind 24242, Ona 0.2.11), so the phone puts the encrypted file there. The engine does it with `Inbox.UploadToRelay`.
 
+**Without a relay of your own.** The app also works with public relays only. Your copies, drafts and the synced state go to every public relay you choose, and files to the first public Blossom server that takes them (`Inbox.UploadTo`). It's less safe than your own relay, since public relays may drop old events, but it needs nothing at home.
+
 ### The signing key: how independent can it be?
 
 Everything above is independent of the Umbrel's Ona. The key decides the rest:
@@ -167,9 +169,25 @@ Things that were difficulties in the earlier plan and no longer are:
    - **Checks every 15 minutes** with JobScheduler, even with Ona closed, and notifies one line per sender ("Request from …" for people you haven't written to). The lock screen shows only "New mail".
    - **Checked on the Android 17 emulator,** against a real Ona relay on the computer: mail arrived and opened, a request showed as one, drafts saved to the relay and came back after a reinstall, the check notified with the sender's npub, the notification opened Ona, and `hi@belikebill` was checked from the chain in 3 seconds. Sending failed only because the test sender has no inbox relays, as it should.
    - **Found on the way: a data race in khatru** v0.19.1, the relay library. Sending an event read the list of subscriptions while a client closing one changed it. The phone's test found it, since the phone keeps one connection open. Ona's rules check every receiver again, so no mail went to the wrong person. Ona's relay now uses a copy of khatru with that fixed (`packages/ona-relay/third_party/khatru`), from Ona 0.2.12.
+   - **Without a relay of your own (5 December 2026):** the phone can keep everything on public relays instead (`apps/ona-android/go/publichome.go`).
+     - Your copies, drafts and the synced state are written to every relay chosen, and it's enough that one takes them. Reading merges them all, each event once, and of a replaceable event (a draft, a piece of the state) only the newest, since a relay that missed an update still has the old one.
+     - Files go to public Blossom servers, the first that takes them (`Inbox.UploadTo`, which also accepts a 201 now).
+     - The defaults are nos.lol, bitcoiner.social and relay.primal.net, and blossom.primal.net and nostr.download for files; Settings can change them. The Blossom servers were checked to take an upload from any key with a signed preflight, uploading nothing.
+     - Until Ona finds your relay from your address, it uses public relays. Choosing them in Settings keeps it there, even if your address lists an Ona relay; giving a relay goes back.
+     - Tested in Go with local relays standing in for public ones: mail that reached one relay arrives, a file falls back past a dead server, your copies reach every relay, and a second phone with the same key sees the sent mail, the star and the draft. On the emulator, Settings switched to two relays on the computer, and mail delivered to the second showed as a request.
+     - Not yet tried against the real public relays: whether they keep gift wraps, drafts and app data from any key for long.
+   - **Amber beside Clau (5 December 2026):** a NIP-55 signer app such as Amber can hold the key on the phone instead (`apps/ona-android/go/nip55.go`, `SignerApp.kt`).
+     - onad can't call another app, so it asks the Ona app over its own pipes: a line `@nip55 {request}` on its stdout, the answer as a line on its stdin. Only the app holds those pipes. The log moved to stderr.
+     - The app asks the signer's content provider first, which answers in the background for what you told the signer to remember. Otherwise it opens the signer for you to approve, one request at a time, if Ona is on the screen. The 15-minute check can only use what's remembered.
+     - Connecting asks for the public key and, in the same approval, for the permissions Ona needs: signing relay sign-ins (22242), seals (13), drafts (31234), the synced state (30078) and Blossom uploads (24242), and NIP-44 encrypting and decrypting.
+     - Every signature is checked. The choice is kept in `amber.json`; the newer of it and Clau's session wins at startup, and choosing one forgets the other.
+     - On the phone only: the engine marks the inbox page as the Android app's, so its welcome screen offers Amber beside Clau. Settings' Clau section became Signing.
+     - Tested in Go with a fake signer app on the pipes: connecting (an npub answer, as older Amber versions give), mail opened and sent through it, the choice kept after a restart, a refusal, and disconnecting. On the emulator, without a signer app installed, the welcome screen offers Amber and says none is installed.
+     - Checked on the emulator with Amber 6.6.9 and a throwaway key: Amber asked for exactly Ona's seven permissions; once remembered, mail was opened and drafts were signed in the background; with a permission set to Ask, Amber opened for approval and the draft saved. After the inbox files were removed, the draft and the mail came back from the relays, and Ona still signed through Amber after a restart. Not tried: sending to someone else.
+   - **Found by the race tests (Ona 0.2.13):** onad's module built with khatru v0.19.1 itself, not the relay's fixed copy, since a module's `replace` doesn't carry over to the modules that use it; its `go.mod` now names the copy too. And the relay's in-memory test store (`relay.MemoryStore`) read and wrote its events with no lock; it takes one now. Neither touched real mail: the Umbrel's relay stores in Badger, and onad doesn't run a relay.
    - **Still to do before a release:** signing in with Clau on a real phone (the passkey can't be tried on the emulator), a release keystore, and the Zapstore and GitHub Releases steps, like ShakePortal's.
 5. **Files and sharing.** Attachments both ways, plus the share sheet.
-6. **Choices.** Amber as a signer, "stay connected" notifications, Requests, People, search.
+6. **Choices.** "Stay connected" notifications, Requests, People, search.
 7. **Maybe one app.** ShakePortal's portal inside Ona, or Ona inside ShakePortal.
 
 ## Questions to settle

@@ -27,6 +27,14 @@ The plan and its reasons are in [docs/ona-android.md](../../docs/ona-android.md)
   your other devices, the mail you send and your files are kept there. Ona
   finds it among the inbox relays your address lists (the first whose NIP-11
   says it's Ona), or you give it in Settings.
+- **Or public relays, without a relay of your own** (`go/publichome.go`).
+  Until Ona finds your relay, or when you choose them in Settings, it keeps
+  all of that on public relays, encrypted to you: written to every one, read
+  from all of them, with the newest of each draft and piece of state winning.
+  Files go to the first public Blossom server that takes them. The usual ones
+  are nos.lol, bitcoiner.social and relay.primal.net, and blossom.primal.net
+  and nostr.download. Public relays may drop old events, so your own relay is
+  safer.
 - **Opened mail is cached,** AES-GCM encrypted with a random key that the
   Android Keystore wraps (`Keys.kt`). Clau opens each message once, and
   copying the app's files elsewhere doesn't open the cache.
@@ -35,6 +43,11 @@ The plan and its reasons are in [docs/ona-android.md](../../docs/ona-android.md)
   lock screen only says "New mail".
 - **Clau:** a `bunker://` link opens Ona and connects it, whether it was
   scanned with the camera or tapped. It can also be pasted in the page.
+- **Or Amber** (any NIP-55 signer app), with the key on the phone.
+  `onad` asks the app on its own pipes (a line `@nip55 {…}` on stdout, the
+  answer on stdin), and `SignerApp.kt` asks the signer: in the background
+  for what you told it to remember, or by opening it for you to approve
+  while Ona is on the screen. The mail check only gets what's remembered.
 
 ## Building
 
@@ -73,7 +86,10 @@ Get-Content test-key.txt | adb shell "run-as io.github.galetaire.ona sh -c 'cat 
 `test-key.txt` holds the throwaway key's nsec. Then restart the app.
 
 In the emulator, a relay on your computer is at `ws://10.0.2.2:<port>`. Give
-it in Settings, and run it with that key as its owner. To run the mail check
+it in Settings, and run it with that key as its owner. To try public-relay
+mode without touching real public relays, list relays on your computer under
+"Without a relay of your own" instead, and one of them as the file server
+(`http://10.0.2.2:<port>`). To run the mail check
 at once:
 
 ```powershell
@@ -85,9 +101,12 @@ adb shell cmd jobscheduler run -f io.github.galetaire.ona 1
 - `go/main.go`: startup, the loopback listener, and DNS from `dns.txt`.
 - `go/handshake.go`: `hns`, and `ona.Net` set to resolve Handshake names
   and check their certificates against TLSA records from the chain.
-- `go/engine.go`: the inbox with your relay as its home, the token, and the
-  phone's own API (`/api/phone`). `go/engine_test.go` tests it.
+- `go/engine.go`: the inbox with your relay or public relays as its home, the
+  token, and the phone's own API (`/api/phone`). `go/engine_test.go` tests
+  it, public relays included, against relays it starts itself.
+- `go/publichome.go`: public relays as the inbox's home.
+- `go/nip55.go`: a signer app such as Amber, asked through the app.
 - `app/src/main/java/io/github/galetaire/ona/`: `MainActivity.kt` (the
   screen), `Engine.kt` (running `onad`), `Keys.kt` (the cache key),
-  `CheckJob.kt` (the 15-minute check) and `Npub.kt`.
+  `CheckJob.kt` (the 15-minute check), `SignerApp.kt` (Amber) and `Npub.kt`.
 - `scripts/svg2vector.py` makes the launcher icon from Ona's logo.

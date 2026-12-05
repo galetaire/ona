@@ -278,6 +278,8 @@ Four packages:
     trusted and blocked senders, drafts, attachments, and the address check.
   - `state.go`: the state synced between your devices (NIP-78).
   - `blossom.go`: uploads to your relay, both the relay's side and the app's.
+    An app can also send its files to public Blossom servers
+    (`Inbox.UploadTo`).
   - `relayhome.go`: your relay over the network as the inbox's home, for an
     app: one signed-in connection, kept between refreshes.
   - `cache.go`: an app's cache of opened mail, AES-GCM encrypted with a key

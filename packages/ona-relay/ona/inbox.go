@@ -146,6 +146,7 @@ type Inbox struct {
 	draftAt      map[string]nostr.Timestamp // draft id -> its last created_at
 	uploads      map[string]fileMeta        // files to send, by id (files.go)
 	uploadRemote bool                       // put them on home with Blossom (blossom.go)
+	uploadTo     []string                   // or on these Blossom servers, the first that takes them
 	savedFlat    map[string]string          // the state as last saved, as entries (state.go)
 	shards       map[string]shardKnown      // the synced state on home, by d tag
 	stateAt      map[string]nostr.Timestamp // d tag -> its last created_at
