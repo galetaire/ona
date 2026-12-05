@@ -13,8 +13,23 @@ in Castell):
 hola._nostr.galetaire.  TXT  "v=nostr1;pk=<64 hex>;inbox=wss://ona.galetaire,wss://nos.lol"
 ```
 
+Without a nameserver, the same value can sit in the name's own TXT record,
+which can live on the Handshake chain itself, with `name=` saying which
+address it's for (no `name=` is the bare name). nostr.name's `nostr:<npub>`
+there counts for the bare name:
+
+```
+galetaire.  TXT  "v=nostr1;pk=<64 hex>;inbox=wss://nos.lol"
+galetaire.  TXT  "v=nostr1;name=hola;pk=<64 hex>;inbox=wss://nos.lol"
+```
+
+It's read only when the `_nostr` record gives no key, so a `_nostr` record
+always wins.
+
 **Only DNSSEC-validated answers count.** If the resolver doesn't vouch for the
-answer, the address doesn't resolve, even when the record looks right.
+answer, the address doesn't resolve, even when the record looks right. hnsd
+(and Dit) answer a name's on-chain TXT from the chain even when the name has
+nameservers; hsd only when it has none.
 
 No dependencies; Node 18 or later.
 
@@ -51,9 +66,11 @@ not. `ONA_RESOLVER` can replace `--resolver`.
 
 | Address | Record looked up |
 |---|---|
-| `galetaire` or `_@galetaire` | `_nostr.galetaire` |
-| `hola@galetaire` | `hola._nostr.galetaire` |
-| `ana@blog.ismael` | `ana._nostr.blog.ismael` |
+| `galetaire` or `_@galetaire` | `_nostr.galetaire`, then `galetaire` |
+| `hola@galetaire` | `hola._nostr.galetaire`, then `galetaire` (`name=hola`) |
+| `ana@blog.ismael` | `ana._nostr.blog.ismael`, then `blog.ismael` (`name=ana`) |
+
+`owner` in the result says which record the key came from.
 
 The part before `@` can only have letters, digits, `-` and `_` (no dots).
 Addresses are lower-cased.

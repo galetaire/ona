@@ -5,6 +5,10 @@ package ona
 // resolver (Dit on the Umbrel), and only answers it validated with DNSSEC
 // count. The record format is NOSTR-RECORD.md in github.com/galetaire/castell:
 //   v=nostr1;pk=<hex>;relays=<wss,...>;inbox=<wss,...>
+// Without a valid _nostr record, the TXT record at the name itself counts
+// too, which can be on the Handshake chain (no nameserver needed): records
+// there say which address they're for with name=<local>, and for the bare
+// name nostr.name's "nostr:<npub>" is read as well.
 // resolve_test.go runs the same cases as ona-resolve's tests.
 
 import (
@@ -20,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nbd-wtf/go-nostr/nip19"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -32,6 +37,8 @@ var (
 	hexKeyRE   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	nostr1RE   = regexp.MustCompile(`(?i)^\s*v\s*=\s*nostr1\s*(;|$)`)
 	relayURLRE = regexp.MustCompile(`(?i)^wss?://[^\s,;"\\]+$`)
+	// nostr.name's record at the name itself: nostr:<npub>, nostr=<npub> or a bare npub
+	nostrNameRE = regexp.MustCompile(`(?i)^\s*(?:nostr\s*[:=]\s*)?(npub1[a-z0-9]+)\s*$`)
 )
 
 // The longest DNS name, without the trailing dot
@@ -104,6 +111,9 @@ type Record struct {
 	PubKey string
 	Relays []string
 	Inbox  []string
+	// Which address a record at the name itself is for (name=), "_" when
+	// absent. Records at _nostr ignore it: their owner name says.
+	Name string
 }
 
 // ParseRecord reads one TXT value; ok is false if it isn't a valid nostr1
@@ -126,7 +136,25 @@ func ParseRecord(value string) (Record, bool) {
 	if !hexKeyRE.MatchString(pk) {
 		return Record{}, false
 	}
-	return Record{PubKey: pk, Relays: relayList(fields["relays"]), Inbox: relayList(fields["inbox"])}, true
+	name := strings.ToLower(fields["name"])
+	if name == "" {
+		name = "_"
+	}
+	return Record{PubKey: pk, Relays: relayList(fields["relays"]), Inbox: relayList(fields["inbox"]), Name: name}, true
+}
+
+// parseNostrName reads nostr.name's record at the name itself, for the bare
+// name: nostr:<npub>, nostr=<npub> or just the npub. No relays.
+func parseNostrName(value string) (Record, bool) {
+	m := nostrNameRE.FindStringSubmatch(value)
+	if m == nil {
+		return Record{}, false
+	}
+	prefix, data, err := nip19.Decode(strings.ToLower(m[1]))
+	if err != nil || prefix != "npub" {
+		return Record{}, false
+	}
+	return Record{PubKey: data.(string), Relays: []string{}, Inbox: []string{}, Name: "_"}, true
 }
 
 // TXTAnswer is what a lookup returns: the values, whether the resolver
@@ -153,9 +181,36 @@ type Resolution struct {
 	Relays  []string `json:"relays,omitempty"`
 }
 
+// decide reads the answer for the address's _nostr record.
 func decide(a Address, answer TXTAnswer) Resolution {
+	var records []Record
+	for _, v := range answer.Values {
+		if r, ok := ParseRecord(v); ok {
+			records = append(records, r)
+		}
+	}
+	return decideRecords(a, a.Owner, answer, records)
+}
+
+// decideAtName reads the answer for the TXT record at the name itself: the
+// nostr1 records for this address, and nostr.name's for the bare name.
+func decideAtName(a Address, answer TXTAnswer) Resolution {
+	var records []Record
+	for _, v := range answer.Values {
+		r, ok := ParseRecord(v)
+		if !ok && a.Local == "_" {
+			r, ok = parseNostrName(v)
+		}
+		if ok && r.Name == a.Local {
+			records = append(records, r)
+		}
+	}
+	return decideRecords(a, a.Name, answer, records)
+}
+
+func decideRecords(a Address, owner string, answer TXTAnswer, records []Record) Resolution {
 	fail := func(code, reason string) Resolution {
-		return Resolution{Code: code, Reason: reason, Address: a.Address, Owner: a.Owner}
+		return Resolution{Code: code, Reason: reason, Address: a.Address, Owner: owner}
 	}
 	// SERVFAIL is also what a validating resolver answers when signatures are wrong
 	if answer.RCode != "" && answer.RCode != "NOERROR" && answer.RCode != "NXDOMAIN" {
@@ -163,20 +218,17 @@ func decide(a Address, answer TXTAnswer) Resolution {
 		if answer.RCode == "SERVFAIL" {
 			hint = " A validating resolver also answers that when the DNSSEC signatures are wrong."
 		}
-		return fail("resolver-error", fmt.Sprintf("The resolver answered %s for %s.%s", answer.RCode, a.Owner, hint))
+		return fail("resolver-error", fmt.Sprintf("The resolver answered %s for %s.%s", answer.RCode, owner, hint))
 	}
 	// Records, or their absence (NXDOMAIN), only count when validated
 	if !answer.Authenticated {
-		return fail("not-validated", fmt.Sprintf("The resolver didn't validate the answer for %s with DNSSEC, so it proves nothing. Is the name's zone signed, and is the resolver a validating one (Dit, hnsd)?", a.Owner))
-	}
-	var records []Record
-	for _, v := range answer.Values {
-		if r, ok := ParseRecord(v); ok {
-			records = append(records, r)
-		}
+		return fail("not-validated", fmt.Sprintf("The resolver didn't validate the answer for %s with DNSSEC, so it proves nothing. Is the name's zone signed, and is the resolver a validating one (Dit, hnsd)?", owner))
 	}
 	if len(records) == 0 {
-		return fail("no-record", fmt.Sprintf("%s has no v=nostr1 record with a public key.", a.Owner))
+		if owner == a.Owner {
+			return fail("no-record", fmt.Sprintf("%s has no v=nostr1 record with a public key.", owner))
+		}
+		return fail("no-record", fmt.Sprintf("%s's own TXT record has no v=nostr1 record for %s.", owner, a.Address))
 	}
 	var keys []string
 	for _, r := range records {
@@ -185,10 +237,10 @@ func decide(a Address, answer TXTAnswer) Resolution {
 		}
 	}
 	if len(keys) > 1 {
-		return fail("ambiguous", fmt.Sprintf("%s names %d different keys, so it isn't valid. The name's owner should keep one record.", a.Owner, len(keys)))
+		return fail("ambiguous", fmt.Sprintf("%s names %d different keys for %s, so it isn't valid. The name's owner should keep one record.", owner, len(keys), a.Address))
 	}
 	// Several records for the same key: their relay lists together
-	res := Resolution{OK: true, Address: a.Address, Owner: a.Owner, PubKey: keys[0], Inbox: []string{}, Relays: []string{}}
+	res := Resolution{OK: true, Address: a.Address, Owner: owner, PubKey: keys[0], Inbox: []string{}, Relays: []string{}}
 	for _, r := range records {
 		for _, u := range r.Inbox {
 			if !contains(res.Inbox, u) {
@@ -204,18 +256,32 @@ func decide(a Address, answer TXTAnswer) Resolution {
 	return res
 }
 
-// Resolve looks up an address. Only a failure to ask at all is an error
-// (unreachable); every other outcome is a Resolution.
+// Resolve looks up an address: its _nostr record, else the TXT record at
+// the name itself (which can be on the Handshake chain). Every outcome is a
+// Resolution; when neither gives a key, it's the _nostr record's.
 func Resolve(ctx context.Context, lookup LookupTXT, address string) Resolution {
 	a, err := ParseAddress(address)
 	if err != nil {
 		return Resolution{Code: "invalid-address", Reason: err.Error()}
 	}
-	answer, err := lookup(ctx, a.Owner)
-	if err != nil {
-		return Resolution{Code: "unreachable", Reason: fmt.Sprintf("Couldn't ask the resolver about %s: %v", a.Owner, err), Address: a.Address, Owner: a.Owner}
+	var res Resolution
+	if answer, err := lookup(ctx, a.Owner); err != nil {
+		res = Resolution{Code: "unreachable", Reason: fmt.Sprintf("Couldn't ask the resolver about %s: %v", a.Owner, err), Address: a.Address, Owner: a.Owner}
+	} else {
+		res = decide(a, answer)
 	}
-	return decide(a, answer)
+	// A _nostr record decides; an ambiguous one is the owner's mistake to fix
+	if res.OK || res.Code == "ambiguous" {
+		return res
+	}
+	answer, err := lookup(ctx, a.Name)
+	if err != nil {
+		return res
+	}
+	if atName := decideAtName(a, answer); atName.OK || atName.Code == "ambiguous" {
+		return atName
+	}
+	return res
 }
 
 // ---------- DNS ----------

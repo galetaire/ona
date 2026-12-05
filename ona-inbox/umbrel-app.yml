@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.17"
+version: "0.2.18"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,10 +33,11 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  The inbox's bar of buttons no longer moves out of place on a narrow
-  screen when a folder holds many messages: the list scrolls by itself. The
-  inbox page, shared with Ona's Android app, also lets the app create keys
-  for someone new to Nostr.
+  Addresses can live on the Handshake chain itself. When a name has no valid
+  _nostr record, Ona reads the TXT record at the name itself, which a name
+  can hold on chain without any nameserver: v=nostr1 records with name= for
+  addresses such as hola@name, or nostr.name's nostr:<npub> for the bare
+  name. Dit answers it from the chain. A _nostr record still comes first.
 
 dependencies: []
 path: ""

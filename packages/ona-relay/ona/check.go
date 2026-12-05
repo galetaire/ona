@@ -109,11 +109,11 @@ func (in *Inbox) Check(ctx context.Context) (rep CheckReport) {
 		in.checkOwnRelay(ctx, add, nil)
 		return rep
 	case res.PubKey != me:
-		add("fail", "Your address", fmt.Sprintf("%s's _nostr record names another key (%s), not the one Clau signs with.", res.Address, shortKey(res.PubKey)))
+		add("fail", "Your address", fmt.Sprintf("%s's record (at %s) names another key (%s), not the one Clau signs with.", res.Address, res.Owner, shortKey(res.PubKey)))
 		in.checkOwnRelay(ctx, add, nil)
 		return rep
 	}
-	add("ok", "Your address", fmt.Sprintf("%s's _nostr record is signed (DNSSEC) and names your key.", res.Address))
+	add("ok", "Your address", fmt.Sprintf("%s's record (at %s) is signed (DNSSEC) and names your key.", res.Address, res.Owner))
 
 	// Where senders deliver
 	var public []string

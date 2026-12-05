@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/nbd-wtf/go-nostr/nip19"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -66,7 +67,7 @@ func TestRecords(t *testing.T) {
 		t.Errorf("plain: %+v", r)
 	}
 	r, _ = ParseRecord(" v = nostr1 ; PK=" + strings.ToUpper(testKey) + " ; relays = wss://nos.lol/ , wss://nos.lol ; inbox=wss://ona.galetaire,ws://10.0.0.2:4848 ; extra=1")
-	if !reflect.DeepEqual(r, Record{testKey, []string{"wss://nos.lol"}, []string{"wss://ona.galetaire", "ws://10.0.0.2:4848"}}) {
+	if !reflect.DeepEqual(r, Record{testKey, []string{"wss://nos.lol"}, []string{"wss://ona.galetaire", "ws://10.0.0.2:4848"}, "_"}) {
 		t.Errorf("spaced: %+v", r)
 	}
 	// Entries that aren't ws(s) URLs are skipped, the rest kept
@@ -121,6 +122,73 @@ func TestResolve(t *testing.T) {
 		if r := Resolve(ctx, c.lookup, c.address); r.OK || r.Code != c.code {
 			t.Errorf("%s: got %s (%s), want %s", c.address, r.Code, r.Reason, c.code)
 		}
+	}
+}
+
+// The TXT record at the name itself, which can be on the Handshake chain:
+// read when the _nostr record doesn't give a key.
+func TestRecordAtName(t *testing.T) {
+	ctx := context.Background()
+	npub, _ := nip19.EncodePublicKey(testKey)
+	onChain := map[string][]string{"galetaire": {
+		"v=nostr1;pk=" + testKey + ";inbox=wss://ona.galetaire,wss://nos.lol",
+		"v=nostr1; NAME=Hola ;pk=" + testOther,
+		"some-site-verification=abc",
+	}}
+	// Each address gets its own record; the bare name, the one without name=
+	got := Resolve(ctx, mapLookup(onChain), "galetaire")
+	if !got.OK || got.PubKey != testKey || got.Owner != "galetaire" || !reflect.DeepEqual(got.Inbox, []string{"wss://ona.galetaire", "wss://nos.lol"}) {
+		t.Errorf("galetaire: %+v", got)
+	}
+	if got := Resolve(ctx, mapLookup(onChain), "hola@galetaire"); !got.OK || got.PubKey != testOther {
+		t.Errorf("hola@galetaire: %+v", got)
+	}
+	if got := Resolve(ctx, mapLookup(onChain), "ana@galetaire"); got.OK || got.Code != "no-record" || got.Owner != "ana._nostr.galetaire" {
+		t.Errorf("ana@galetaire: %+v", got)
+	}
+
+	// nostr.name's record, for the bare name only
+	for _, v := range []string{"nostr:" + npub, "nostr=" + strings.ToUpper(npub), " " + npub + " "} {
+		lookup := mapLookup(map[string][]string{"galetaire": {v}})
+		if got := Resolve(ctx, lookup, "galetaire"); !got.OK || got.PubKey != testKey || len(got.Inbox) != 0 {
+			t.Errorf("%q: %+v", v, got)
+		}
+		if got := Resolve(ctx, lookup, "hola@galetaire"); got.OK {
+			t.Errorf("%q named hola@galetaire", v)
+		}
+	}
+	if got := Resolve(ctx, mapLookup(map[string][]string{"galetaire": {"nostr:npub1notakey"}}), "galetaire"); got.OK {
+		t.Error("a bad npub was taken")
+	}
+
+	// A _nostr record decides, even when the name's record names another key
+	both := map[string][]string{"_nostr.galetaire": {"v=nostr1;pk=" + testOther}, "galetaire": {"v=nostr1;pk=" + testKey}}
+	if got := Resolve(ctx, mapLookup(both), "galetaire"); got.PubKey != testOther || got.Owner != "_nostr.galetaire" {
+		t.Errorf("both: %+v", got)
+	}
+
+	// Only validated answers count, at either place
+	lookup := func(validated map[string]bool) LookupTXT {
+		return func(_ context.Context, owner string) (TXTAnswer, error) {
+			if owner == "_nostr.galetaire" && !validated[owner] {
+				return TXTAnswer{}, errors.New("no nameserver answers")
+			}
+			return TXTAnswer{Values: onChain[owner], Authenticated: validated[owner], RCode: "NOERROR"}, nil
+		}
+	}
+	// No nameserver at all: the record on the chain is enough
+	if got := Resolve(ctx, lookup(map[string]bool{"galetaire": true}), "galetaire"); !got.OK || got.PubKey != testKey {
+		t.Errorf("without a nameserver: %+v", got)
+	}
+	// Not validated: the _nostr failure is what's reported
+	if got := Resolve(ctx, lookup(map[string]bool{}), "galetaire"); got.OK || got.Code != "unreachable" {
+		t.Errorf("not validated at the name: %+v", got)
+	}
+
+	// Two keys for one address is ambiguous there too
+	two := map[string][]string{"galetaire": {"v=nostr1;pk=" + testKey, "nostr:" + npub, "v=nostr1;name=_;pk=" + testOther}}
+	if got := Resolve(ctx, mapLookup(two), "galetaire"); got.OK || got.Code != "ambiguous" {
+		t.Errorf("two keys: %+v", got)
 	}
 }
 
@@ -231,7 +299,8 @@ func TestResolveOverDNS(t *testing.T) {
 	}
 	dns.mu.Lock()
 	defer dns.mu.Unlock()
-	if !reflect.DeepEqual(dns.queries, []string{"_nostr.galetaire", "hola._nostr.galetaire", "ana._nostr.galetaire"}) {
+	// ana's has no record, so the name's own TXT record is asked too
+	if !reflect.DeepEqual(dns.queries, []string{"_nostr.galetaire", "hola._nostr.galetaire", "ana._nostr.galetaire", "galetaire"}) {
 		t.Errorf("queries: %v", dns.queries)
 	}
 }

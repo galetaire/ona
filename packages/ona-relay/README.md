@@ -92,6 +92,12 @@ never your key) and reconnects after a restart. Then:
   reaches this relay and the files it serves. Some routers can't reach
   their own public address from inside; the check says so when it can't
   tell.
+- **Addresses on the chain.** An address resolves from its `_nostr` record
+  or, when that gives no key, from the TXT record at the name itself, which
+  can be on the Handshake chain, so a name needs no nameserver: `v=nostr1;
+  name=hola;pk=…;inbox=…` (no `name=` for the bare name), or nostr.name's
+  `nostr:<npub>` for the bare name. Dit (hnsd) answers it from the chain even
+  when the name has nameservers. See `NOSTR-RECORD.md` in Castell.
 - **Names.** People you write to by address are remembered by that address.
   A sender known only by key can be named: Ona checks that the address you
   give names that key. Names and your address live in `inbox.json`.

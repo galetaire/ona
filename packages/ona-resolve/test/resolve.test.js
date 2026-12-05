@@ -7,6 +7,7 @@ const {startResolver} = require('./support/fake-resolver');
 
 const KEY = '42a819c635a6b6ea09e62dff3cc78bdf08b4d00a4b037893e0acd569f6f68978';
 const OTHER = 'ffa6edf6ac56d4501b81f5b0c875790a82bc3ec7a082679879d2b074e2327032';
+const NPUB = 'npub1g25pn33456mw5z0x9hlne3utmuytf5q2fvph3ylq4n2knahk39uq6er745'; // KEY's
 
 // A lookupTxt that answers from a map, validated unless told otherwise
 const lookup = (records, extra = {}) => async owner => ({values: records[owner] || [], authenticated: true, rcode: 'NOERROR', ...extra});
@@ -26,9 +27,10 @@ test('addresses', () => {
 });
 
 test('records', () => {
-  assert.deepEqual(parseRecord(`v=nostr1;pk=${KEY}`), {pubkey: KEY, relays: [], inbox: []});
+  assert.deepEqual(parseRecord(`v=nostr1;pk=${KEY}`), {pubkey: KEY, relays: [], inbox: [], name: '_'});
+  assert.equal(parseRecord(`v=nostr1;Name=Hola;pk=${KEY}`).name, 'hola');
   assert.deepEqual(parseRecord(` v = nostr1 ; PK=${KEY.toUpperCase()} ; relays = wss://nos.lol/ , wss://nos.lol ; inbox=wss://ona.galetaire,ws://10.0.0.2:4848 ; extra=1`),
-    {pubkey: KEY, relays: ['wss://nos.lol'], inbox: ['wss://ona.galetaire', 'ws://10.0.0.2:4848']});
+    {pubkey: KEY, relays: ['wss://nos.lol'], inbox: ['wss://ona.galetaire', 'ws://10.0.0.2:4848'], name: '_'});
   // Entries that aren't ws(s) URLs are skipped, the rest kept
   assert.deepEqual(parseRecord(`v=nostr1;pk=${KEY};inbox=https://example.com,wss://nos.lol,,wss://bad url`).inbox, ['wss://nos.lol']);
   // The first pk wins
@@ -79,6 +81,52 @@ test('what does not resolve', async () => {
   assert.throws(() => createResolver({}), TypeError);
 });
 
+// The same cases as TestRecordAtName in packages/ona-relay/ona/resolve_test.go
+test('the TXT record at the name itself, which can be on the chain', async () => {
+  const onChain = {galetaire: [`v=nostr1;pk=${KEY};inbox=wss://ona.galetaire,wss://nos.lol`, `v=nostr1; NAME=Hola ;pk=${OTHER}`, 'some-site-verification=abc']};
+  // Each address gets its own record; the bare name, the one without name=
+  const root = await resolve('galetaire', {lookupTxt: lookup(onChain)});
+  assert.equal(root.ok, true);
+  assert.equal(root.pubkey, KEY);
+  assert.equal(root.owner, 'galetaire');
+  assert.deepEqual(root.inbox, ['wss://ona.galetaire', 'wss://nos.lol']);
+  assert.equal((await resolve('hola@galetaire', {lookupTxt: lookup(onChain)})).pubkey, OTHER);
+  const ana = await resolve('ana@galetaire', {lookupTxt: lookup(onChain)});
+  assert.equal(ana.code, 'no-record');
+  assert.equal(ana.owner, 'ana._nostr.galetaire');
+
+  // nostr.name's record, for the bare name only
+  for (const v of [`nostr:${NPUB}`, `nostr=${NPUB.toUpperCase()}`, ` ${NPUB} `]) {
+    const records = {galetaire: [v]};
+    const r = await resolve('galetaire', {lookupTxt: lookup(records)});
+    assert.equal(r.ok, true, v);
+    assert.equal(r.pubkey, KEY);
+    assert.deepEqual(r.inbox, []);
+    assert.equal((await resolve('hola@galetaire', {lookupTxt: lookup(records)})).ok, false);
+  }
+  assert.equal((await resolve('galetaire', {lookupTxt: lookup({galetaire: ['nostr:npub1notakey']})})).ok, false);
+  assert.equal((await resolve('galetaire', {lookupTxt: lookup({galetaire: [`nostr:${NPUB.slice(0, -1)}q`]})})).ok, false);
+
+  // A _nostr record decides, even when the name's record names another key
+  const both = await resolve('galetaire', {lookupTxt: lookup({'_nostr.galetaire': [`v=nostr1;pk=${OTHER}`], galetaire: [`v=nostr1;pk=${KEY}`]})});
+  assert.equal(both.pubkey, OTHER);
+  assert.equal(both.owner, '_nostr.galetaire');
+
+  // Only validated answers count, at either place
+  const partly = validated => async owner => {
+    if (owner === '_nostr.galetaire' && !validated[owner]) throw new Error('no nameserver answers');
+    return {values: onChain[owner] || [], authenticated: !!validated[owner], rcode: 'NOERROR'};
+  };
+  // No nameserver at all: the record on the chain is enough
+  assert.equal((await resolve('galetaire', {lookupTxt: partly({galetaire: true})})).pubkey, KEY);
+  // Not validated: the _nostr failure is what's reported
+  assert.equal((await resolve('galetaire', {lookupTxt: partly({})})).code, 'unreachable');
+
+  // Two keys for one address is ambiguous there too
+  const two = await resolve('galetaire', {lookupTxt: lookup({galetaire: [`v=nostr1;pk=${KEY}`, `nostr:${NPUB}`, `v=nostr1;name=_;pk=${OTHER}`]})});
+  assert.equal(two.code, 'ambiguous');
+});
+
 test('over DNS: a validating resolver', async t => {
   const long = `v=nostr1;pk=${KEY};relays=${Array.from({length: 4}, (_, i) => `wss://relay-${i}.a-rather-long-domain-name.example`).join(',')};inbox=wss://ona.galetaire`;
   assert.ok(Buffer.byteLength(long) > 255);
@@ -99,7 +147,8 @@ test('over DNS: a validating resolver', async t => {
   assert.equal(hola.relays.length, 4);
   // Validated NXDOMAIN: no record
   assert.equal((await resolver.resolve('ana@galetaire')).code, 'no-record');
-  assert.deepEqual(dns.queries, ['_nostr.galetaire', 'hola._nostr.galetaire', 'ana._nostr.galetaire']);
+  // ana's has no record, so the name's own TXT record is asked too
+  assert.deepEqual(dns.queries, ['_nostr.galetaire', 'hola._nostr.galetaire', 'ana._nostr.galetaire', 'galetaire']);
 });
 
 test('over DNS: a resolver that does not validate', async t => {

@@ -11,7 +11,7 @@ const USAGE = `ona: private messages to Handshake names, over Nostr (NIP-17)
 
   ona send <to>[,<to>…] <message>   send a message
   ona inbox                         read your inbox
-  ona resolve <address>             what an address's _nostr record says
+  ona resolve <address>             what an address's record says (_nostr, or the name's own TXT)
   ona whoami                        the key you're signing with
   ona connect <bunker://…>          use your Clau key (link from Clau's Nostr page)
   ona disconnect                    forget the Clau session

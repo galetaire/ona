@@ -21,7 +21,7 @@ export interface Resolved {
   ok: true;
   /** "hola@galetaire", or just "galetaire" for _@galetaire. */
   address: string;
-  /** The record's owner name, e.g. "hola._nostr.galetaire". */
+  /** The record's owner name, e.g. "hola._nostr.galetaire", or the name itself ("galetaire") when the key came from its own TXT record, which can be on the Handshake chain. */
   owner: string;
   local: string;
   name: string;
@@ -59,7 +59,8 @@ export function createResolver(options: ResolveOptions): {
 
 export function parseAddress(input: string): {local: string; name: string; address: string; owner: string};
 
-export function parseRecord(value: string): {pubkey: string; relays: string[]; inbox: string[]} | null;
+/** name: which address a record at the name itself is for (name=), "_" when absent. */
+export function parseRecord(value: string): {pubkey: string; relays: string[]; inbox: string[]; name: string} | null;
 
 export function resolverLookup(server: string): (owner: string) => Promise<TxtAnswer>;
 

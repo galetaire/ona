@@ -10,7 +10,7 @@ replace github.com/galetaire/ona/packages/ona-relay => ../../../packages/ona-rel
 replace github.com/fiatjaf/khatru => ../../../packages/ona-relay/third_party/khatru
 
 require (
-	github.com/galetaire/ShakePortal/go v0.0.0-20261204213621-a83031f46e3c
+	github.com/galetaire/ShakePortal/go v0.0.0-20261205113139-75b2aebd2a32
 	github.com/galetaire/ona/packages/ona-relay v0.0.0
 	github.com/miekg/dns v1.1.73
 	github.com/nbd-wtf/go-nostr v0.51.8
