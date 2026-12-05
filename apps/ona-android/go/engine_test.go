@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip19"
 
 	"github.com/galetaire/ona/packages/ona-relay/ona"
 	"github.com/galetaire/ona/packages/ona-relay/relay"
@@ -124,6 +125,9 @@ func TestEngine(t *testing.T) {
 	json.Unmarshal([]byte(body), &s)
 	if s.Relay != mine || !s.Connected || s.Address != "mine" {
 		t.Fatalf("after the address: %+v", s)
+	}
+	if want, _ := nip19.EncodePublicKey(me); s.Npub != want || s.PubKey != me {
+		t.Errorf("your key in Settings: %q %q", s.Npub, s.PubKey)
 	}
 	if data, _ := os.ReadFile(filepath.Join(dir, "phone.json")); !strings.Contains(string(data), mine) {
 		t.Errorf("phone.json: %s", data)

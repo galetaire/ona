@@ -413,6 +413,7 @@ type phoneStatus struct {
 	Signer  string `json:"signer,omitempty"`
 	TestKey bool   `json:"testKey,omitempty"`
 	PubKey  string `json:"pubkey,omitempty"`
+	Npub    string `json:"npub,omitempty"`
 	Address string `json:"address,omitempty"`
 }
 
@@ -435,7 +436,7 @@ func (e *engine) status() phoneStatus {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return phoneStatus{Relay: e.settings.Relay, UsePublic: e.settings.UsePublic, PublicRelays: e.settings.publicRelays(), FileServers: e.settings.fileServers(),
-		DefaultPublic: len(e.settings.PublicRelays) == 0 && len(e.settings.FileServers) == 0, Connected: s.Connected, Signer: signer, TestKey: s.TestKey, PubKey: s.PubKey, Address: s.Address}
+		DefaultPublic: len(e.settings.PublicRelays) == 0 && len(e.settings.FileServers) == 0, Connected: s.Connected, Signer: signer, TestKey: s.TestKey, PubKey: s.PubKey, Npub: s.Npub, Address: s.Address}
 }
 
 // servePhone: the phone's own settings (setup.html).

@@ -104,7 +104,7 @@ type shardKnown struct {
 
 // flatten: the state as entries (key -> canonical JSON value).
 func flatten(s inboxState) map[string]string {
-	out := make(map[string]string, len(s.Marks)+len(s.Contacts)+len(s.Accepted)+len(s.Blocked)+len(s.Extra)+1)
+	out := make(map[string]string, len(s.Marks)+len(s.Contacts)+len(s.Accepted)+len(s.Blocked)+len(s.Extra)+2)
 	put := func(k string, v any) {
 		b, _ := json.Marshal(v)
 		out[k] = string(b)
@@ -112,6 +112,9 @@ func flatten(s inboxState) map[string]string {
 	maps.Copy(out, s.Extra)
 	if s.Address != "" {
 		put("address", s.Address)
+	}
+	if s.Signature != "" {
+		put("signature", s.Signature)
 	}
 	for k, v := range s.Contacts {
 		put("c:"+k, v)
@@ -146,6 +149,8 @@ func unflatten(flat map[string]string, changed map[string]int64) inboxState {
 		switch kind {
 		case "address":
 			ok = key == "" && json.Unmarshal([]byte(v), &s.Address) == nil
+		case "signature":
+			ok = key == "" && json.Unmarshal([]byte(v), &s.Signature) == nil && len(s.Signature) <= maxSignature
 		case "c":
 			var a string
 			if ok = hexKeyRE.MatchString(key) && json.Unmarshal([]byte(v), &a) == nil && a != ""; ok {

@@ -54,6 +54,20 @@ never your key) and reconnects after a restart. Then:
 - **Search** looks at subjects, message text and people's names, addresses
   and npubs, in every folder but Trash, as you type. It runs in the page,
   over the mail Ona has already opened.
+- **Formatting.** A bar over every message being written: bold, italic,
+  strikethrough, superscript, links, bulleted and numbered lists, quotes,
+  code, code blocks, tables, emoji, and a preview. It writes Markdown, so
+  the message stays plain text, as NIP-17 expects: other Nostr apps show the
+  marks (many render them), and Ona shows the formatting. `Ctrl+B`, `Ctrl+I`
+  and `Ctrl+K` work too, and a list goes on when you press Enter. Ona reads
+  only that Markdown: everything else is escaped, and links go only to
+  `https://`, `http://`, `mailto:` and `nostr:` addresses, opening outside.
+- **Signature.** Written once (Signature, in the sidebar or on the
+  formatting bar), added to the end of every new message and reply after a
+  `-- ` line, as in email, where it can still be changed. It's kept with the
+  folders and the rest of the inbox's state, encrypted to you on your relay,
+  so the phone and the Umbrel share it. Ona shows a signature greyed under a
+  line, other people's too.
 - **Drafts.** New messages and replies save themselves two seconds after you
   stop typing, and are deleted once sent. Each is a NIP-37 draft wrap (kind
   31234): the unsigned message, NIP-44 encrypted to yourself through Clau,

@@ -60,6 +60,10 @@ The plan and its reasons are in [docs/ona-android.md](../../docs/ona-android.md)
   (no screenshots, recordings or recent-apps preview), and Copy puts it on
   the clipboard marked sensitive (`OnaSecret` in `MainActivity.kt`), cleared
   a minute later if Ona is in front.
+
+Whichever you use, Settings starts with your public key, as an npub and in
+hex, each with a Copy button: the npub to give people, the hex for the
+`pk=` of your name's record.
 - Whichever of the three you chose last is used, and choosing one forgets
   the others.
 

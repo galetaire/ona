@@ -123,6 +123,12 @@ func TestStateSync(t *testing.T) {
 	if _, err := a.NameContact(ctx, friend.pk, "friend"); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.SetSignature("Ana\r\n**hola@galetaire**\n\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetSignature(strings.Repeat("x", maxSignature+1)); err == nil {
+		t.Error("a signature too long was kept")
+	}
 	for _, req := range []MarkRequest{
 		{IDs: []string{one}, Folder: str("archive")},
 		{IDs: []string{two}, Read: &yes},
@@ -139,6 +145,9 @@ func TestStateSync(t *testing.T) {
 	}
 	waitRefresh(t, a, false)
 	s := waitRefresh(t, b, false)
+	if s.Signature != "Ana\n**hola@galetaire**" {
+		t.Errorf("the phone's signature: %q", s.Signature)
+	}
 	if s.Address != "mine" || s.Marks[one].Folder != "archive" || !s.Marks[two].Read {
 		t.Fatalf("the phone's status: address %q, marks %+v", s.Address, s.Marks)
 	}

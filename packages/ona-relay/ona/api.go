@@ -55,9 +55,10 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Link    string `json:"link"`
-		Address string `json:"address"`
-		PubKey  string `json:"pubkey"`
+		Link      string `json:"link"`
+		Address   string `json:"address"`
+		PubKey    string `json:"pubkey"`
+		Signature string `json:"signature"`
 		SendRequest
 		MarkRequest
 		SendersRequest
@@ -94,6 +95,12 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.StartRefresh(true)
+		writeJSON(w, http.StatusOK, in.Status())
+	case "PUT /api/inbox/signature":
+		if err := in.SetSignature(body.Signature); err != nil {
+			fail(err)
+			return
+		}
 		writeJSON(w, http.StatusOK, in.Status())
 	case "POST /api/inbox/contacts":
 		if _, err := in.NameContact(r.Context(), body.PubKey, body.Address); err != nil {

@@ -22,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip13"
@@ -93,6 +94,8 @@ func messageFrom(rumor nostr.Event) Message {
 // each message's folder, read and starred marks (marks.go).
 type inboxState struct {
 	Address string `json:"address"`
+	// Added to the end of new messages and replies, after a "-- " line
+	Signature string `json:"signature,omitempty"`
 	// Public key (hex) -> the Handshake address it was confirmed for
 	Contacts map[string]string `json:"contacts"`
 	// Rumor id -> its marks
@@ -350,6 +353,26 @@ func (in *Inbox) SetAddress(ctx context.Context, address string) (Resolution, er
 	return res, in.saveState()
 }
 
+// The longest signature: a few lines, well inside a state shard
+const maxSignature = 2000
+
+// SetSignature keeps the signature for new messages and replies, on every
+// device that opens this inbox. An empty one removes it.
+func (in *Inbox) SetSignature(signature string) error {
+	signature = strings.TrimRight(strings.ReplaceAll(signature, "\r\n", "\n"), " \t\n")
+	signature = strings.TrimLeft(signature, "\n")
+	if len(signature) > maxSignature {
+		return fmt.Errorf("a signature can have up to %d characters; this one has %d", maxSignature, len(signature))
+	}
+	if !utf8.ValidString(signature) {
+		return errors.New("the signature isn't valid text")
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.state.Signature = signature
+	return in.saveState()
+}
+
 // NameContact confirms that address names pubkey (with DNSSEC) and keeps the
 // name for showing that key. An empty address forgets the name.
 func (in *Inbox) NameContact(ctx context.Context, pubkey, address string) (Resolution, error) {
@@ -597,6 +620,7 @@ type InboxStatus struct {
 	Marks       map[string]Mark   `json:"marks"`
 	Drafts      []Draft           `json:"drafts"`
 	Address     string            `json:"address"`
+	Signature   string            `json:"signature"`
 	AddressOK   *bool             `json:"addressOk,omitempty"`
 	AddressWhy  string            `json:"addressReason,omitempty"`
 	Refreshing  bool              `json:"refreshing"`
@@ -616,7 +640,7 @@ type InboxStatus struct {
 func (in *Inbox) Status() InboxStatus {
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address,
+	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address, Signature: in.state.Signature,
 		Refreshing: in.refreshing, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
 		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {

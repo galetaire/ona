@@ -39,6 +39,8 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .msg { margin-top: 10px; min-height: 1.5em; }
   .msg.bad { color: var(--bad); }
+  .pubkey { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+  .pubkey + .pubkey { margin-top: 8px; }
   .secret { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--orange); border-radius: 10px; background: var(--sheet); font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
   :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 </style>
@@ -49,6 +51,17 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
   <h1>Settings</h1>
 </header>
 <main>
+  <section id="pubPart" hidden>
+    <h2>Your public key</h2>
+    <p>Share your npub so people can write to you. A Handshake name's record takes the hex form, as <code>pk=</code>.</p>
+    <div class="pubkey" id="npub" aria-label="Your npub"></div>
+    <div class="pubkey" id="hexKey" aria-label="Your public key in hex"></div>
+    <div class="row">
+      <button class="quiet" id="copyNpub" type="button">Copy npub</button>
+      <button class="quiet" id="copyHex" type="button">Copy hex</button>
+    </div>
+    <div class="msg" id="pubMsg" role="status"></div>
+  </section>
   <section>
     <h2>Where your mail is kept</h2>
     <p class="mode" id="mode" role="status">…</p>
@@ -134,6 +147,9 @@ function show(s) {
   $('amber').hidden = s.signer === 'amber' || !!s.testKey;
   $('keyPart').hidden = s.signer === 'key' || !!s.testKey;
   $('showKey').hidden = s.signer !== 'key';
+  $('pubPart').hidden = !s.connected || !s.npub;
+  $('npub').textContent = s.npub || '';
+  $('hexKey').textContent = s.pubkey || '';
   if (s.signer !== 'key') hideKey();
 }
 // Your secret key, shown so you can keep a copy. While it's on the screen,
@@ -154,6 +170,26 @@ $('copyKey').onclick = async () => {
   } catch (e) { say('clauMsg', 'Couldn’t copy it: select it and copy it yourself.', true); }
 };
 addEventListener('pagehide', hideKey);
+// A public key isn't secret: the ordinary clipboard, or selecting it if
+// the page may not write there
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return; } catch (e) {}
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed'; area.style.opacity = '0';
+  document.body.append(area);
+  area.select();
+  const ok = document.execCommand('copy');
+  area.remove();
+  if (!ok) throw new Error('not copied');
+}
+for (const [button, box, what] of [['copyNpub', 'npub', 'npub'], ['copyHex', 'hexKey', 'hex key']]) {
+  $(button).onclick = async () => {
+    try { await copyText($(box).textContent); say('pubMsg', `Copied your ${what}.`); }
+    catch (e) { say('pubMsg', 'Couldn’t copy it: select it and copy it yourself.', true); }
+  };
+}
 async function load() { try { show(await api('GET', 'api/phone')); } catch (e) { say('relayMsg', e.message, true); } }
 $('relayForm').onsubmit = async ev => {
   ev.preventDefault();

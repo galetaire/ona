@@ -131,7 +131,7 @@ function themeToggle(button) {
   .mail header .to, .mail header .date { color: var(--muted); font-size: 13px; }
   .mail header .date { grid-row: 1 / 3; grid-column: 3; align-self: start; white-space: nowrap; }
   .mail header .av { grid-row: 1 / 3; }
-  .mail .body { margin: 14px 0 2px 48px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 68ch; line-height: 1.6; }
+  .mail .body { margin: 14px 0 2px 48px; max-width: 68ch; }
   .mail .new-subject { margin: 12px 0 0 48px; font-weight: 650; }
   .request { margin: 4px 28px 8px; max-width: 820px; padding: 12px 16px; border-radius: 12px; background: var(--warn); border-left: 3px solid var(--orange); font-size: 14px; }
   .request .row { margin-top: 10px; }
@@ -225,6 +225,57 @@ function themeToggle(button) {
   .welcome label.check input { width: auto; margin-top: 4px; }
   .welcome input { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--paper); font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 13px; }
 
+  /* ---------- formatting: the bar, and messages as they read ---------- */
+  .fmt { display: flex; align-items: center; gap: 1px; padding: 4px 10px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; flex: none; }
+  .fmt::-webkit-scrollbar { display: none; }
+  .fmt .icon-btn { padding: 6px; min-width: 30px; justify-content: center; flex: none; }
+  .fmt .icon-btn:hover:not(:disabled), .fmt .icon-btn.on { background: var(--select); color: var(--ink); }
+  .fmt .icon-btn:disabled { opacity: .35; cursor: default; }
+  .fmt .g { display: block; width: 18px; height: 18px; font: 15px/18px Georgia, "Times New Roman", serif; text-align: center; }
+  .fmt .g sup { font-size: 9px; line-height: 0; }
+  .fmt .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex: none; }
+  .replybox .fmt { margin: 0 -8px 8px; padding: 0 0 6px; }
+  .compose .preview { flex: 1; height: 260px; overflow-y: auto; padding: 12px 16px; }
+  .replybox .preview { min-height: 120px; }
+  .md { line-height: 1.6; overflow-wrap: anywhere; }
+  .md > :first-child { margin-top: 0; }
+  .md > :last-child { margin-bottom: 0; }
+  .md p, .md li, .md td, .md th { white-space: pre-wrap; }
+  .md p { margin: 0 0 .75em; }
+  .md ul, .md ol { margin: 0 0 .75em; padding-left: 1.6em; }
+  .md li + li { margin-top: .2em; }
+  .md blockquote { margin: 0 0 .75em; padding: 1px 0 1px 14px; border-left: 3px solid var(--sky); color: var(--muted); }
+  .md code { font: .88em/1.4 ui-monospace, "Cascadia Mono", Menlo, monospace; font-variant-ligatures: none; background: var(--paper); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+  .md pre { margin: 0 0 .75em; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; overflow-x: auto; }
+  .md pre code { background: none; border: 0; padding: 0; white-space: pre; font-size: 13px; }
+  .md .table { overflow-x: auto; margin: 0 0 .75em; }
+  .md table { border-collapse: collapse; font-size: 14px; }
+  .md th, .md td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  .md th { background: var(--paper); font-weight: 650; }
+  .md .al-c { text-align: center; } .md .al-r { text-align: right; }
+  .md a { color: var(--navy); text-decoration: underline; text-underline-offset: 2px; }
+  :root[data-theme="dark"] .md a { color: var(--sky); }
+  .md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+  .md h3, .md h4, .md h5, .md h6 { margin: .9em 0 .35em; line-height: 1.3; }
+  .md h3 { font-size: 19px; } .md h4 { font-size: 17px; } .md h5, .md h6 { font-size: 15px; }
+  .md del { color: var(--muted); }
+  .md sup { line-height: 0; }
+  .md .sig { color: var(--muted); font-size: 14px; margin: 1em 0 .75em; padding-top: .6em; border-top: 1px dashed var(--line); max-width: 46ch; }
+  .md .sig a { color: inherit; }
+  .emoji-pop { position: fixed; z-index: 40; width: 304px; max-width: calc(100vw - 16px); max-height: 236px; overflow-y: auto; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(23, 44, 81, .22); padding: 6px; display: grid; grid-template-columns: repeat(8, 1fr); }
+  .emoji-pop button { border: 0; background: transparent; font-size: 20px; line-height: 1; padding: 6px 0; border-radius: 8px; }
+  .emoji-pop button:hover, .emoji-pop button:focus-visible { background: var(--select); }
+  /* The signature, over everything */
+  /* minmax(0, …): the bar scrolls inside the sheet instead of widening it */
+  .sheet-back { position: fixed; inset: 0; z-index: 30; background: rgba(10, 19, 35, .45); display: grid; grid-template-columns: minmax(0, 540px); place-content: center; padding: 16px; }
+  .sheet { background: var(--sheet); border-radius: 14px; min-width: 0; padding: 20px 22px; box-shadow: 0 12px 40px rgba(23, 44, 81, .3); }
+  .sheet h2 { margin: 0 0 4px; font-size: 18px; }
+  .sheet > p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  .sheet .fmt { border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; padding: 4px 6px; }
+  .sheet textarea, .sheet .preview { display: block; width: 100%; min-height: 130px; border: 1px solid var(--line); border-radius: 0 0 10px 10px; padding: 10px 12px; background: var(--paper); }
+  .sheet textarea { resize: vertical; outline: none; }
+  .sheet .row { justify-content: flex-end; margin-top: 14px; }
+
   @media (prefers-reduced-motion: no-preference) {
     .compose { animation: rise .18s ease-out; }
     @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
@@ -257,7 +308,8 @@ function themeToggle(button) {
     .toolbar { padding: 8px 10px 0; }
     .replybox { margin: 16px; }
     .mail .body, .mail .new-subject, .check, .files { margin-left: 0; }
-    .compose { right: 0; top: 0; border-radius: 0; } .compose .bar { border-radius: 0; } .compose textarea { flex: 1; height: auto; }
+    .compose { right: 0; top: 0; border-radius: 0; } .compose .bar { border-radius: 0; } .compose textarea, .compose .preview { flex: 1; height: auto; }
+    .side #sig-open { display: none; }
   }
 </style>
 </head>
@@ -290,6 +342,16 @@ const ICONS = {
   forward: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0-6 6v4"/>',
   block: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  'f-link': '<path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1 1"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1-1"/>',
+  'f-ul': '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".6"/><circle cx="4.5" cy="12" r=".6"/><circle cx="4.5" cy="18" r=".6"/>',
+  'f-ol': '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 4.5h1.2V9"/><path d="M3.8 14.3a1.3 1.3 0 0 1 2.4.6c0 1-2.4 1.8-2.4 3.1h2.5"/>',
+  'f-quote': '<path d="M4 6h16M8 11h12M8 16h12M4 11v5"/>',
+  'f-code': '<path d="m8 8-4 4 4 4M16 8l4 4-4 4"/>',
+  'f-codeblock': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 10-2 2 2 2M14 10l2 2-2 2"/>',
+  'f-table': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M10 4v16"/>',
+  'f-emoji': '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+  'f-sign': '<path d="M3 17c2.5 0 3.5-7 6-7 2 0 .5 6 3 6 2 0 2-3 4-3 1.5 0 2 2 5 2"/><path d="M3 21h18"/>',
+  'f-preview': '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -432,7 +494,7 @@ const mailsOf = list => list.filter(m => !partOf(m));
 const filesOf = (m, list) => [m, ...list.filter(x => partOf(x)?.id === m.id)].filter(x => x.file);
 const size = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} bytes`;
 const PICTURE = /^image\/(jpeg|png|gif|webp|avif)$/;
-const snippet = m => m.file ? `Attachment: ${m.file.name || m.file.type}` : m.content;
+const snippet = m => m.file ? `Attachment: ${m.file.name || m.file.type}` : plain(m.content);
 
 // Files are fetched with the X-Ona header and shown through blob links
 const fileLinks = new Map();
@@ -657,6 +719,394 @@ function suggester(input) {
 // yourself through Clau (drafts.go). Each compose window or reply box gets a
 // saver; an old one finishes saving on its own.
 const draftOf = t => (S.drafts || []).find(d => d.replyTo && t.messages.some(m => m.id === d.replyTo));
+// ---------- Formatting: a small, safe Markdown ----------
+// A message stays plain text, as Nostr expects, written in Markdown: other
+// apps show the marks, Ona shows the formatting. Everything is escaped
+// first; only these tags are made, and links go only to web, mail and
+// nostr: addresses.
+const SAFE_LINK = /^(https?:\/\/|mailto:|nostr:)/i;
+const FORWARDED = /^-{5,} Forwarded message -{5,}$/;
+// A signature follows a "-- " line, as in email, up to a forwarded message
+const SIG_RE = /(^|\n)-- \n[\s\S]*?(?=\n-{5,} Forwarded message -{5,}|$)/;
+const withoutSig = t => String(t ?? '').replace(/\r\n?/g, '\n').replace(SIG_RE, '');
+const hasSig = t => SIG_RE.test(String(t ?? '').replace(/\r\n?/g, '\n'));
+
+function mdInline(src, links = true) {
+  const kept = [];
+  const hold = html => `\u0000${kept.push(html) - 1}\u0000`;
+  let s = String(src).replace(/\u0000/g, '');
+  s = s.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
+  if (links) {
+    s = s.replace(/\[([^\]\n]+)\]\(<?([^()\s<>]+)>?\)/g, (all, text, url) =>
+      SAFE_LINK.test(url) ? hold(`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${mdInline(text, false)}</a>`) : all);
+    s = s.replace(/\bhttps?:\/\/[^\s<>"\u0000]*[^\s<>".,:;!?)\]'*_~\u0000]/g, url =>
+      hold(`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`));
+  }
+  s = esc(s)
+    .replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|\W)__(?=\S)([^\n]*?\S)__(?!\w)/g, '$1<strong>$2</strong>')
+    .replace(/(^|[^*\w])\*(?=[^\s*])([^\n]*?[^\s*])\*(?![*\w])/g, '$1<em>$2</em>')
+    .replace(/(^|[^\w])_(?=[^\s_])([^\n]*?[^\s_])_(?!\w)/g, '$1<em>$2</em>')
+    .replace(/~~(?=\S)([^\n]*?\S)~~/g, '<del>$1</del>')
+    .replace(/\^([^\s^]+)\^/g, '<sup>$1</sup>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
+}
+
+const LIST_RE = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+const RULE_RE = /^\s*([-*_])(\s*\1){2,}\s*$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const cellsOf = l => l.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
+
+function md(text, depth = 0) {
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let para = [];
+  const flush = () => { if (para.length) out.push(`<p>${para.map(l => mdInline(l)).join('\n')}</p>`); para = []; };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    let m;
+    if (!depth && l === '-- ') {
+      flush();
+      const sig = [];
+      for (i++; i < lines.length && !FORWARDED.test(lines[i]); i++) sig.push(lines[i]);
+      i--;
+      if (sig.join('').trim()) out.push(`<div class="sig">${md(sig.join('\n'), depth + 1)}</div>`);
+      continue;
+    }
+    if ((m = /^\s*(`{3,}|~{3,})[\w+#.-]*\s*$/.exec(l))) {
+      flush();
+      const end = new RegExp(`^\\s*${m[1][0] === '`' ? '`' : '~'}{${m[1].length},}\\s*$`), code = [];
+      for (i++; i < lines.length && !end.test(lines[i]); i++) code.push(lines[i]);
+      out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+      continue;
+    }
+    if (!l.trim()) { flush(); continue; }
+    if (l.includes('|') && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]) && lines[i + 1].includes('-')) {
+      flush();
+      const head = cellsOf(l);
+      const align = cellsOf(lines[i + 1]).map(c => c.endsWith(':') ? (c.startsWith(':') ? ' class="al-c"' : ' class="al-r"') : '');
+      const rows = [];
+      for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) rows.push(cellsOf(lines[i]));
+      i--;
+      const cell = (tag, c, j) => `<${tag}${align[j] || ''}>${mdInline(c ?? '')}</${tag}>`;
+      out.push(`<div class="table"><table><thead><tr>${head.map((c, j) => cell('th', c, j)).join('')}</tr></thead><tbody>${
+        rows.map(r => `<tr>${head.map((_, j) => cell('td', r[j], j)).join('')}</tr>`).join('')}</tbody></table></div>`);
+      continue;
+    }
+    if (/^\s*>/.test(l)) {
+      flush();
+      const q = [];
+      for (; i < lines.length && /^\s*>/.test(lines[i]); i++) q.push(lines[i].replace(/^\s*> ?/, ''));
+      i--;
+      out.push(depth < 6 ? `<blockquote>${md(q.join('\n'), depth + 1)}</blockquote>` : `<p>${q.map(x => mdInline(x)).join('\n')}</p>`);
+      continue;
+    }
+    if (RULE_RE.test(l)) { flush(); out.push('<hr>'); continue; }
+    if ((m = /^(#{1,6})\s+(.*?)(\s+#+)?\s*$/.exec(l))) {
+      flush();
+      const n = Math.min(m[1].length + 2, 6);
+      out.push(`<h${n}>${mdInline(m[2])}</h${n}>`);
+      continue;
+    }
+    if ((m = LIST_RE.exec(l))) {
+      flush();
+      const ordered = /\d/.test(m[2]), items = [];
+      for (; i < lines.length; i++) {
+        const x = LIST_RE.exec(lines[i]);
+        if (x && /\d/.test(x[2]) === ordered && !RULE_RE.test(lines[i])) items.push(x[3]);
+        else if (items.length && /^\s{2,}\S/.test(lines[i])) items[items.length - 1] += '\n' + lines[i].trim();
+        else break;
+      }
+      i--;
+      const start = ordered ? parseInt(m[2], 10) : 1;
+      const tag = ordered ? 'ol' : 'ul';
+      out.push(`<${tag}${start !== 1 ? ` start="${start}"` : ''}>${items.map(t => `<li>${t.split('\n').map(x => mdInline(x)).join('\n')}</li>`).join('')}</${tag}>`);
+      continue;
+    }
+    para.push(l);
+  }
+  flush();
+  return out.join('');
+}
+
+// The text without its marks, for one-line previews
+function plain(text) {
+  return withoutSig(text)
+    .replace(/^\s*(`{3,}|~{3,}).*$/gm, '')
+    .replace(/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/gm, '')
+    .replace(/^\s*(#{1,6}|>+|[-*+]|\d{1,9}[.)])\s+/gm, '')
+    .replace(/^\s*\||\|\s*$/gm, '')
+    .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1')
+    .replace(/(\*\*|__|~~|`)(?=\S)([^\n]*?\S)\1/g, '$2')
+    .replace(/(^|[^\w*])[*_](?=[^\s*_])([^\n*_]*?[^\s*_])?[*_](?![\w*])/g, '$1$2')
+    .replace(/\^([^\s^]+)\^/g, '$1');
+}
+
+// ---------- The formatting bar, over a message being written ----------
+const FMT = [
+  ['bold', 'Bold', 'Ctrl+B'], ['italic', 'Italic', 'Ctrl+I'], ['strike', 'Strikethrough'], ['sup', 'Superscript'], '|',
+  ['link', 'Link', 'Ctrl+K'], ['ul', 'Bulleted list'], ['ol', 'Numbered list'], ['quote', 'Quote'], '|',
+  ['code', 'Code'], ['codeblock', 'Code block'], ['table', 'Table'], '|',
+  ['emoji', 'Emoji'], ['sign', 'Signature'], ['preview', 'Preview'],
+];
+const GLYPHS = {bold: '<b>B</b>', italic: '<i>I</i>', strike: '<s>S</s>', sup: 'x<sup>2</sup>'};
+function fmtBar(withSign = true) {
+  return `<div class="fmt" role="toolbar" aria-label="Formatting">${FMT.filter(f => withSign || f[0] !== 'sign').map(f => f === '|' ? '<span class="sep"></span>' :
+    `<button type="button" class="icon-btn" data-fmt="${f[0]}" title="${f[1]}${f[2] ? ` (${f[2]})` : ''}" aria-label="${f[1]}"${f[0] === 'preview' ? ' aria-pressed="false"' : ''}>${
+      GLYPHS[f[0]] ? `<span class="g">${GLYPHS[f[0]]}</span>` : icon('f-' + f[0])}</button>`).join('')}</div>`;
+}
+
+// Replaces start..end with text, keeping the undo history where the
+// browser can, then selects text[from..to]
+function putText(ta, start, end, text, from = text.length, to = from) {
+  ta.focus();
+  ta.setSelectionRange(start, end);
+  if (!document.execCommand('insertText', false, text) || ta.value.slice(start, start + text.length) !== text) {
+    ta.setRangeText(text, start, end, 'end');
+    ta.dispatchEvent(new Event('input', {bubbles: true}));
+  }
+  ta.setSelectionRange(start + from, start + to);
+}
+
+// Marks around the selection (each line of it), or takes them off
+function wrapIn(ta, left, right, placeholder) {
+  const v = ta.value;
+  let a = ta.selectionStart, b = ta.selectionEnd;
+  while (a < b && /\s/.test(v[a])) a++;
+  while (b > a && /\s/.test(v[b - 1])) b--;
+  const sel = v.slice(a, b);
+  if (sel && v.slice(a - left.length, a) === left && v.slice(b, b + right.length) === right) {
+    putText(ta, a - left.length, b + right.length, sel, 0, sel.length);
+    return;
+  }
+  if (sel.length > left.length + right.length && sel.startsWith(left) && sel.endsWith(right)) {
+    const inner = sel.slice(left.length, sel.length - right.length);
+    putText(ta, a, b, inner, 0, inner.length);
+    return;
+  }
+  if (!sel) { putText(ta, a, b, left + placeholder + right, left.length, left.length + placeholder.length); return; }
+  // Superscript is one word at a time; the rest, one line at a time
+  const parts = left === '^' ? sel.split(/(\s+)/) : sel.split('\n');
+  const text = parts.map(p => {
+    if (!p.trim()) return p;
+    const m = /^(\s*(?:(?:[-*+]|\d{1,9}[.)]|>)\s+)?)(.*?)(\s*)$/.exec(p);
+    return m[2] ? `${m[1]}${left}${m[2]}${right}${m[3]}` : p;
+  }).join(left === '^' ? '' : '\n');
+  putText(ta, a, b, text, parts.length === 1 ? left.length : 0, parts.length === 1 ? text.length - right.length : text.length);
+}
+
+// The selected lines become list items or a quote, or stop being them
+function eachLine(ta, kind) {
+  const v = ta.value;
+  const a = v.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+  let b = v.indexOf('\n', Math.max(ta.selectionStart, ta.selectionEnd - (ta.selectionEnd > ta.selectionStart && v[ta.selectionEnd - 1] === '\n' ? 1 : 0)));
+  if (b < 0) b = v.length;
+  const lines = v.slice(a, b).split('\n');
+  const re = {ul: /^\s*[-*+]\s+/, ol: /^\s*\d{1,9}[.)]\s+/, quote: /^\s*> ?/}[kind];
+  const full = lines.filter(x => x.trim());
+  const undo = full.length > 0 && full.every(x => re.test(x));
+  let n = 0;
+  const text = lines.map(x => {
+    if (undo) return x.replace(re, '');
+    if (!x.trim() && lines.length > 1) return x;
+    if (kind === 'quote') return `> ${x}`;
+    const bare = x.replace(/^\s*([-*+]|\d{1,9}[.)])\s+/, '');
+    return kind === 'ul' ? `- ${bare}` : `${++n}. ${bare}`;
+  }).join('\n');
+  // A list or quote after a paragraph needs a blank line before it in most apps
+  const gap = !undo && a > 1 && v[a - 2] !== '\n' && !re.test(v.slice(v.lastIndexOf('\n', a - 2) + 1, a - 1)) ? '\n' : '';
+  putText(ta, a, b, gap + text);
+}
+
+// Puts a block (a code block, a table) on lines of its own
+function putBlock(ta, text, from, to) {
+  const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+  const before = a === 0 ? '' : v[a - 1] !== '\n' ? '\n\n' : a > 1 && v[a - 2] !== '\n' ? '\n' : '';
+  const after = b >= v.length ? '\n' : v[b] !== '\n' ? '\n\n' : '';
+  putText(ta, a, b, before + text + after, before.length + from, before.length + to);
+}
+
+function format(ta, what, button) {
+  const v = ta.value, sel = v.slice(ta.selectionStart, ta.selectionEnd);
+  switch (what) {
+    case 'bold': return wrapIn(ta, '**', '**', 'bold text');
+    case 'italic': return wrapIn(ta, '*', '*', 'italic text');
+    case 'strike': return wrapIn(ta, '~~', '~~', 'struck text');
+    case 'sup': return wrapIn(ta, '^', '^', 'sup');
+    case 'code':
+      if (sel.includes('\n')) return format(ta, 'codeblock');
+      return wrapIn(ta, '`', '`', 'code');
+    case 'codeblock': {
+      const code = sel.replace(/\n$/, '') || 'code';
+      return putBlock(ta, '```\n' + code + '\n```', 4, 4 + code.length);
+    }
+    case 'table': {
+      const t = '| Column 1 | Column 2 |\n| --- | --- |\n| Cell | Cell |';
+      return putBlock(ta, t, 2, 10);
+    }
+    case 'link': {
+      const s = sel.trim();
+      if (s && !/\s/.test(s) && SAFE_LINK.test(s)) return putText(ta, ta.selectionStart, ta.selectionEnd, `[link text](${s})`, 1, 10);
+      const label = sel.replace(/\n/g, ' ') || 'link text';
+      return putText(ta, ta.selectionStart, ta.selectionEnd, `[${label}](https://)`, label.length + 3, label.length + 11);
+    }
+    case 'ul': case 'ol': case 'quote': return eachLine(ta, what);
+    case 'emoji': return emojiPicker(ta, button);
+    case 'sign': return openSignature(ta);
+  }
+}
+
+// Wires a bar to its text box: the buttons, Ctrl+B/I/K, lists that go on
+// with Enter, and the preview
+function wireFmt(bar, ta) {
+  const pv = document.createElement('div');
+  pv.className = 'preview md';
+  pv.hidden = true;
+  ta.after(pv);
+  const preview = on => {
+    pv.hidden = !on;
+    ta.hidden = on;
+    const b = bar.querySelector('[data-fmt="preview"]');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+    for (const x of bar.querySelectorAll('[data-fmt]')) if (x !== b) x.disabled = on;
+    if (on) pv.innerHTML = withoutSig(ta.value).trim() || hasSig(ta.value) ? md(ta.value) : '<p class="muted">Nothing to preview yet.</p>';
+    else ta.focus();
+  };
+  ta.unpreview = () => { if (!pv.hidden) preview(false); };
+  bar.onmousedown = e => { if (e.target.closest('[data-fmt]')) e.preventDefault(); }; // keeps the selection
+  bar.onclick = e => {
+    const b = e.target.closest('[data-fmt]');
+    if (!b || b.disabled) return;
+    if (b.dataset.fmt === 'preview') return preview(pv.hidden);
+    format(ta, b.dataset.fmt, b);
+  };
+  ta.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (k === 'b' || k === 'i' || k === 'k')) {
+      e.preventDefault();
+      return format(ta, {b: 'bold', i: 'italic', k: 'link'}[k]);
+    }
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || ta.selectionStart !== ta.selectionEnd) return;
+    const v = ta.value, at = ta.selectionStart, start = v.lastIndexOf('\n', at - 1) + 1;
+    const m = /^(\s*)([-*+]|(\d{1,9})([.)])|>)(\s+)(.*)$/.exec(v.slice(start, at));
+    if (!m) return;
+    e.preventDefault();
+    if (!m[6].trim() && v.slice(at, (v.indexOf('\n', at) + 1 || v.length + 1) - 1).trim() === '') {
+      putText(ta, start, at, ''); // Enter on an empty item ends the list
+      return;
+    }
+    const marker = m[3] ? `${parseInt(m[3], 10) + 1}${m[4]}` : m[2];
+    putText(ta, at, at, `\n${m[1]}${marker}${m[5]}`);
+  });
+}
+
+// ---------- Emoji ----------
+const EMOJI = ('😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😋 😛 😜 🤪 🤗 🤭 🤫 🤔 🤨 😐 😑 😶 😏 😒 🙄 😬 😔 😪 😴 😷 🤒 🤧 🥵 🥶 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😲 😳 🥺 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😠 😡 ' +
+  '👍 👎 👌 ✌️ 🤞 🤝 👏 🙌 🙏 💪 👋 🤙 👀 🫶 ' +
+  '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 ✨ 🔥 ⭐ ⚡ 🎉 🎊 🎁 🎂 ☕ 🍻 🥂 🍕 🌍 ☀️ 🌙 🌧️ ❄️ 🌸 🌹 🍀 🐶 🐱 ' +
+  '✅ ❌ ⚠️ ❓ ❗ 💡 📌 📎 📧 📅 ⏰ 🔒 🔑 🚀 💻 📱 🏠 ✈️ 🎵 📷 💬 🤖').split(' ');
+let emojiFor = null;
+function emojiPicker(ta, button) {
+  let pop = $('emoji-pop');
+  if (!pop) {
+    pop = document.createElement('div');
+    pop.id = 'emoji-pop';
+    pop.className = 'emoji-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', 'Emoji');
+    pop.innerHTML = EMOJI.map(e => `<button type="button" aria-label="${e}">${e}</button>`).join('');
+    document.body.append(pop);
+    pop.onmousedown = e => e.preventDefault();
+    pop.onclick = e => {
+      const b = e.target.closest('button');
+      if (!b || !emojiFor) return;
+      putText(emojiFor, emojiFor.selectionStart, emojiFor.selectionEnd, b.textContent);
+      closeEmoji();
+    };
+    pop.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); closeEmoji(); } };
+    document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-fmt="emoji"]')) closeEmoji(false); });
+    pop.hidden = true;
+  }
+  if (!pop.hidden && emojiFor === ta) return closeEmoji();
+  emojiFor = ta;
+  pop.hidden = false;
+  const r = button.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
+  pop.style.top = `${r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4}px`;
+}
+function closeEmoji(focus = true) {
+  if ($('emoji-pop')) $('emoji-pop').hidden = true;
+  if (emojiFor && focus) emojiFor.focus();
+  emojiFor = null;
+}
+
+// ---------- The signature ----------
+// It's kept with the inbox's state, so every device has it, and added to
+// new messages and replies after a "-- " line, where it can still be changed.
+function addSignature(ta) {
+  if (!S.signature || hasSig(ta.value)) return;
+  const v = ta.value.replace(/\r\n?/g, '\n');
+  const fwd = v.search(/\n-{5,} Forwarded message -{5,}/);
+  const head = (fwd >= 0 ? v.slice(0, fwd) : v).replace(/\s+$/, '');
+  const tail = fwd >= 0 ? '\n' + v.slice(fwd) : '';
+  ta.value = `${head}\n\n-- \n${S.signature}${tail}`;
+  ta.setSelectionRange(head.length, head.length);
+}
+// After the signature changed: the message being written gets the new one
+function swapSignature(ta) {
+  const v = ta.value.replace(/\r\n?/g, '\n');
+  if (!hasSig(v)) {
+    if (!S.signature) return;
+    const fwd = v.search(/\n-{5,} Forwarded message -{5,}/);
+    const head = (fwd >= 0 ? v.slice(0, fwd) : v).replace(/\s+$/, '');
+    return putText(ta, head.length, fwd >= 0 ? fwd : v.length, `\n\n-- \n${S.signature}${fwd >= 0 ? '\n' : ''}`, 0);
+  }
+  const m = SIG_RE.exec(v);
+  const start = m.index + m[1].length;
+  putText(ta, start, start + m[0].length - m[1].length, S.signature ? `-- \n${S.signature}` : '', 0);
+}
+
+function openSignature(ta) {
+  closeEmoji();
+  let back = $('sig-back');
+  if (!back) {
+    back = document.createElement('div');
+    back.id = 'sig-back';
+    back.className = 'sheet-back';
+    back.innerHTML = `<form class="sheet" role="dialog" aria-modal="true" aria-labelledby="sig-h">
+      <h2 id="sig-h">Your signature</h2>
+      <p>Added to the end of every new message and reply, after a “-- ” line, on all your devices. You can still change it in each message.</p>
+      ${fmtBar(false)}<textarea id="sig-text" aria-label="Signature" maxlength="2000" placeholder="Ana Puig&#10;hola@galetaire"></textarea>
+      <div class="row"><span class="result" id="sig-result"></span><button type="button" class="plain" id="sig-cancel">Cancel</button><button class="act" id="sig-save">Save</button></div></form>`;
+    document.body.append(back);
+    wireFmt(back.querySelector('.fmt'), $('sig-text'));
+    const close = () => { back.hidden = true; closeEmoji(); const t = back.for; back.for = null; if (t && !t.hidden) t.focus(); };
+    $('sig-cancel').onclick = close;
+    back.onmousedown = e => { if (e.target === back) close(); };
+    back.onkeydown = e => { if (e.key === 'Escape' && !$('emoji-pop')?.contains(e.target)) { e.preventDefault(); close(); } };
+    back.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      $('sig-save').disabled = true;
+      $('sig-result').textContent = 'Saving…';
+      try {
+        S = await api('PUT', 'api/inbox/signature', {signature: $('sig-text').value});
+        const t = back.for;
+        close();
+        if (t) swapSignature(t);
+        toast(S.signature ? 'Signature saved.' : 'Signature removed.');
+      } catch (err) { $('sig-result').innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
+      $('sig-save').disabled = false;
+    };
+  }
+  back.for = ta || null;
+  $('sig-text').unpreview();
+  $('sig-text').value = S.signature || '';
+  $('sig-result').textContent = '';
+  back.hidden = false;
+  $('sig-text').focus();
+}
+
 function keepDraft(d) { S.drafts = [d, ...(S.drafts || []).filter(x => x.id !== d.id)]; render(); }
 function forgetDraft(id) { S.drafts = (S.drafts || []).filter(x => x.id !== id); render(); }
 function draftSaver(id, show) {
@@ -679,7 +1129,7 @@ function draftSaver(id, show) {
       const d = pending;
       pending = null;
       try {
-        if (!d.to.trim() && !d.subject.trim() && !d.text.trim() && !d.files?.length) {
+        if (!d.to.trim() && !d.subject.trim() && !withoutSig(d.text).trim() && !d.files?.length) {
           if (id) { const gone = id; id = ''; await api('POST', 'api/inbox/drafts/delete', {draft: gone}); forgetDraft(gone); }
           show('', s);
         } else {
@@ -719,6 +1169,7 @@ async function openDraft(id) {
   $('c-to').value = d.to;
   $('c-subject').value = d.subject || '';
   $('c-text').value = d.text;
+  $('c-text').unpreview();
   composeFiles.set(d.files);
   openCompose();
 }
@@ -729,6 +1180,7 @@ function clearCompose() {
   $('c-to').value = $('c-subject').value = $('c-text').value = '';
   $('c-saved').textContent = $('c-result').textContent = '';
   composeFiles.set([]);
+  $('c-text').unpreview();
 }
 
 // Changes marks at once on the page, then on the server
@@ -1007,7 +1459,7 @@ function buildApp() {
         <button class="folder" data-folder="trash" aria-label="Trash">${icon('trash')}<span class="label">Trash</span></button>
         <button class="folder" data-folder="people" aria-label="People">${icon('people')}<span class="label">People</span></button>
       </div>
-      <div class="bottom"><button class="folder" id="theme"></button><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
+      <div class="bottom"><button class="folder" id="sig-open" aria-label="Signature">${icon('f-sign')}<span class="label">Signature</span></button><button class="folder" id="theme"></button><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
     </nav>
     <section class="list" aria-label="Conversations">
       <div class="list-head"><h1 id="folder-name">Inbox</h1><span class="status" id="status"></span>
@@ -1025,7 +1477,7 @@ function buildApp() {
       <div class="field"><label for="c-to">To</label><input id="c-to" autocomplete="off" spellcheck="false" placeholder="hola@galetaire"></div>
       <div class="hint">Handshake addresses or npubs, separated by commas.</div>
       <div class="field"><label for="c-subject">Subject</label><input id="c-subject" autocomplete="off"></div>
-      <textarea id="c-text" aria-label="Message"></textarea>
+      ${fmtBar()}<textarea id="c-text" aria-label="Message"></textarea>
       <div class="attached" id="c-files"></div>
       <div class="row"><span class="result" id="c-result"></span><input type="file" id="c-file" multiple hidden><button type="button" class="icon-btn" id="c-attach" aria-label="Attach files" title="Attach files (up to 25 MB each)">${icon('clip')}</button><button type="button" class="icon-btn" id="c-discard" aria-label="Discard draft" title="Discard draft">${icon('trash')}</button><button class="act" id="c-send">${icon('sent')}<span>Send</span></button></div>
     </form>
@@ -1035,8 +1487,10 @@ function buildApp() {
   $('q').oninput = () => setQuery($('q').value);
   $('q').onkeydown = e => { if (e.key === 'Escape') { $('q').value = ''; setQuery(''); } };
   themeToggle($('theme'));
+  $('sig-open').onclick = () => openSignature();
   $('write').onclick = () => openCompose();
   for (const id of ['c-to', 'c-subject', 'c-text']) $(id).oninput = () => composeSaver.changed(composeNow());
+  wireFmt($('compose').querySelector('.fmt'), $('c-text'));
   composeFiles = attacher($('c-files'), () => composeSaver.changed(composeNow()));
   suggester($('c-to'));
   wireAttach($('c-attach'), $('c-file'), $('compose'), composeFiles);
@@ -1075,7 +1529,10 @@ function buildApp() {
 function openCompose() {
   $('compose').hidden = false;
   $('c-result').textContent = '';
-  ($('c-to').value ? $('c-text') : $('c-to')).focus();
+  // A new message gets the signature; a draft keeps what it has
+  if (!composeSaver.id) addSignature($('c-text'));
+  if ($('c-to').value) { $('c-text').unpreview(); $('c-text').focus(); }
+  else $('c-to').focus();
 }
 
 function openThread(key) {
@@ -1117,7 +1574,7 @@ function draftRows() {
       <span class="who"><span class="draft-tag">Draft</span>${esc(d.to.trim() ? `To ${d.to}` : '(no recipient yet)')}</span>
       <span class="when">${d.files?.length ? `<span title="Has attachments" class="clip">${icon('clip')}</span>` : ''}${esc(when(d.updatedAt))}</span>
       <span class="subj">${esc(d.subject || '(no subject)')}</span>
-      <span class="snip">${esc(d.text.replace(/\s+/g, ' ').slice(0, 160))}</span></button>`).join('') : `<p class="empty">${EMPTY.drafts}</p>`;
+      <span class="snip">${esc(plain(d.text).replace(/\s+/g, ' ').slice(0, 160))}</span></button>`).join('') : `<p class="empty">${EMPTY.drafts}</p>`;
 }
 
 function renderList(all) {
@@ -1191,12 +1648,19 @@ function renderReading(all) {
       <div class="mails" id="mails"></div>
       <div class="replybox"><div class="reply-actions" id="reply-actions"><button class="plain" id="reply-open">${icon('reply')} Reply</button>
         <button class="plain" id="new-topic" title="Write to the same people about something else">${icon('write')} New subject</button></div>
-        <form class="card" id="reply" hidden><div class="to" id="reply-to"></div><textarea id="reply-text" aria-label="Reply"></textarea>
+        <form class="card" id="reply" hidden><div class="to" id="reply-to"></div>${fmtBar()}<textarea id="reply-text" aria-label="Reply"></textarea>
         <div class="attached" id="reply-files"></div>
         <div class="row"><span class="result" id="reply-result"><span class="saved" id="reply-saved" role="status"></span></span><input type="file" id="reply-file" multiple hidden><button type="button" class="icon-btn" id="reply-attach" aria-label="Attach files" title="Attach files (up to 25 MB each)">${icon('clip')}</button><button type="button" class="plain" id="reply-cancel">Discard</button><button class="act" id="reply-send">${icon('sent')}<span>Send</span></button></div></form></div>`;
     $('back').onclick = closeThread;
     const showForm = on => { $('reply').hidden = !on; $('reply-actions').hidden = on; };
-    $('reply-open').onclick = () => { showForm(true); $('reply-text').focus(); };
+    wireFmt($('reply').querySelector('.fmt'), $('reply-text'));
+    $('reply-open').onclick = () => {
+      showForm(true);
+      if (!replySaver.id) addSignature($('reply-text'));
+      $('reply-text').focus();
+      const at = $('reply-text').selectionStart;
+      $('reply-text').setSelectionRange(at, at);
+    };
     // A reply drafted before opens again where it was left
     replySaver.flush();
     const saved = draftOf(t);
@@ -1213,6 +1677,7 @@ function renderReading(all) {
       const saver = replySaver;
       showForm(false);
       $('reply-text').value = '';
+      $('reply-text').unpreview();
       replyFiles.set([]);
       $('reply-result').innerHTML = '<span class="saved" id="reply-saved" role="status"></span>';
       replySaver = draftSaver('', showReply);
@@ -1235,6 +1700,7 @@ function renderReading(all) {
         replySaver = draftSaver('', showReply);
         showForm(false);
         $('reply-text').value = '';
+        $('reply-text').unpreview();
         replyFiles.set([]);
         $('reply-result').innerHTML = '<span class="saved" id="reply-saved" role="status"></span>';
         render();
@@ -1287,7 +1753,7 @@ function renderReading(all) {
         <span class="from" title="${esc(toNpub(m.from))}">${esc(mine ? 'Me' : nameOf(m.from))}</span>
         <span class="date">${esc(when(m.createdAt, true))}</span>
         <span class="to">to ${esc(to)}</span></header>${changed}
-      ${m.content ? `<div class="body">${esc(m.content)}</div>` : ''}${files.length ? `<div class="files">${files.map(x => fileCard(x, auto)).join('')}</div>` : ''}${check}</article>`;
+      ${m.content ? `<div class="body md">${md(m.content)}</div>` : ''}${files.length ? `<div class="files">${files.map(x => fileCard(x, auto)).join('')}</div>` : ''}${check}</article>`;
   }).join('');
   if (read.dataset.html !== html) {
     read.dataset.html = html;
@@ -1354,7 +1820,7 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => {
 
 // Sends; returns the result when at least one recipient's relay took it
 async function send(body, button, out) {
-  if (!body.text.trim() && !body.files?.length) { out.innerHTML = '<span class="bad">Write something or attach a file first.</span>'; return null; }
+  if (!withoutSig(body.text).trim() && !body.files?.length) { out.innerHTML = '<span class="bad">Write something or attach a file first.</span>'; return null; }
   button.disabled = true;
   out.textContent = 'Looking up the names and sealing it…';
   try {

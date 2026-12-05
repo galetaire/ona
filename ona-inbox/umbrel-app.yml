@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.18"
+version: "0.2.19"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,11 +33,11 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Addresses can live on the Handshake chain itself. When a name has no valid
-  _nostr record, Ona reads the TXT record at the name itself, which a name
-  can hold on chain without any nameserver: v=nostr1 records with name= for
-  addresses such as hola@name, or nostr.name's nostr:<npub> for the bare
-  name. Dit answers it from the chain. A _nostr record still comes first.
+  Formatting and a signature. A bar over every message you write adds bold,
+  italic, strikethrough, superscript, links, lists, quotes, code, tables and
+  emoji, with a preview; it writes Markdown, so other Nostr apps still read
+  the text, and Ona shows it formatted. Your signature, written once, ends
+  every new message and reply, and your devices share it.
 
 dependencies: []
 path: ""
