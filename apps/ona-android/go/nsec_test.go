@@ -30,7 +30,12 @@ func TestParseSecretKey(t *testing.T) {
 			t.Errorf("a good key read as %q, %v", got, err)
 		}
 	}
-	for _, in := range []string{"", npub, "ncryptsec1qqqq", nsec[:len(nsec)-1] + "x", sk[:60], "zz" + sk[2:]} {
+	// A wrong last character (never the one already there) breaks the checksum
+	wrong := "x"
+	if strings.HasSuffix(nsec, wrong) {
+		wrong = "q"
+	}
+	for _, in := range []string{"", npub, "ncryptsec1qqqq", nsec[:len(nsec)-1] + wrong, sk[:60], "zz" + sk[2:]} {
 		_, err := parseSecretKey(in)
 		if err == nil {
 			t.Errorf("%.12q… was taken", in)

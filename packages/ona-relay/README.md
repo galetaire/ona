@@ -32,8 +32,9 @@ never your key) and reconnects after a restart. Then:
   when. Opening one shows it across the page, under a bar with the way back
   to the folder and its actions. The newest message is on top, with Reply
   (Reply all when there are several people), Forward and New subject right
-  under it, and the earlier ones below, newest to oldest. On a phone the
-  rows stack the same three things.
+  under it, and the earlier ones below, newest to oldest. Writing a new
+  message (or forwarding one) takes the same place, with the way back
+  saving it as a draft. On a phone the rows stack the same three things.
 - **Selecting and pinning.** Each row has a box to tick; ticking one shows
   a bar to archive, delete, mark as read or unread, or pin the ones ticked,
   and to tick every conversation in the folder. `Shift`+click ticks a run of
