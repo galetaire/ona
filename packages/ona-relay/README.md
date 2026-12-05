@@ -35,8 +35,9 @@ never your key) and reconnects after a restart. Then:
   under it, and the earlier ones below, newest to oldest. Writing a new
   message (or forwarding one) takes the same place, with the way back
   saving it as a draft. On a phone the rows stack the same three things.
-- **Selecting and pinning.** Each row has a box to tick; ticking one shows
-  a bar to archive, delete, mark as read or unread, or pin the ones ticked,
+- **Selecting and pinning.** Each row's box to tick lies under its avatar:
+  it shows when the pointer is on the avatar (on a phone, a tap there
+  ticks it), and on every row once one is ticked. Ticking one shows a bar to archive, delete, mark as read or unread, or pin the ones ticked,
   and to tick every conversation in the folder. `Shift`+click ticks a run of
   rows and `Esc` clears them; an Undo follows a move. Pinned conversations
   stay at the top of their folder, above the rest, and `p` pins or unpins
@@ -70,7 +71,7 @@ never your key) and reconnects after a restart. Then:
   over the mail Ona has already opened.
 - **Formatting.** A bar over every message being written: bold, italic,
   strikethrough, superscript, links, bulleted and numbered lists, quotes,
-  code, code blocks, tables, emoji, and a preview. It writes Markdown, so
+  code, code blocks, tables, emoji (with a search by name), and a preview. It writes Markdown, so
   the message stays plain text, as NIP-17 expects: other Nostr apps show the
   marks (many render them), and Ona shows the formatting. `Ctrl+B`, `Ctrl+I`
   and `Ctrl+K` work too, and a list goes on when you press Enter. Ona reads

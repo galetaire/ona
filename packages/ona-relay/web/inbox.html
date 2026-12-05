@@ -101,21 +101,26 @@ function themeToggle(button) {
   .threads { overflow-y: auto; flex: 1; }
   /* One row per conversation: who, the subject and how it starts, when */
   .cols-in, .thread { display: grid; grid-template-columns: 34px minmax(140px, 240px) minmax(0, 1fr) auto 112px; gap: 0 16px; align-items: center; }
-  .cols { display: flex; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 650; }
-  .cols-in { flex: 1; padding: 9px 24px 9px 14px; }
-  .cols-in.solo { padding-left: 24px; }
+  .cols { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 650; }
+  .cols-in { padding: 9px 24px; }
+  .cols .pick-all { grid-column: 1; display: flex; justify-content: center; cursor: pointer; }
   .cols .c-who { grid-column: 2; } .cols .c-what { grid-column: 3; } .cols .c-when { grid-column: 5; text-align: right; }
   .cols:has(+ .threads > .empty:only-child) { display: none; }
   .thread { width: 100%; min-height: 56px; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 10px 24px; position: relative; }
   .thread:hover { background: var(--paper); }
   .thread.on { background: var(--select); }
-  /* A conversation's row: its box to select it, then the row that opens it */
-  .trow { display: flex; border-bottom: 1px solid var(--line); }
-  .trow .thread { border-bottom: 0; padding-left: 14px; flex: 1; min-width: 0; }
+  /* A conversation's row. Its box to select it lies over the avatar: it
+     shows when the pointer is on the avatar, on the rows picked, and on
+     every row once one is; a tap on the avatar picks it on a phone */
+  .trow { position: relative; border-bottom: 1px solid var(--line); }
+  .trow .thread { border-bottom: 0; }
   .trow:hover, .trow:hover .thread { background: var(--paper); }
   .trow.picked, .trow.picked .thread { background: var(--select); }
-  .pick { flex: none; display: flex; align-items: center; padding-left: 20px; cursor: pointer; }
-  .pick input { width: 17px; height: 17px; margin: 0; accent-color: var(--orange); cursor: pointer; }
+  .pick { position: absolute; z-index: 1; left: 24px; top: calc(50% - 17px); width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; }
+  .pick input, .pick-all input { width: 17px; height: 17px; margin: 0; accent-color: var(--orange); cursor: pointer; }
+  .pick:hover, .pick:focus-within, .trow.picked .pick, .threads.picking .pick { opacity: 1; }
+  .pick:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .trow:is(:has(.pick:hover), :has(.pick:focus-within), .picked) .thread .av, .threads.picking .thread .av { visibility: hidden; }
   .trow.pinned + .trow:not(.pinned) { border-top: 2px solid var(--line); }
   .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 24px 10px; padding: 8px 12px; background: var(--select); border-radius: 10px; font-size: 14px; }
   .bulk .n { font-weight: 650; margin-right: 2px; }
@@ -299,7 +304,13 @@ function themeToggle(button) {
   .md sup { line-height: 0; }
   .md .sig { color: var(--muted); font-size: 14px; margin: 1em 0 .75em; padding-top: .6em; border-top: 1px dashed var(--line); max-width: 46ch; }
   .md .sig a { color: inherit; }
-  .emoji-pop { position: fixed; z-index: 40; width: 304px; max-width: calc(100vw - 16px); max-height: 236px; overflow-y: auto; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(23, 44, 81, .22); padding: 6px; display: grid; grid-template-columns: repeat(8, 1fr); }
+  .emoji-pop { position: fixed; z-index: 40; width: 320px; max-width: calc(100vw - 16px); background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(23, 44, 81, .22); padding: 8px 6px 6px; }
+  .emoji-pop .search { display: flex; align-items: center; gap: 8px; margin: 0 2px 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--muted); }
+  .emoji-pop .search:focus-within { border-color: var(--orange); }
+  .emoji-pop .search svg { width: 16px; height: 16px; flex: none; }
+  .emoji-pop .search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--ink); font-size: 14px; padding: 0; }
+  .emoji-grid { height: 228px; overflow-y: auto; display: grid; grid-template-columns: repeat(8, 1fr); align-content: start; }
+  .emoji-grid .none { grid-column: 1 / -1; color: var(--muted); font-size: 13.5px; text-align: center; padding: 24px 8px; }
   .emoji-pop button { border: 0; background: transparent; font-size: 20px; line-height: 1; padding: 6px 0; border-radius: 8px; }
   .emoji-pop button:hover, .emoji-pop button:focus-visible { background: var(--select); }
   /* The signature, over everything */
@@ -353,8 +364,7 @@ function themeToggle(button) {
     .thread .line { grid-column: 2 / 5; grid-row: 2; flex-direction: column; align-items: stretch; gap: 2px; }
     .thread .subj { max-width: none; }
     .thread.unread::before { left: 1px; top: 22px; }
-    .pick { padding-left: 12px; align-items: flex-start; padding-top: 22px; }
-    .trow .thread { padding: 12px 16px 12px 8px; }
+    .pick { left: 16px; top: 14px; width: 36px; height: 36px; }
     .bulk { margin: 0 12px 10px; }
     .group { padding: 0 16px; }
     .toolbar { padding: 6px 8px; min-height: 52px; }
@@ -1064,10 +1074,175 @@ function wireFmt(bar, ta) {
 }
 
 // ---------- Emoji ----------
-const EMOJI = ('😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😋 😛 😜 🤪 🤗 🤭 🤫 🤔 🤨 😐 😑 😶 😏 😒 🙄 😬 😔 😪 😴 😷 🤒 🤧 🥵 🥶 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😲 😳 🥺 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😠 😡 ' +
-  '👍 👎 👌 ✌️ 🤞 🤝 👏 🙌 🙏 💪 👋 🤙 👀 🫶 ' +
-  '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 ✨ 🔥 ⭐ ⚡ 🎉 🎊 🎁 🎂 ☕ 🍻 🥂 🍕 🌍 ☀️ 🌙 🌧️ ❄️ 🌸 🌹 🍀 🐶 🐱 ' +
-  '✅ ❌ ⚠️ ❓ ❗ 💡 📌 📎 📧 📅 ⏰ 🔒 🔑 🚀 💻 📱 🏠 ✈️ 🎵 📷 💬 🤖').split(' ');
+// Each with the words a search finds it by
+const EMOJI = `
+😀 grinning smile happy face
+😃 smiley happy joy face
+😄 smile happy laugh face
+😁 grin beaming teeth happy
+😆 laughing squint haha happy
+😅 sweat smile relief nervous
+😂 joy tears laughing lol cry
+🤣 rofl rolling floor laughing lol
+😊 blush smiling happy warm
+😇 innocent halo angel
+🙂 slight smile ok
+🙃 upside down silly irony
+😉 wink flirt joke
+😌 relieved calm content
+😍 heart eyes love crush
+🥰 hearts love adore affection
+😘 kiss blow love
+😋 yum delicious tasty tongue
+😛 tongue playful
+😜 wink tongue crazy joke
+🤪 zany crazy goofy wild
+🤗 hug hugging warm
+🤭 giggle oops hand mouth
+🤫 shush quiet secret
+🤔 thinking hmm wonder
+🤨 raised eyebrow doubt skeptical
+😐 neutral meh blank
+😑 expressionless annoyed
+😶 speechless no mouth silent
+😏 smirk sly
+😒 unamused bored meh
+🙄 eye roll whatever
+😬 grimace awkward yikes
+😔 pensive sad down
+😪 sleepy tired
+😴 sleeping zzz tired
+😷 mask sick ill
+🤒 thermometer sick fever ill
+🤧 sneeze cold sick tissue
+🥵 hot heat sweat summer
+🥶 cold freezing winter
+🤯 mind blown shock wow
+🤠 cowboy hat yeehaw
+🥳 party celebrate birthday
+😎 cool sunglasses
+🤓 nerd geek glasses
+🧐 monocle curious inspect
+😕 confused unsure
+😟 worried concerned
+🙁 frown sad
+😮 open mouth surprised wow
+😲 astonished shocked
+😳 flushed embarrassed
+🥺 pleading puppy eyes please
+😢 cry sad tear
+😭 sob crying sad
+😱 scream fear shock horror
+😖 confounded frustrated
+😣 persevere struggle
+😞 disappointed sad
+😓 downcast sweat
+😩 weary tired fed up
+😫 tired exhausted
+🥱 yawn bored sleepy
+😤 triumph huff steam
+😠 angry mad
+😡 rage furious angry red
+👍 thumbs up yes ok like good agree
+👎 thumbs down no dislike bad
+👌 ok perfect fine
+✌️ peace victory two
+🤞 fingers crossed luck hope
+🤝 handshake deal agree
+👏 clap applause bravo
+🙌 raised hands celebrate hooray
+🙏 pray please thanks hope
+💪 muscle strong flex
+👋 wave hello hi bye
+🤙 call me shaka
+👀 eyes look see watch
+🫶 heart hands love
+❤️ red heart love
+🧡 orange heart love
+💛 yellow heart love
+💚 green heart love
+💙 blue heart love
+💜 purple heart love
+🖤 black heart
+🤍 white heart
+💔 broken heart sad
+💯 hundred perfect score
+✨ sparkles shine magic new
+🔥 fire hot lit
+⭐ star favourite favorite
+⚡ lightning zap fast power
+🎉 party popper celebrate tada
+🎊 confetti celebrate
+🎁 gift present
+🎂 birthday cake
+☕ coffee tea hot drink
+🍻 beers cheers drink
+🥂 champagne toast cheers
+🍕 pizza food
+🍔 burger hamburger food
+🍣 sushi food
+🍝 pasta spaghetti food
+🥐 croissant breakfast
+🍎 apple fruit
+🍷 wine glass drink
+🍺 beer drink
+🌍 earth world globe
+☀️ sun sunny weather
+🌙 moon night
+🌧️ rain weather
+❄️ snow cold winter
+🌈 rainbow
+🌊 wave sea ocean water
+🌸 blossom flower spring
+🌹 rose flower
+🌻 sunflower flower
+🍀 clover luck
+🌳 tree nature
+🐶 dog puppy pet
+🐱 cat kitten pet
+🐦 bird
+🦊 fox
+🐻 bear
+🐼 panda
+🐢 turtle slow
+✅ check done yes ok
+❌ cross no wrong cancel
+⚠️ warning caution
+❓ question
+❗ exclamation important
+💡 idea bulb light
+📌 pin pushpin
+📎 paperclip attach
+📧 email mail
+✉️ envelope letter mail
+📅 calendar date
+⏰ alarm clock time
+⏳ hourglass waiting time
+🔒 lock secure private
+🔑 key password
+🚀 rocket launch fast ship
+💻 laptop computer
+📱 phone mobile
+🏠 house home
+🏖️ beach holiday vacation
+✈️ plane travel flight
+🚲 bike bicycle
+🚗 car drive
+🎵 music note song
+🎸 guitar music
+⚽ football soccer ball
+📷 camera photo
+📚 books read study
+✏️ pencil write
+💬 speech chat message
+🤖 robot bot
+👻 ghost boo
+💩 poop
+🎯 target goal bullseye
+🏆 trophy win prize
+💰 money bag
+🗳️ ballot vote
+`.trim().split('\n').map(l => { const at = l.indexOf(' '); return {e: l.slice(0, at), words: l.slice(at + 1)}; });
 let emojiFor = null;
 function emojiPicker(ta, button) {
   let pop = $('emoji-pop');
@@ -1077,9 +1252,17 @@ function emojiPicker(ta, button) {
     pop.className = 'emoji-pop';
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', 'Emoji');
-    pop.innerHTML = EMOJI.map(e => `<button type="button" aria-label="${e}">${e}</button>`).join('');
+    pop.innerHTML = `<label class="search">${icon('search')}<input type="search" id="emoji-q" placeholder="Search emoji" aria-label="Search emoji" autocomplete="off" spellcheck="false"></label><div class="emoji-grid" id="emoji-grid"></div>`;
     document.body.append(pop);
-    pop.onmousedown = e => e.preventDefault();
+    // The text keeps its place while choosing; only the search takes the focus
+    pop.onmousedown = e => { if (e.target.id !== 'emoji-q') e.preventDefault(); };
+    const q = $('emoji-q');
+    q.oninput = () => showEmoji(q.value);
+    q.onkeydown = e => {
+      const first = $('emoji-grid').querySelector('button');
+      if (e.key === 'Enter') { e.preventDefault(); first?.click(); }
+      else if (e.key === 'ArrowDown' && first) { e.preventDefault(); first.focus(); }
+    };
     pop.onclick = e => {
       const b = e.target.closest('button');
       if (!b || !emojiFor) return;
@@ -1092,10 +1275,23 @@ function emojiPicker(ta, button) {
   }
   if (!pop.hidden && emojiFor === ta) return closeEmoji();
   emojiFor = ta;
+  $('emoji-q').value = '';
+  showEmoji('');
   pop.hidden = false;
   const r = button.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
   pop.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
   pop.style.top = `${r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4}px`;
+  // With a mouse, type to search at once; on a phone the keyboard waits for a tap
+  if (matchMedia('(pointer: fine)').matches) $('emoji-q').focus();
+}
+// Every word typed must start one of the emoji's words
+function showEmoji(query) {
+  const want = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = EMOJI.filter(x => want.every(w => x.words.split(' ').some(word => word.startsWith(w))));
+  $('emoji-grid').innerHTML = found.length
+    ? found.map(x => `<button type="button" aria-label="${x.e} ${x.words.split(' ')[0]}" title="${x.words.split(' ')[0]}">${x.e}</button>`).join('')
+    : '<p class="none">No emoji found.</p>';
+  $('emoji-grid').scrollTop = 0;
 }
 function closeEmoji(focus = true) {
   if ($('emoji-pop')) $('emoji-pop').hidden = true;
@@ -1729,7 +1925,7 @@ function renderList(all) {
     const starred = list.some(m => mk(m).starred);
     const n = mailsOf(list).length, clipped = list.some(m => m.file);
     const pinned = pinnedIn(list).length > 0, picked = V.picked.has(t.key);
-    return `<div class="trow${picked ? ' picked' : ''}${pinned ? ' pinned' : ''}"><label class="pick" title="Select"><input type="checkbox" data-pick="${esc(t.key)}"${picked ? ' checked' : ''} aria-label="Select ${esc(title(t))}"></label><button class="thread${t.key === V.thread ? ' on' : ''}${!mine && unreadIn(list).length ? ' unread' : ''}" data-key="${esc(t.key)}">
+    return `<div class="trow${picked ? ' picked' : ''}${pinned ? ' pinned' : ''}"><label class="pick" title="Select (Shift+click for a run)"><input type="checkbox" data-pick="${esc(t.key)}"${picked ? ' checked' : ''} aria-label="Select ${esc(title(t))}"></label><button class="thread${t.key === V.thread ? ' on' : ''}${!mine && unreadIn(list).length ? ' unread' : ''}" data-key="${esc(t.key)}">
       ${avatar(t.people[0])}
       <span class="who">${draftOf(t) ? '<span class="draft-tag">Draft</span>' : ''}${esc(mine ? `To ${title(t)}` : title(t))}${n > 1 ? `<span class="count">${n}</span>` : ''}</span>
       <span class="line"><span class="subj">${esc(t.subject || '(no subject)')}</span>
@@ -1739,7 +1935,7 @@ function renderList(all) {
   }).join('') : `<p class="empty">${S.refreshing && V.folder === 'inbox' ? 'Looking for mail…' : EMPTY[V.folder]}</p>`;
   const [cWho, cWhat, cWhen] = V.folder === 'people' ? ['Name', 'Conversations', 'Last mail']
     : V.folder === 'sent' || V.folder === 'drafts' ? ['To', 'Subject', V.folder === 'drafts' ? 'Saved' : 'Sent'] : ['From', 'Subject', 'Received'];
-  const cols = `${pickable ? '<label class="pick" title="Select all"><input type="checkbox" id="pick-all" aria-label="Select all"></label>' : ''}<div class="cols-in${pickable ? '' : ' solo'}" aria-hidden="true"><span class="c-who">${cWho}</span><span class="c-what">${cWhat}</span><span class="c-when">${cWhen}</span></div>`;
+  const cols = `<div class="cols-in">${pickable ? '<label class="pick-all" title="Select all"><input type="checkbox" id="pick-all" aria-label="Select all"></label>' : ''}<span class="c-who" aria-hidden="true">${cWho}</span><span class="c-what" aria-hidden="true">${cWhat}</span><span class="c-when" aria-hidden="true">${cWhen}</span></div>`;
   if ($('cols').dataset.html !== cols) {
     $('cols').dataset.html = cols;
     $('cols').innerHTML = cols;
@@ -1749,6 +1945,8 @@ function renderList(all) {
     $('pick-all').checked = keys.size > 0 && V.picked.size === keys.size;
     $('pick-all').indeterminate = V.picked.size > 0 && V.picked.size < keys.size;
   }
+  // Once one is picked, every row shows its box
+  $('threads').classList.toggle('picking', V.picked.size > 0);
   // The bar for what's picked
   const picked = rows.filter(r => V.picked.has(r.t.key));
   const acts = picked.length ? bulkActions(picked) : [];
