@@ -339,6 +339,9 @@ function themeToggle(button) {
     @keyframes rise { from { transform: translateY(10px); opacity: 0; } }
   }
 
+  /* Only in the Android app, on a phone (below) */
+  #menu, .scrim, .fab, .list-head .brk { display: none; }
+
   /* Narrow phones: the logo makes way, so every folder fits */
   @media (max-width: 420px) { .side .brand { display: none; } }
   /* ---------- small screens: one pane at a time ---------- */
@@ -390,6 +393,43 @@ function themeToggle(button) {
     /* With the keyboard up, the message still fits with Send in view */
     .compose textarea, .compose .rich { min-height: 110px; }
     .side #sig-open { display: none; }
+
+    /* The Android app, as phone mail apps are: a search bar on top, the
+       folders in a menu that slides in from the left, and Write floating at
+       the bottom right */
+    :root[data-app="android"] .app { grid-template-rows: minmax(0, 1fr); }
+    :root[data-app="android"] .side { position: fixed; z-index: 30; inset: 0 auto 0 0; width: min(300px, 84vw); flex-direction: column; align-items: stretch;
+      padding: 18px 12px calc(14px + env(safe-area-inset-bottom)); gap: 14px; overflow-x: hidden; overflow-y: auto; transform: translateX(-105%); visibility: hidden; transition: transform .2s ease-out, visibility 0s .2s; }
+    :root[data-app="android"] .app.drawer .side { transform: none; visibility: visible; box-shadow: 0 0 40px rgba(0, 0, 0, .35); transition: transform .2s ease-out; }
+    :root[data-app="android"] .app.drawer .scrim { display: block; position: fixed; inset: 0; z-index: 25; background: rgba(5, 10, 20, .5); }
+    :root[data-app="android"] .side .brand { display: flex; padding: 0 8px; }
+    :root[data-app="android"] .brand div { display: block; }
+    :root[data-app="android"] .brand img { width: 40px; height: 40px; }
+    :root[data-app="android"] .side .act { display: none; }
+    :root[data-app="android"] .folders { flex-direction: column; }
+    :root[data-app="android"] .side .folder { padding: 12px 14px; gap: 14px; }
+    :root[data-app="android"] .side .label { display: inline; }
+    :root[data-app="android"] .side #theme, :root[data-app="android"] .side #sig-open { display: flex; }
+    :root[data-app="android"] .side .folder .n { position: static; margin-left: auto; min-width: 0; padding: 0; background: none; color: inherit; font-size: 13px; line-height: inherit; }
+    :root[data-app="android"] .side .bottom { margin: auto 0 0; flex-direction: column; }
+    :root[data-app="android"] .list-head { padding: 10px 12px 4px; gap: 4px 6px; }
+    :root[data-app="android"] #menu { display: inline-flex; order: 1; padding: 10px; color: var(--ink); }
+    :root[data-app="android"] #menu svg { width: 22px; height: 22px; }
+    :root[data-app="android"] #menu:hover { background: transparent; }
+    :root[data-app="android"] .list-head .search { order: 2; flex: 1; flex-basis: 0; padding: 11px 18px; font-size: 16px; }
+    :root[data-app="android"] .list-head #refresh { order: 3; margin-left: 0; padding: 10px; }
+    :root[data-app="android"] .list-head .brk { display: block; order: 4; flex-basis: 100%; height: 0; }
+    :root[data-app="android"] .list-head h1 { order: 5; font-size: 15px; font-weight: 650; color: var(--muted); padding: 8px 6px 2px; }
+    :root[data-app="android"] .list-head .status { order: 6; padding-top: 6px; }
+    :root[data-app="android"] .fab { display: inline-flex; position: fixed; z-index: 20; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom));
+      padding: 16px 24px 16px 20px; gap: 12px; border-radius: 18px; font-size: 16.5px; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
+    :root[data-app="android"] .fab svg { width: 22px; height: 22px; }
+    :root[data-app="android"] .app.reading .fab, :root[data-app="android"] .app:has(> .compose:not([hidden])) .fab { display: none; }
+    /* The last rows scroll clear of Write */
+    :root[data-app="android"] .threads { padding-bottom: 96px; }
+  }
+  @media (max-width: 820px) and (prefers-reduced-motion: reduce) {
+    :root[data-app="android"] .side { transition: none; }
   }
 </style>
 </head>
@@ -403,6 +443,7 @@ const ICONS = {
   inbox: '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>',
   sent: '<path d="M21 3 10 14"/><path d="M21 3 14 21l-4-7-7-4z"/>',
   write: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   gear: '<path d="M10.3 3.2a1.8 1.8 0 0 1 3.4 0l.3.9a1.8 1.8 0 0 0 2.5 1l.8-.4a1.8 1.8 0 0 1 2.4 2.4l-.4.8a1.8 1.8 0 0 0 1 2.5l.9.3a1.8 1.8 0 0 1 0 3.4l-.9.3a1.8 1.8 0 0 0-1 2.5l.4.8a1.8 1.8 0 0 1-2.4 2.4l-.8-.4a1.8 1.8 0 0 0-2.5 1l-.3.9a1.8 1.8 0 0 1-3.4 0l-.3-.9a1.8 1.8 0 0 0-2.5-1l-.8.4a1.8 1.8 0 0 1-2.4-2.4l.4-.8a1.8 1.8 0 0 0-1-2.5l-.9-.3a1.8 1.8 0 0 1 0-3.4l.9-.3a1.8 1.8 0 0 0 1-2.5l-.4-.8a1.8 1.8 0 0 1 2.4-2.4l.8.4a1.8 1.8 0 0 0 2.5-1z"/><circle cx="12" cy="12" r="3"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/>',
   back: '<path d="M15 18 9 12l6-6"/>',
@@ -3751,26 +3792,29 @@ function renderWelcome() {
 function buildApp() {
   built = 'app';
   $('root').innerHTML = `<div class="app" id="app">
-    <nav class="side" aria-label="Mailboxes">
+    <nav class="side" id="side" aria-label="Mailboxes">
       <a class="brand" href="./"><img src="ona.svg" alt=""><div><b>Ona</b><span id="me"></span></div></a>
       <button class="act" id="write" aria-label="Write">${icon('write')}<span>Write</span></button>
       <div class="folders">
         <button class="folder" data-folder="inbox" aria-label="Inbox">${icon('inbox')}<span class="label">Inbox</span><span class="n" id="n-inbox"></span></button>
         <button class="folder" data-folder="requests" aria-label="Requests">${icon('requests')}<span class="label">Requests</span><span class="n" id="n-requests"></span></button>
-        <button class="folder" data-folder="unverified" aria-label="Unverified">${icon('unverified')}<span class="label">Unverified</span><span class="n" id="n-unverified"></span></button>
         <button class="folder" data-folder="starred" aria-label="Starred">${icon('star')}<span class="label">Starred</span></button>
         <button class="folder" data-folder="sent" aria-label="Sent">${icon('sent')}<span class="label">Sent</span></button>
         <button class="folder" data-folder="drafts" aria-label="Drafts">${icon('draft')}<span class="label">Drafts</span><span class="n" id="n-drafts"></span></button>
         <button class="folder" data-folder="archive" aria-label="Archive">${icon('archive')}<span class="label">Archive</span></button>
         <button class="folder" data-folder="trash" aria-label="Trash">${icon('trash')}<span class="label">Trash</span></button>
+        <button class="folder" data-folder="unverified" aria-label="Unverified">${icon('unverified')}<span class="label">Unverified</span><span class="n" id="n-unverified"></span></button>
         <button class="folder" data-folder="people" aria-label="People">${icon('people')}<span class="label">People</span></button>
       </div>
       <div class="bottom"><button class="folder" id="sig-open" aria-label="Signature">${icon('f-sign')}<span class="label">Signature</span></button><button class="folder" id="theme"></button><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
     </nav>
+    <div class="scrim" id="scrim"></div>
+    <button class="act fab" id="write-fab" aria-label="Write">${icon('write')}<span>Write</span></button>
     <section class="list" aria-label="Conversations">
-      <div class="list-head"><h1 id="folder-name">Inbox</h1><span class="status" id="status"></span>
+      <div class="list-head"><button class="icon-btn" id="menu" aria-label="Mailboxes" aria-controls="side" aria-expanded="false">${icon('menu')}</button>
+        <h1 id="folder-name">Inbox</h1><span class="status" id="status"></span>
         <label class="search">${icon('search')}<input id="q" type="search" placeholder="Search mail" aria-label="Search mail" title="Search mail (/)" autocomplete="off" spellcheck="false"></label>
-        <button class="icon-btn" id="refresh" title="Check for new mail" aria-label="Check for new mail">${icon('refresh')}</button></div>
+        <button class="icon-btn" id="refresh" title="Check for new mail" aria-label="Check for new mail">${icon('refresh')}</button><span class="brk" aria-hidden="true"></span></div>
       <div id="notices"></div>
       <div id="folder-note"></div>
       <div class="bulk" id="bulk" role="toolbar" aria-label="Selected conversations" hidden></div>
@@ -3793,11 +3837,14 @@ function buildApp() {
   </section>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>`;
-  for (const b of document.querySelectorAll('.folder[data-folder]')) b.onclick = () => { leaveCompose(); $('q').value = V.query = ''; V.folder = b.dataset.folder; closeThread(); };
+  for (const b of document.querySelectorAll('.folder[data-folder]')) b.onclick = () => { setDrawer(false); leaveCompose(); $('q').value = V.query = ''; V.folder = b.dataset.folder; closeThread(); };
+  $('menu').onclick = () => setDrawer(true);
+  $('scrim').onclick = () => setDrawer(false);
+  $('write-fab').onclick = () => openCompose();
   $('q').oninput = () => setQuery($('q').value);
   $('q').onkeydown = e => { if (e.key === 'Escape') { $('q').value = ''; setQuery(''); } };
   themeToggle($('theme'));
-  $('sig-open').onclick = () => openSignature();
+  $('sig-open').onclick = () => { setDrawer(false); openSignature(); };
   $('write').onclick = () => openCompose();
   for (const id of ['c-to', 'c-subject', 'c-text']) $(id).oninput = () => composeSaver.changed(composeNow());
   wireFmt($('compose').querySelector('.fmt'), $('c-text'));
@@ -3856,6 +3903,18 @@ function openCompose() {
 function openThread(key) {
   V.thread = key;
   $('app').classList.add('reading');
+}
+
+// The Android app's menu of folders, which slides in from the left
+function setDrawer(on) {
+  $('app').classList.toggle('drawer', on);
+  $('menu').setAttribute('aria-expanded', on);
+}
+// Closes it if it's open (the phone's back button, Esc); says whether it was
+function closeDrawer() {
+  if (!$('app')?.classList.contains('drawer')) return false;
+  setDrawer(false);
+  return true;
 }
 
 function closeThread() {
@@ -4223,6 +4282,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   const run = f => { e.preventDefault(); f(); };
+  if (e.key === 'Escape' && $('app').classList.contains('drawer')) return run(closeDrawer);
   if (!$('compose').hidden) { if (e.key === 'Escape') run(leaveCompose); return; }
   if (e.key === 'c') return run(openCompose);
   if (e.key === '/') return run(() => $('q').focus());

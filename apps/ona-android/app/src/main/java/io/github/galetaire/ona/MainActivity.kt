@@ -346,6 +346,7 @@ class MainActivity : Activity() {
     companion object {
         private const val PICK_FILES = 2
         private const val BACK_JS = """(function(){
+            if (typeof closeDrawer === 'function' && closeDrawer()) return 'y';
             var c = document.getElementById('compose');
             if (c && !c.hidden) { document.getElementById('compose-close').click(); return 'y'; }
             if (typeof V !== 'undefined' && V.thread) { closeThread(); return 'y'; }

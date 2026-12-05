@@ -38,6 +38,9 @@ never your key) and reconnects after a restart. Then:
   under it, and the earlier ones below, newest to oldest. Writing a new
   message (or forwarding one) takes the same place, with the way back
   saving it as a draft. On a phone the rows stack the same three things.
+  In Ona's Android app on a phone the page is laid out as phone mail apps
+  are: a menu button and the search bar on top, the folders in a menu that
+  slides in from the left, and Write at the bottom right.
 - **Selecting and pinning.** Each row's box to tick lies under its avatar:
   it shows when the pointer is on the avatar (on a phone, a tap there
   ticks it), and on every row once one is ticked. Ticking one shows a bar to archive, delete, mark as read or unread, or pin the ones ticked,

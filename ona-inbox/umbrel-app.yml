@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.27"
+version: "0.2.28"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,12 +33,10 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Ona is now mail between Handshake names only. Mail from a sender without
-  a name whose record (with DNSSEC) has their key waits in a new Unverified
-  folder, with the reason, and never reaches your Inbox or Requests; names
-  are checked again every day. Sending needs your own address, checked as
-  you send, and goes only to names: an npub works only for someone whose
-  name Ona already knows.
+  Unverified moves down the list of folders, between Trash and People. The
+  inbox page, shared with Ona's Android app, lays itself out in the app on
+  a phone as phone mail apps do: a search bar on top, the folders in a menu
+  that slides in, and Write at the bottom right.
 
 dependencies: []
 path: ""
