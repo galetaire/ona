@@ -277,8 +277,17 @@ function themeToggle(button) {
   .fmt .g sup { font-size: 9px; line-height: 0; }
   .fmt .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex: none; }
   .replybox .fmt { margin: 0 -8px 8px; padding: 0 0 6px; }
-  .compose .preview { flex: 1; min-height: 220px; overflow-y: auto; padding: 14px 16px; }
-  .replybox .preview { min-height: 120px; }
+  /* The formatting shown while writing; the Markdown, when asked for */
+  .rich { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+  .rich[data-placeholder]:empty::before { content: attr(data-placeholder); color: var(--muted); }
+  .rich .table { margin: 0 0 .75em; }
+  .rich td, .rich th { min-width: 4em; }
+  textarea.src { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; }
+  .compose .rich { flex: 1; min-height: 220px; overflow-y: auto; padding: 14px 16px; }
+  .replybox .rich { min-height: 120px; padding: 2px 0; }
+  .link-pop { width: 340px; }
+  .link-pop .row { justify-content: flex-end; gap: 8px; margin: 2px 2px 0; }
+  .link-pop .plain, .link-pop .act { padding: 6px 14px; font-size: 14px; }
   .md { line-height: 1.6; overflow-wrap: anywhere; }
   .md > :first-child { margin-top: 0; }
   .md > :last-child { margin-bottom: 0; }
@@ -320,7 +329,7 @@ function themeToggle(button) {
   .sheet h2 { margin: 0 0 4px; font-size: 18px; }
   .sheet > p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
   .sheet .fmt { border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; padding: 4px 6px; }
-  .sheet textarea, .sheet .preview { display: block; width: 100%; min-height: 130px; border: 1px solid var(--line); border-radius: 0 0 10px 10px; padding: 10px 12px; background: var(--paper); }
+  .sheet textarea, .sheet .rich { display: block; width: 100%; min-height: 130px; border: 1px solid var(--line); border-radius: 0 0 10px 10px; padding: 10px 12px; background: var(--paper); }
   .sheet textarea { resize: vertical; outline: none; }
   .sheet .row { justify-content: flex-end; margin-top: 14px; }
 
@@ -378,7 +387,7 @@ function themeToggle(button) {
     .compose form { width: auto; margin: 0 0 12px; border-radius: 0; border-left: 0; border-right: 0; min-height: 0; }
     .compose .field:first-child { border-radius: 0; }
     /* With the keyboard up, the message still fits with Send in view */
-    .compose textarea, .compose .preview { min-height: 110px; }
+    .compose textarea, .compose .rich { min-height: 110px; }
     .side #sig-open { display: none; }
   }
 </style>
@@ -423,7 +432,7 @@ const ICONS = {
   'f-table': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M10 4v16"/>',
   'f-emoji': '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
   'f-sign': '<path d="M3 17c2.5 0 3.5-7 6-7 2 0 .5 6 3 6 2 0 2-3 4-3 1.5 0 2 2 5 2"/><path d="M3 21h18"/>',
-  'f-preview': '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  'f-source': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 15V9l3 3 3-3v6M17 9v6m-2.2-2.2L17 15l2.2-2.2"/>',
 };
 const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -829,11 +838,19 @@ const RULE_RE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const cellsOf = l => l.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
 
-function md(text, depth = 0) {
+// edit: for writing in, each line its own div, as an editable view makes
+// them, and a blank line an empty one, except the one Markdown needs next to
+// a block (a list, a quote, a table), which shows as the block's own gap
+const BLANK = '<div><br></div>';
+function md(text, depth = 0, edit = false) {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
-  let para = [];
-  const flush = () => { if (para.length) out.push(`<p>${para.map(l => mdInline(l)).join('\n')}</p>`); para = []; };
+  let para = [], after = false;
+  const flush = () => {
+    if (para.length) out.push(edit ? para.map(l => `<div>${mdInline(l) || '<br>'}</div>`).join('') : `<p>${para.map(l => mdInline(l)).join('\n')}</p>`);
+    para = [];
+  };
+  const blk = html => { flush(); if (edit && out.at(-1) === BLANK) out.pop(); out.push(html); after = true; };
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     let m;
@@ -842,17 +859,18 @@ function md(text, depth = 0) {
       const sig = [];
       for (i++; i < lines.length && !FORWARDED.test(lines[i]); i++) sig.push(lines[i]);
       i--;
-      if (sig.join('').trim()) out.push(`<div class="sig">${md(sig.join('\n'), depth + 1)}</div>`);
+      if (sig.join('').trim()) out.push(`<div class="sig">${md(sig.join('\n'), depth + 1, edit)}</div>`);
+      after = false;
       continue;
     }
     if ((m = /^\s*(`{3,}|~{3,})[\w+#.-]*\s*$/.exec(l))) {
       flush();
       const end = new RegExp(`^\\s*${m[1][0] === '`' ? '`' : '~'}{${m[1].length},}\\s*$`), code = [];
       for (i++; i < lines.length && !end.test(lines[i]); i++) code.push(lines[i]);
-      out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+      blk(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
       continue;
     }
-    if (!l.trim()) { flush(); continue; }
+    if (!l.trim()) { flush(); if (edit && !after) out.push(BLANK); after = false; continue; }
     if (l.includes('|') && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]) && lines[i + 1].includes('-')) {
       flush();
       const head = cellsOf(l);
@@ -861,7 +879,7 @@ function md(text, depth = 0) {
       for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) rows.push(cellsOf(lines[i]));
       i--;
       const cell = (tag, c, j) => `<${tag}${align[j] || ''}>${mdInline(c ?? '')}</${tag}>`;
-      out.push(`<div class="table"><table><thead><tr>${head.map((c, j) => cell('th', c, j)).join('')}</tr></thead><tbody>${
+      blk(`<div class="table"><table><thead><tr>${head.map((c, j) => cell('th', c, j)).join('')}</tr></thead><tbody>${
         rows.map(r => `<tr>${head.map((_, j) => cell('td', r[j], j)).join('')}</tr>`).join('')}</tbody></table></div>`);
       continue;
     }
@@ -870,14 +888,14 @@ function md(text, depth = 0) {
       const q = [];
       for (; i < lines.length && /^\s*>/.test(lines[i]); i++) q.push(lines[i].replace(/^\s*> ?/, ''));
       i--;
-      out.push(depth < 6 ? `<blockquote>${md(q.join('\n'), depth + 1)}</blockquote>` : `<p>${q.map(x => mdInline(x)).join('\n')}</p>`);
+      blk(depth < 6 ? `<blockquote>${md(q.join('\n'), depth + 1, edit)}</blockquote>` : `<p>${q.map(x => mdInline(x)).join('\n')}</p>`);
       continue;
     }
-    if (RULE_RE.test(l)) { flush(); out.push('<hr>'); continue; }
+    if (RULE_RE.test(l)) { blk('<hr>'); continue; }
     if ((m = /^(#{1,6})\s+(.*?)(\s+#+)?\s*$/.exec(l))) {
       flush();
       const n = Math.min(m[1].length + 2, 6);
-      out.push(`<h${n}>${mdInline(m[2])}</h${n}>`);
+      blk(`<h${n}>${mdInline(m[2])}</h${n}>`);
       continue;
     }
     if ((m = LIST_RE.exec(l))) {
@@ -892,10 +910,11 @@ function md(text, depth = 0) {
       i--;
       const start = ordered ? parseInt(m[2], 10) : 1;
       const tag = ordered ? 'ol' : 'ul';
-      out.push(`<${tag}${start !== 1 ? ` start="${start}"` : ''}>${items.map(t => `<li>${t.split('\n').map(x => mdInline(x)).join('\n')}</li>`).join('')}</${tag}>`);
+      blk(`<${tag}${start !== 1 ? ` start="${start}"` : ''}>${items.map(t => `<li>${t.split('\n').map(x => mdInline(x)).join(edit ? '<br>' : '\n')}</li>`).join('')}</${tag}>`);
       continue;
     }
     para.push(l);
+    after = false;
   }
   flush();
   return out.join('');
@@ -919,18 +938,24 @@ const FMT = [
   ['bold', 'Bold', 'Ctrl+B'], ['italic', 'Italic', 'Ctrl+I'], ['strike', 'Strikethrough'], ['sup', 'Superscript'], '|',
   ['link', 'Link', 'Ctrl+K'], ['ul', 'Bulleted list'], ['ol', 'Numbered list'], ['quote', 'Quote'], '|',
   ['code', 'Code'], ['codeblock', 'Code block'], ['table', 'Table'], '|',
-  ['emoji', 'Emoji'], ['sign', 'Signature'], ['preview', 'Preview'],
+  ['emoji', 'Emoji'], ['sign', 'Signature'], ['source', 'Show the Markdown'],
 ];
 const GLYPHS = {bold: '<b>B</b>', italic: '<i>I</i>', strike: '<s>S</s>', sup: 'x<sup>2</sup>'};
 function fmtBar(withSign = true) {
   return `<div class="fmt" role="toolbar" aria-label="Formatting">${FMT.filter(f => withSign || f[0] !== 'sign').map(f => f === '|' ? '<span class="sep"></span>' :
-    `<button type="button" class="icon-btn" data-fmt="${f[0]}" title="${f[1]}${f[2] ? ` (${f[2]})` : ''}" aria-label="${f[1]}"${f[0] === 'preview' ? ' aria-pressed="false"' : ''}>${
+    `<button type="button" class="icon-btn" data-fmt="${f[0]}" title="${f[1]}${f[2] ? ` (${f[2]})` : ''}" aria-label="${f[1]}"${f[0] === 'source' ? ' aria-pressed="false"' : ''}>${
       GLYPHS[f[0]] ? `<span class="g">${GLYPHS[f[0]]}</span>` : icon('f-' + f[0])}</button>`).join('')}</div>`;
 }
 
 // Replaces start..end with text, keeping the undo history where the
 // browser can, then selects text[from..to]
 function putText(ta, start, end, text, from = text.length, to = from) {
+  if (ta.isRich?.()) {
+    const v = ta.value;
+    ta.value = v.slice(0, start) + text + v.slice(end);
+    ta.dispatchEvent(new Event('input', {bubbles: true}));
+    return;
+  }
   ta.focus();
   ta.setSelectionRange(start, end);
   if (!document.execCommand('insertText', false, text) || ta.value.slice(start, start + text.length) !== text) {
@@ -1028,31 +1053,326 @@ function format(ta, what, button) {
   }
 }
 
-// Wires a bar to its text box: the buttons, Ctrl+B/I/K, lists that go on
-// with Enter, and the preview
-function wireFmt(bar, ta) {
-  const pv = document.createElement('div');
-  pv.className = 'preview md';
-  pv.hidden = true;
-  ta.after(pv);
-  const preview = on => {
-    pv.hidden = !on;
-    ta.hidden = on;
-    const b = bar.querySelector('[data-fmt="preview"]');
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', on);
-    for (const x of bar.querySelectorAll('[data-fmt]')) if (x !== b) x.disabled = on;
-    if (on) pv.innerHTML = withoutSig(ta.value).trim() || hasSig(ta.value) ? md(ta.value) : '<p class="muted">Nothing to preview yet.</p>';
-    else ta.focus();
+// ---------- Writing with the formatting shown ----------
+// The text box stays the message, in Markdown, as NIP-17 sends it. Over it
+// an editable view shows the formatting, and each change there writes the
+// Markdown back; the bar's last button shows the Markdown itself.
+const BLOCK_TAGS = new Set(['DIV', 'P', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'TABLE', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'MAIN', 'NAV', 'ASIDE', 'FIGURE']);
+const isBlockEl = n => n.nodeType === 1 && BLOCK_TAGS.has(n.tagName);
+let pasting = false; // pasted HTML: its line breaks are only layout
+
+// One node, inside a line
+function inl(n) {
+  if (n.nodeType === 3) {
+    let t = n.data.replace(/​/g, '');
+    if (pasting) t = t.replace(/[ \t\r\n]+/g, ' ');
+    return t.replace(/ /g, ' ');
+  }
+  if (n.nodeType !== 1 || ['IMG', 'SCRIPT', 'STYLE', 'META', 'LINK', 'TITLE', 'svg'].includes(n.tagName)) return '';
+  const t = n.tagName;
+  if (t === 'BR') return '\n';
+  if (t === 'PRE') return preText(n);
+  if (isBlockEl(n)) return '\n' + inlineMd(n) + '\n';
+  if (t === 'CODE') {
+    const c = n.textContent.replace(/ /g, ' ').replace(/\n/g, ' ');
+    return c ? '`' + c.replace(/`/g, '‘') + '`' : '';
+  }
+  const inner = inlineMd(n);
+  const wrap = mark => {
+    const x = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner);
+    return x[2] ? x[1] + mark + x[2] + mark + x[3] : inner;
   };
-  ta.unpreview = () => { if (!pv.hidden) preview(false); };
+  const st = n.style || {};
+  if (st.fontWeight === 'normal' || st.fontWeight === '400') return inner; // Google Docs wraps everything in <b>
+  if (t === 'B' || t === 'STRONG' || (t === 'SPAN' && (st.fontWeight === 'bold' || +st.fontWeight >= 600))) return wrap('**');
+  if (t === 'I' || t === 'EM' || (t === 'SPAN' && st.fontStyle === 'italic')) return wrap('*');
+  if (t === 'S' || t === 'DEL' || t === 'STRIKE') return wrap('~~');
+  if (t === 'SUP') return wrap('^');
+  if (t === 'A') {
+    const href = n.getAttribute('href') || '';
+    if (!SAFE_LINK.test(href) || !inner.trim()) return inner;
+    return inner === href ? href : `[${inner.replace(/\n/g, ' ').replace(/[[\]]/g, '')}](${href.replace(/[()\s]/g, encodeURIComponent)})`;
+  }
+  return inner;
+}
+const inlineMd = el => [...el.childNodes].map(inl).join('');
+// A line's own trailing <br> only ends it
+const lineOf = el => { const s = inlineMd(el); return el.lastChild?.nodeName === 'BR' ? s.replace(/\n$/, '') : s; };
+
+function preText(n) {
+  let s = '';
+  for (const c of n.childNodes) {
+    if (c.nodeType === 3) s += c.data;
+    else if (c.nodeName === 'BR') s += '\n';
+    else if (isBlockEl(c)) s += (s && !s.endsWith('\n') ? '\n' : '') + preText(c) + '\n';
+    else s += preText(c);
+  }
+  return s.replace(/ /g, ' ');
+}
+
+function tableMd(t) {
+  const rows = [...t.querySelectorAll('tr')].map(r => [...r.children].map(c => inlineMd(c).replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|')));
+  if (!rows.length) return '';
+  const n = Math.max(...rows.map(r => r.length));
+  const line = r => `| ${Array.from({length: n}, (_, i) => r[i] || ' ').join(' | ')} |`;
+  return [line(rows[0]), `| ${Array(n).fill('---').join(' | ')} |`, ...rows.slice(1).map(line)].join('\n');
+}
+
+function listMd(list) {
+  const ordered = list.tagName === 'OL';
+  let i = ordered ? (parseInt(list.getAttribute('start'), 10) || 1) : 1;
+  const lines = [];
+  for (const li of list.children) {
+    if (li.tagName === 'UL' || li.tagName === 'OL') { lines.push(...listMd(li).split('\n').map(x => '  ' + x)); continue; }
+    const subs = [...li.children].filter(c => c.tagName === 'UL' || c.tagName === 'OL');
+    const own = document.createElement('div');
+    for (const c of li.childNodes) if (!subs.includes(c)) own.append(c.cloneNode(true));
+    const text = lineOf(own).replace(/\n{2,}/g, '\n').replace(/^\n+|\n+$/g, '').split('\n');
+    const marker = ordered ? `${i++}.` : '-';
+    lines.push(`${marker} ${text[0]}`, ...text.slice(1).map(x => '  ' + x));
+    for (const s of subs) lines.push(...listMd(s).split('\n').map(x => '  ' + x));
+  }
+  return lines.join('\n');
+}
+
+// The blocks of an element: {t, block}; a block gets a blank line around it
+function blockMd(el) {
+  const out = [];
+  let line = null, br = false;
+  const flush = () => {
+    if (line === null) return;
+    if (br) line = line.replace(/\n$/, '');
+    if (!pasting || line.trim()) out.push(...line.split('\n').map(t => ({t})));
+    line = null;
+  };
+  for (const n of el.childNodes) {
+    // An inline wrapper around blocks (Google Docs pastes all in a <b>) only holds them
+    if (n.nodeType === 1 && !isBlockEl(n) && n.tagName !== 'PRE' && [...n.querySelectorAll('*')].some(isBlockEl)) { flush(); out.push(...blockMd(n)); continue; }
+    if (!isBlockEl(n)) {
+      if (n.nodeType === 3 && pasting && !n.data.trim()) continue;
+      line = (line ?? '') + inl(n);
+      br = n.nodeName === 'BR';
+      continue;
+    }
+    flush();
+    const t = n.tagName;
+    if (n.classList.contains('sig')) out.push({t: '-- \n' + joinMd(blockMd(n))});
+    else if (n.classList.contains('table') || t === 'TABLE') { const x = tableMd(n); if (x) out.push({t: x, block: true}); }
+    else if (t === 'UL' || t === 'OL') out.push({t: listMd(n), block: true});
+    else if (t === 'BLOCKQUOTE') out.push({t: joinMd(blockMd(n)).split('\n').map(x => x ? `> ${x}` : '>').join('\n'), block: true});
+    else if (t === 'PRE') out.push({t: '```\n' + preText(n).replace(/\n$/, '') + '\n```', block: true});
+    else if (t === 'HR') out.push({t: '---', block: true});
+    else if (/^H[1-6]$/.test(t)) out.push({t: '#'.repeat(Math.max(1, +t[1] - 2)) + ' ' + lineOf(n).replace(/\n/g, ' ').trim(), block: true});
+    else if ([...n.childNodes].some(isBlockEl)) out.push(...blockMd(n));
+    else {
+      const s = lineOf(n);
+      if (pasting && !s.trim()) continue;
+      if (t === 'P') out.push({t: s, block: true});
+      else out.push(...s.split('\n').map(x => ({t: x})));
+    }
+  }
+  flush();
+  return out;
+}
+
+function joinMd(parts) {
+  const lines = [];
+  parts.forEach((p, i) => {
+    if (p.block && lines.length && lines.at(-1) !== '') lines.push('');
+    lines.push(...p.t.split('\n'));
+    const next = parts[i + 1];
+    if (p.block && next && !(next.t === '' && !next.block)) lines.push('');
+  });
+  return lines.join('\n');
+}
+const toMd = el => joinMd(blockMd(el));
+
+// Puts text at the caret of the box being written in, in either view
+function insertText(ta, text) {
+  if (ta.richInsert && ta.isRich()) return ta.richInsert(text);
+  putText(ta, ta.selectionStart, ta.selectionEnd, text);
+}
+
+const inside = (ed, tag) => {
+  const n = getSelection().anchorNode;
+  const el = (n?.nodeType === 1 ? n : n?.parentElement)?.closest(tag);
+  return el && ed.contains(el) ? el : null;
+};
+
+// The bar's buttons, on the formatting shown
+function formatRich(ta, ed, what, button) {
+  keep(ed);
+  const sel = getSelection().toString();
+  const html = h => document.execCommand('insertHTML', false, h);
+  switch (what) {
+    case 'bold': return document.execCommand('bold');
+    case 'italic': return document.execCommand('italic');
+    case 'strike': return document.execCommand('strikeThrough');
+    case 'sup': return document.execCommand('superscript');
+    case 'ul': return document.execCommand('insertUnorderedList');
+    case 'ol': return document.execCommand('insertOrderedList');
+    case 'quote': return document.execCommand('formatBlock', false, inside(ed, 'blockquote') ? 'div' : 'blockquote');
+    case 'code': {
+      const c = inside(ed, 'code');
+      if (c && !c.closest('pre')) { c.replaceWith(...c.childNodes); ed.dispatchEvent(new Event('input')); return; }
+      if (sel.includes('\n')) return formatRich(ta, ed, 'codeblock');
+      return html(`<code>${esc(sel || 'code')}</code>&#8203;`);
+    }
+    case 'codeblock': return html(`<pre><code>${esc(sel.replace(/\n$/, '') || 'code')}</code></pre><div><br></div>`);
+    case 'table': return html('<div class="table"><table><thead><tr><th>Column 1</th><th>Column 2</th></tr></thead><tbody><tr><td>Cell</td><td>Cell</td></tr></tbody></table></div><div><br></div>');
+    case 'link': return linkPop(ed, button);
+    case 'emoji': return emojiPicker(ta, button);
+    case 'sign': return openSignature(ta);
+  }
+}
+
+// A link: the address for the words chosen, or for a new link
+function linkPop(ed, button) {
+  keep(ed);
+  closeEmoji(false);
+  let pop = $('link-pop');
+  if (!pop) {
+    pop = document.createElement('form');
+    pop.id = 'link-pop';
+    pop.className = 'emoji-pop link-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', 'Link');
+    pop.innerHTML = `<label class="search">${icon('f-link')}<input id="link-url" type="text" inputmode="url" placeholder="https://" aria-label="Link address" autocomplete="off" spellcheck="false"></label>
+      <div class="row"><button type="button" class="plain" id="link-off">Remove link</button><button class="act" id="link-ok">Add link</button></div>`;
+    document.body.append(pop);
+    const close = () => { pop.hidden = true; const e = pop.ed; pop.ed = null; if (e) { e.focus(); restore(e); } };
+    pop.close = close;
+    pop.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+    document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-fmt="link"]')) { pop.hidden = true; pop.ed = null; } });
+    pop.onsubmit = e => {
+      e.preventDefault();
+      let url = $('link-url').value.trim();
+      if (url && !SAFE_LINK.test(url)) url = /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(url) ? 'mailto:' + url : 'https://' + url.replace(/^\/+/, '');
+      const ed = pop.ed;
+      close();
+      if (!ed || !url || /\s/.test(url)) return;
+      const a = inside(ed, 'a');
+      if (a) { a.setAttribute('href', url); ed.dispatchEvent(new Event('input')); }
+      else if (getSelection().isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(url)}">${esc(url)}</a>&#8203;`);
+      else document.execCommand('createLink', false, url);
+    };
+    $('link-off').onclick = () => {
+      const ed = pop.ed;
+      close();
+      const a = ed && inside(ed, 'a');
+      if (!a) return;
+      const r = document.createRange();
+      r.selectNodeContents(a);
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+      document.execCommand('unlink');
+    };
+  }
+  if (!pop.hidden && pop.ed === ed) return pop.close();
+  const a = inside(ed, 'a');
+  pop.ed = ed;
+  $('link-url').value = a ? a.getAttribute('href') : '';
+  $('link-off').hidden = !a;
+  $('link-ok').textContent = a ? 'Change link' : 'Add link';
+  pop.hidden = false;
+  const r = (button || ed).getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
+  pop.style.top = `${r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4}px`;
+  $('link-url').focus();
+}
+
+// Where the caret was in each editable view, for what's put in from outside
+document.addEventListener('selectionchange', () => {
+  const s = getSelection();
+  if (!s.rangeCount) return;
+  const n = s.anchorNode, ed = (n?.nodeType === 1 ? n : n?.parentElement)?.closest?.('.rich');
+  if (ed) ed.saved = s.getRangeAt(0).cloneRange();
+});
+// Keeps where the caret is now, before something else takes the focus
+function keep(ed) {
+  const s = getSelection();
+  if (s.rangeCount && ed.contains(s.anchorNode)) ed.saved = s.getRangeAt(0).cloneRange();
+}
+function restore(ed) {
+  if (!ed.saved || !ed.contains(ed.saved.startContainer)) return;
+  getSelection().removeAllRanges();
+  getSelection().addRange(ed.saved);
+}
+
+// Wires a bar to its text box: the formatting shown, which writes the
+// Markdown into the box, or the Markdown itself, with the bar's buttons,
+// Ctrl+B/I/K and lists that go on with Enter in both
+function wireFmt(bar, ta) {
+  document.execCommand('defaultParagraphSeparator', false, 'div');
+  document.execCommand('styleWithCSS', false, false);
+  const ed = document.createElement('div');
+  ed.className = 'rich md';
+  ed.contentEditable = 'true';
+  ed.setAttribute('role', 'textbox');
+  ed.setAttribute('aria-multiline', 'true');
+  ed.setAttribute('aria-label', ta.getAttribute('aria-label') || 'Message');
+  if (ta.placeholder) ed.dataset.placeholder = ta.placeholder;
+  ta.after(ed);
+  ta.classList.add('src');
+  const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  let writing = false;
+  const draw = () => {
+    const v = own.get.call(ta);
+    ed.innerHTML = v.trim() ? md(v, 0, true) : '';
+  };
+  // Whatever sets the box's text, the view shows it
+  Object.defineProperty(ta, 'value', {configurable: true, get() { return own.get.call(ta); }, set(v) { own.set.call(ta, v); if (!writing) draw(); }});
+  ed.addEventListener('input', () => {
+    writing = true;
+    own.set.call(ta, toMd(ed));
+    writing = false;
+    ta.dispatchEvent(new Event('input', {bubbles: true}));
+  });
+  const focusBox = HTMLTextAreaElement.prototype.focus;
+  ta.isRich = () => !ed.hidden;
+  ta.focus = o => ed.hidden ? focusBox.call(ta, o) : ed.focus(o);
+  ta.richInsert = text => { ed.focus(); restore(ed); document.execCommand('insertText', false, text); };
+  const button = bar.querySelector('[data-fmt="source"]');
+  const source = (on, focus = true) => {
+    ed.hidden = on;
+    ta.hidden = !on;
+    button.classList.toggle('on', on);
+    button.setAttribute('aria-pressed', on);
+    button.title = on ? 'Show the formatting' : 'Show the Markdown';
+    if (!on) draw();
+    if (focus) ta.focus();
+  };
+  source(localStorage.getItem('ona-markdown') === '1', false);
+  draw();
   bar.onmousedown = e => { if (e.target.closest('[data-fmt]')) e.preventDefault(); }; // keeps the selection
   bar.onclick = e => {
     const b = e.target.closest('[data-fmt]');
     if (!b || b.disabled) return;
-    if (b.dataset.fmt === 'preview') return preview(pv.hidden);
-    format(ta, b.dataset.fmt, b);
+    if (b.dataset.fmt === 'source') {
+      const on = !ed.hidden;
+      localStorage.setItem('ona-markdown', on ? '1' : '');
+      return source(on);
+    }
+    if (ed.hidden) return format(ta, b.dataset.fmt, b);
+    if (document.activeElement !== ed) { ed.focus(); restore(ed); }
+    formatRich(ta, ed, b.dataset.fmt, b);
   };
+  ed.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'k') { e.preventDefault(); linkPop(ed, bar.querySelector('[data-fmt="link"]')); }
+  });
+  // What's pasted keeps its formatting as Markdown has it, and nothing else
+  ed.addEventListener('paste', e => {
+    const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
+    e.preventDefault();
+    if (!html) return document.execCommand('insertText', false, text);
+    pasting = true;
+    let m;
+    try { m = toMd(new DOMParser().parseFromString(html, 'text/html').body).replace(/^\n+|\n+$/g, ''); }
+    finally { pasting = false; }
+    if (!m.includes('\n')) document.execCommand('insertHTML', false, mdInline(m) || esc(text));
+    else document.execCommand('insertHTML', false, md(m, 1, true));
+  });
   ta.addEventListener('keydown', e => {
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (k === 'b' || k === 'i' || k === 'k')) {
@@ -1266,11 +1586,12 @@ function emojiPicker(ta, button) {
     pop.onclick = e => {
       const b = e.target.closest('button');
       if (!b || !emojiFor) return;
-      putText(emojiFor, emojiFor.selectionStart, emojiFor.selectionEnd, b.textContent);
+      insertText(emojiFor, b.textContent);
       closeEmoji();
     };
     pop.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); closeEmoji(); } };
     document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-fmt="emoji"]')) closeEmoji(false); });
+    if ($('link-pop')) $('link-pop').hidden = true;
     pop.hidden = true;
   }
   if (!pop.hidden && emojiFor === ta) return closeEmoji();
@@ -1358,7 +1679,6 @@ function openSignature(ta) {
     };
   }
   back.for = ta || null;
-  $('sig-text').unpreview();
   $('sig-text').value = S.signature || '';
   $('sig-result').textContent = '';
   back.hidden = false;
@@ -1427,7 +1747,6 @@ async function openDraft(id) {
   $('c-to').value = d.to;
   $('c-subject').value = d.subject || '';
   $('c-text').value = d.text;
-  $('c-text').unpreview();
   composeFiles.set(d.files);
   openCompose();
 }
@@ -1438,7 +1757,6 @@ function clearCompose() {
   $('c-to').value = $('c-subject').value = $('c-text').value = '';
   $('c-saved').textContent = $('c-result').textContent = '';
   composeFiles.set([]);
-  $('c-text').unpreview();
 }
 
 // Changes marks at once on the page, then on the server
@@ -1802,7 +2120,7 @@ function openCompose() {
   $('c-result').textContent = '';
   // A new message gets the signature; a draft keeps what it has
   if (!composeSaver.id) addSignature($('c-text'));
-  if ($('c-to').value) { $('c-text').unpreview(); $('c-text').focus(); }
+  if ($('c-to').value) $('c-text').focus();
   else $('c-to').focus();
 }
 
@@ -2039,7 +2357,6 @@ function renderReading(all) {
       const saver = replySaver;
       showForm(false);
       $('reply-text').value = '';
-      $('reply-text').unpreview();
       replyFiles.set([]);
       $('reply-result').innerHTML = '<span class="saved" id="reply-saved" role="status"></span>';
       replySaver = draftSaver('', showReply);
@@ -2062,7 +2379,6 @@ function renderReading(all) {
         replySaver = draftSaver('', showReply);
         showForm(false);
         $('reply-text').value = '';
-        $('reply-text').unpreview();
         replyFiles.set([]);
         $('reply-result').innerHTML = '<span class="saved" id="reply-saved" role="status"></span>';
         render();
@@ -2166,7 +2482,7 @@ async function emptyTrash() {
 document.addEventListener('keydown', e => {
   if (!S?.connected || built !== 'app' || e.ctrlKey || e.metaKey || e.altKey) return;
   const el = document.activeElement;
-  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {
     if (e.key === 'Escape') el.blur();
     return;
   }

@@ -71,12 +71,16 @@ never your key) and reconnects after a restart. Then:
   over the mail Ona has already opened.
 - **Formatting.** A bar over every message being written: bold, italic,
   strikethrough, superscript, links, bulleted and numbered lists, quotes,
-  code, code blocks, tables, emoji (with a search by name), and a preview. It writes Markdown, so
-  the message stays plain text, as NIP-17 expects: other Nostr apps show the
-  marks (many render them), and Ona shows the formatting. `Ctrl+B`, `Ctrl+I`
-  and `Ctrl+K` work too, and a list goes on when you press Enter. Ona reads
-  only that Markdown: everything else is escaped, and links go only to
-  `https://`, `http://`, `mailto:` and `nostr:` addresses, opening outside.
+  code, code blocks, tables, and emoji (with a search by name). What you
+  write shows formatted as you write it, as in other mail apps, and the
+  bar's last button shows the Markdown underneath, to read or write in
+  (Ona remembers which you prefer). Either way the message is sent as
+  Markdown, so it stays plain text, as NIP-17 expects: other Nostr apps
+  show the marks (many render them), and Ona shows the formatting.
+  `Ctrl+B`, `Ctrl+I` and `Ctrl+K` work too. What you paste keeps only the
+  formatting Markdown has. Ona reads only that Markdown: everything else is
+  escaped, and links go only to `https://`, `http://`, `mailto:` and
+  `nostr:` addresses, opening outside.
 - **Signature.** Written once (Signature, in the sidebar or on the
   formatting bar), added to the end of every new message and reply after a
   `-- ` line, as in email, where it can still be changed. It's kept with the
