@@ -71,7 +71,8 @@ never your key) and reconnects after a restart. Then:
   over the mail Ona has already opened.
 - **Formatting.** A bar over every message being written: bold, italic,
   strikethrough, superscript, links, bulleted and numbered lists, quotes,
-  code, code blocks, tables, and emoji (with a search by name). What you
+  code, code blocks, tables, and emoji: all of them, every standard emoji
+  and country flag, with a search by name. What you
   write shows formatted as you write it, as in other mail apps, and the
   bar's last button shows the Markdown underneath, to read or write in
   (Ona remembers which you prefer). Either way the message is sent as

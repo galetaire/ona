@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.25"
+version: "0.2.26"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,10 +33,9 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  What you write shows formatted as you write it: bold as bold, a list as a
-  list, instead of Markdown marks. The bar's last button now shows the
-  Markdown, to read or edit it. Messages are still sent as Markdown, and
-  pasting keeps only the formatting Markdown has.
+  The emoji picker has every standard emoji, 1,841 of them with all the
+  country flags, each with its name: the search finds any of them, and
+  scrolling down reaches the rest.
 
 dependencies: []
 path: ""
