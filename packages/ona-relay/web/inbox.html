@@ -155,7 +155,7 @@ function themeToggle(button) {
   .toolbar .icon-btn.on svg { fill: var(--orange); stroke: var(--orange); }
   .back { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--ink); font-size: 15px; padding: 7px 12px 7px 6px; border-radius: 8px; }
   .back:hover { background: var(--select); }
-  .read-head, .mails, .replybox, .profile, .facts { width: 100%; max-width: 1120px; }
+  .read-head, .mails, .replybox, .profile, .facts { width: 100%; }
   .read-head { padding: 24px 28px 6px; display: flex; gap: 12px; align-items: flex-start; }
   .read-head h2 { margin: 0; font-size: 27px; line-height: 1.25; letter-spacing: -0.015em; flex: 1; overflow-wrap: anywhere; }
   .mails { padding: 14px 28px 0; display: flex; flex-direction: column; gap: 14px; }
@@ -168,7 +168,7 @@ function themeToggle(button) {
   .mail header .from { font-weight: 650; overflow-wrap: anywhere; }
   .mail header .to, .mail header .date { color: var(--muted); font-size: 13.5px; }
   .mail header .date { grid-row: 1 / 3; grid-column: 3; align-self: start; white-space: nowrap; }
-  .mail .body { margin: 20px 0 2px; max-width: 76ch; font-size: 15.5px; }
+  .mail .body { margin: 20px 0 2px; font-size: 15.5px; }
   .mail .new-subject { margin: 16px 0 0; font-weight: 650; }
   .request { margin: 4px 28px 8px; max-width: 820px; padding: 12px 16px; border-radius: 12px; background: var(--warn); border-left: 3px solid var(--orange); font-size: 14px; }
   .request .row { margin-top: 10px; }
@@ -196,7 +196,7 @@ function themeToggle(button) {
   .compose .bar .saved { margin-left: auto; margin-right: 8px; font-size: 12.5px; color: var(--muted); }
   .replybox .saved { font-size: 12.5px; color: var(--muted); }
   .compose h2 { margin: 0; padding: 24px 28px 14px; font-size: 27px; line-height: 1.25; letter-spacing: -0.015em; }
-  .compose form { display: flex; flex-direction: column; flex: 1 0 auto; min-height: 380px; width: calc(100% - 56px); max-width: 1064px; margin: 0 28px 28px; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; }
+  .compose form { display: flex; flex-direction: column; flex: 1 0 auto; min-height: 380px; width: calc(100% - 56px); margin: 0 28px 28px; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; }
   .compose .field:first-child { border-radius: 12px 12px 0 0; }
   .field { display: flex; align-items: baseline; gap: 10px; border-bottom: 1px solid var(--line); padding: 8px 16px; position: relative; }
   /* People you know, as you type in To */
