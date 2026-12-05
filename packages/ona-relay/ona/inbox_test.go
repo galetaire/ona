@@ -923,6 +923,9 @@ func TestFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		in.UseSigner(signerFor(t, k))
+		if _, err := in.SetAddress(context.Background(), map[string]string{me.pk: "me@test", friend.pk: "friend@test"}[k.pk]); err != nil {
+			t.Fatal(err)
+		}
 		return in
 	}
 

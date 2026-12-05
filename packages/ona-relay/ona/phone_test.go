@@ -86,6 +86,9 @@ func TestPhoneInbox(t *testing.T) {
 	}
 
 	// The phone sends: the friend gets it, and the Umbrel has your copy
+	if _, err := phone.SetAddress(ctx, "mine"); err != nil {
+		t.Fatal(err)
+	}
 	res, err := phone.Send(ctx, SendRequest{To: "friend", Subject: "plans", Text: "from my phone", ReplyTo: ids[0]})
 	if err != nil || !res.Delivered {
 		t.Fatalf("send: %+v %v", res, err)

@@ -170,7 +170,7 @@ type Inbox struct {
 	lastLocal    time.Time
 	lastRemote   time.Time
 	refreshDone  chan struct{}
-	namesTried   map[string]int64 // sender, or "sender address" -> when it was tried (naming.go)
+	checks       map[string]senderCheck // sender -> how their name was last checked (naming.go)
 }
 
 // NewInbox: the inbox kept in dataDir (inbox.json), resolving addresses
@@ -395,6 +395,7 @@ func (in *Inbox) NameContact(ctx context.Context, pubkey, address string) (Resol
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	in.state.Contacts[pubkey] = res.Address
+	in.noted(pubkey)
 	return res, in.saveState()
 }
 
@@ -579,7 +580,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 		in.mu.Unlock()
 	}
 	in.saveCache(signer)
-	in.nameSenders(ctx, signer)
+	in.checkSenders(ctx, signer)
 	in.publishState(ctx, signer)
 }
 
@@ -634,7 +635,10 @@ type InboxStatus struct {
 	Blocked map[string]bool `json:"blocked"`
 	// Senders you accepted out of Requests -> when
 	Accepted map[string]int64 `json:"accepted"`
-	Messages []Message        `json:"messages"`
+	// Senders without a name that names their key, whose mail waits in
+	// Unverified -> why ("" while it's being checked)
+	Unverified map[string]string `json:"unverified"`
+	Messages   []Message         `json:"messages"`
 }
 
 func (in *Inbox) Status() InboxStatus {
@@ -642,7 +646,7 @@ func (in *Inbox) Status() InboxStatus {
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address, Signature: in.state.Signature,
 		Refreshing: in.refreshing, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
-		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
+		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Unverified: map[string]string{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}
@@ -654,6 +658,7 @@ func (in *Inbox) Status() InboxStatus {
 		s.Npub, _ = nip19.EncodePublicKey(s.PubKey)
 		s.IsOwner = in.home.IsOwner(s.PubKey)
 		s.Known = in.knownSenders(s.PubKey)
+		s.Unverified = in.unverified(s.PubKey)
 		for k := range in.state.Blocked {
 			s.Blocked[k] = true
 		}
@@ -737,22 +742,28 @@ func splitTargets(text string) []string {
 	return out
 }
 
+// findRecipient: Ona writes only to Handshake names, so a key (an npub or
+// hex) only by the name it has, which must still name it.
 func (in *Inbox) findRecipient(ctx context.Context, target string) (recipient, error) {
-	if key, err := bareKey(target); err != nil {
+	key, err := bareKey(target)
+	if err != nil {
 		return recipient{}, err
-	} else if key != "" {
-		inbox := inboxList(ctx, key, defaultRelays)
-		r := recipient{label: shortKey(key), pubkey: key, inbox: inbox, source: "their kind 10050 list"}
+	}
+	if key != "" {
 		in.mu.Lock()
-		if name := in.state.Contacts[key]; name != "" {
-			r.label = name
-		}
+		name := in.state.Contacts[key]
 		in.mu.Unlock()
-		return r, nil
+		if name == "" {
+			return recipient{}, fmt.Errorf("%s has no Handshake name that Ona knows of, and Ona writes only to names. Write to their address, such as hola@galetaire.", shortKey(key))
+		}
+		target = name
 	}
 	res := Resolve(ctx, in.lookup, target)
 	if !res.OK {
 		return recipient{}, fmt.Errorf("%s: %s", strings.TrimSpace(target), res.Reason)
+	}
+	if key != "" && res.PubKey != key {
+		return recipient{}, fmt.Errorf("%s now names another key (%s), not %s, so Ona won't write to it.", res.Address, shortKey(res.PubKey), shortKey(key))
 	}
 	r := recipient{label: res.Address, address: res.Address, pubkey: res.PubKey, inbox: res.Inbox, source: "their name's record (DNSSEC)"}
 	if len(r.inbox) == 0 {
@@ -847,6 +858,10 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 	if len(targets) == 0 {
 		return SendResult{}, errors.New("who to? Give an address such as hola@galetaire")
 	}
+	address, err := in.ownName(ctx, me)
+	if err != nil {
+		return SendResult{}, err
+	}
 	var recipients []recipient
 	for _, t := range targets {
 		r, err := in.findRecipient(ctx, t)
@@ -871,7 +886,6 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 	// that show them apart still keep them together
 	subject, at := strings.TrimSpace(req.Subject), nostr.Now()
 	// Your address goes in each, so Ona on the other side can name you
-	address := in.sendingAddress(me)
 	var rumors []nostr.Event
 	parent := req.ReplyTo
 	if strings.TrimSpace(req.Text) != "" {
@@ -960,14 +974,13 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 			}
 		}
 		result.Deliveries = append(result.Deliveries, d)
-		if r.address != "" {
-			in.mu.Lock()
-			if in.state.Contacts[r.pubkey] != r.address {
-				in.state.Contacts[r.pubkey] = r.address
-				in.saveState()
-			}
-			in.mu.Unlock()
+		in.mu.Lock()
+		if in.state.Contacts[r.pubkey] != r.address {
+			in.state.Contacts[r.pubkey] = r.address
+			in.saveState()
 		}
+		in.noted(r.pubkey)
+		in.mu.Unlock()
 	}
 	result.Deliveries = append([]Delivery{self}, result.Deliveries...)
 	if result.Delivered && req.Draft != "" {
@@ -976,6 +989,32 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		}
 	}
 	return result, nil
+}
+
+// ownName: your address, checked now (with DNSSEC): Ona sends only from a
+// name whose record has the key you sign with.
+func (in *Inbox) ownName(ctx context.Context, me string) (string, error) {
+	in.mu.Lock()
+	address := in.state.Address
+	in.mu.Unlock()
+	if address == "" {
+		return "", errNoName
+	}
+	res := Resolve(ctx, in.lookup, address)
+	in.mu.Lock()
+	if in.state.Address == address {
+		in.selfCheck = &res
+	}
+	in.mu.Unlock()
+	switch {
+	case res.OK && res.PubKey == me:
+		return res.Address, nil
+	case res.OK:
+		return "", fmt.Errorf("your address %s now names another key (%s), not the one you sign with, so Ona won't send from it", res.Address, shortKey(res.PubKey))
+	case transientLookup(res.Code):
+		return "", fmt.Errorf("couldn't check your address %s just now, and Ona sends only from a name it has checked: %s", address, res.Reason)
+	}
+	return "", fmt.Errorf("your address %s doesn't work now, so Ona won't send from it: %s", address, res.Reason)
 }
 
 func containsRecipient(list []recipient, pubkey string) bool {

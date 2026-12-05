@@ -91,6 +91,7 @@ function themeToggle(button) {
   .list-head .search { margin: 0 0 0 auto; width: min(380px, 50%); }
   .notice { margin: 0 24px 10px; padding: 9px 12px; background: var(--warn); border-left: 3px solid var(--orange); border-radius: 6px; font-size: 13.5px; }
   .notice a { color: inherit; font-weight: 600; }
+  .compose .notice { margin: 0 0 12px; }
   .search { display: flex; align-items: center; gap: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; color: var(--muted); }
   .search:focus-within { border-color: var(--sky); }
   .search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--ink); }
@@ -418,6 +419,7 @@ const ICONS = {
   draft: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h4"/>',
   requests: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/>',
   accept: '<path d="m5 12 5 5L20 7"/>',
+  unverified: '<path d="M12 3 4 6v6c0 4.6 3.4 8 8 9 4.6-1 8-4.4 8-9V6z"/><path d="M9.7 9.5a2.4 2.4 0 0 1 4.6.9c0 1.6-2.3 2-2.3 3.4M12 16.8v.2"/>',
   clip: '<path d="m20.5 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/>',
   file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
   forward: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0-6 6v4"/>',
@@ -509,13 +511,18 @@ const title = t => t.people[0] === S.pubkey ? 'Me' : t.people.map(nameOf).join('
 // ---------- folders ----------
 // Each message's folder (archive or trash), read and starred marks are kept
 // on the server (marks.go), so every device sees the same.
-const FOLDERS = {inbox: 'Inbox', requests: 'Requests', starred: 'Starred', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', people: 'People', search: 'Search'};
+const FOLDERS = {inbox: 'Inbox', requests: 'Requests', unverified: 'Unverified', starred: 'Starred', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', people: 'People', search: 'Search'};
 const mk = m => S.marks[m.id] || {};
 const fromOthers = m => m.from !== S.pubkey;
 // Requests: conversations where nobody you know has written, neither you
 // nor anyone you've written to or accepted (the server works that out)
 const isRequest = t => !t.messages.some(m => !fromOthers(m) || S.known?.[m.from]);
 const strangers = t => [...new Set(t.messages.filter(fromOthers).map(m => m.from))];
+// Unverified: mail from senders without a Handshake name whose record has
+// their key. It shows nowhere else, and can't be answered (the server checks
+// the names: S.unverified says why, or '' while it's checking)
+const held = m => fromOthers(m) && !!S.unverified && m.from in S.unverified;
+const heldFrom = list => [...new Set(list.filter(held).map(m => m.from))];
 // The messages of t that show in folder, or null when t isn't in it. Trash
 // shows a conversation's deleted messages; every other folder the rest. A
 // new message in an archived conversation brings it back to the Inbox.
@@ -524,7 +531,11 @@ function shown(t, folder) {
     const gone = t.messages.filter(m => mk(m).folder === 'trash');
     return gone.length ? gone : null;
   }
-  const live = t.messages.filter(m => mk(m).folder !== 'trash');
+  if (folder === 'unverified') {
+    const waiting = t.messages.filter(m => held(m) && mk(m).folder !== 'trash');
+    return waiting.length ? waiting : null;
+  }
+  const live = t.messages.filter(m => mk(m).folder !== 'trash' && !held(m));
   if (folder === 'search') return live.length && matches(t, live) ? live : null;
   if (folder === 'drafts' || folder === 'people') return null; // not conversations
   const inInbox = live.some(m => fromOthers(m) && !mk(m).folder);
@@ -682,9 +693,9 @@ function everyone() {
   const keys = new Set([...Object.keys(S.contacts || {}), ...Object.keys(S.known || {}), ...Object.keys(S.accepted || {}), ...Object.keys(S.blocked || {}), ...last.keys()]);
   keys.delete(S.pubkey);
   return [...keys].map(k => ({key: k, name: nameOf(k), target: targetOf(k), at: last.get(k) || 0, convs: convs.get(k) || 0, wrote: wrote.has(k),
-    status: S.blocked?.[k] ? 'blocked' : S.known?.[k] ? 'known' : 'request'})).sort((a, b) => b.at - a.at);
+    status: S.blocked?.[k] ? 'blocked' : k in (S.unverified || {}) ? 'unverified' : S.known?.[k] ? 'known' : 'request'})).sort((a, b) => b.at - a.at);
 }
-const GROUPS = {known: 'People you know', request: 'Waiting in Requests', blocked: 'Blocked'};
+const GROUPS = {known: 'People you know', request: 'Waiting in Requests', unverified: 'Without a confirmed name', blocked: 'Blocked'};
 function peopleRows() {
   const words = fold(V.query).split(/\s+/).filter(Boolean);
   const list = everyone().filter(p => words.every(w => fold(`${p.name} ${p.target} ${toNpub(p.key)}`).includes(w)));
@@ -703,23 +714,25 @@ function renderPerson(key) {
   if (!p) { closeThread(); return; }
   const named = known(key), date = at => new Date(at * 1000).toLocaleDateString([], {day: 'numeric', month: 'long', year: 'numeric'});
   const how = p.status === 'blocked' ? "You blocked them: their mail goes to Trash, which deletes it after 30 days."
+    : p.status === 'unverified' ? `Ona couldn't confirm a Handshake name for them, so their mail waits in Unverified. ${S.unverified[key] || 'Checking their name…'}`
     : p.wrote ? "You've written to them, so their mail goes to your Inbox."
     : S.accepted?.[key] ? `You accepted them on ${date(S.accepted[key])}, so their mail goes to your Inbox.`
     : "You haven't written to them or accepted them, so their mail waits in Requests.";
-  const acts = [`<button class="act" data-do="write">${icon('write')}<span>Write</span></button>`];
+  const acts = named ? [`<button class="act" data-do="write">${icon('write')}<span>Write</span></button>`] : [];
+  if (p.status === 'unverified') acts.push(`<button class="plain" data-do="recheck">${icon('refresh')} Check again</button>`);
   if (p.convs) acts.push(`<button class="plain" data-do="find">${icon('search')} Their conversations</button>`);
   if (p.status === 'request') acts.push(`<button class="plain" data-do="accept">${icon('accept')} Accept</button>`);
   if (p.status === 'known' && S.accepted?.[key] && !p.wrote) acts.push(`<button class="plain" data-do="unaccept">${icon('requests')} Move to Requests</button>`);
   acts.push(p.status === 'blocked' ? `<button class="plain" data-do="unblock">${icon('block')} Unblock</button>` : `<button class="plain" data-do="block">${icon('block')} Block</button>`);
   const html = `<div class="toolbar"><button class="back" id="back" aria-label="Back to ${esc(FOLDERS[V.folder])}" title="Back to the list (u)">${icon('back')}<span>${esc(FOLDERS[V.folder])}</span></button></div>
     <div class="profile">${avatar(key)}<div><h2>${esc(p.name)}</h2>
-      <p class="muted">${named ? `${esc(named)}: checked against its _nostr record, with DNSSEC.` : 'Known only by their key.'}</p></div></div>
+      <p class="muted">${named ? `${esc(named)}: checked against its _nostr record, with DNSSEC.` : 'Known only by their key, so Ona can\'t write to them.'}</p></div></div>
     <div class="facts">
       <p>${esc(how)}</p>
       <p class="muted">${p.convs ? `${p.convs} conversation${p.convs > 1 ? 's' : ''}, the last on ${esc(when(p.at, true))}.` : 'No conversations yet.'}</p>
       <p class="mono" title="Their public key">${esc(toNpub(key))}</p>
       <div class="row">${acts.join('')}</div>
-      ${named ? `<p class="muted small">If ${esc(named)} stops naming this key, Ona stops showing the name. <button class="link" data-do="forget">Forget the name</button></p>`
+      ${named ? `<p class="muted small">Ona checks it every day: if ${esc(named)} stops naming this key, their mail goes to Unverified.</p>`
         : `<form class="check" id="p-check"><span>Their address, if you know it:</span><input placeholder="hola@their-name" autocomplete="off" spellcheck="false" aria-label="Their address"><button class="plain">Check</button></form>`}
     </div>`;
   if (read.dataset.key === `person:${key}` && read.dataset.html === html) return;
@@ -734,7 +747,7 @@ function renderPerson(key) {
     unaccept: async () => { try { S = await api('POST', 'api/inbox/accept', {keys: [key], accept: false}); render(); toast(`${p.name}'s mail goes to Requests again.`); } catch (e) { toast(e.message); } },
     block: () => block([key]),
     unblock: () => unblock([key]),
-    forget: async () => { try { S = await api('POST', 'api/inbox/contacts', {pubkey: key, address: ''}); render(); toast('Name forgotten.'); } catch (e) { toast(e.message); } },
+    recheck: () => recheck([key]),
   };
   for (const b of read.querySelectorAll('[data-do]')) b.onclick = () => run[b.dataset.do]();
   if ($('p-check')) $('p-check').onsubmit = async e => {
@@ -751,7 +764,7 @@ function people() {
   const last = new Map();
   for (const m of S.messages) for (const p of [m.from, ...m.to]) last.set(p, Math.max(last.get(p) || 0, m.createdAt));
   const keys = new Set([...Object.keys(S.contacts || {}), ...Object.keys(S.known || {})]);
-  return [...keys].filter(k => k !== S.pubkey && !S.blocked?.[k])
+  return [...keys].filter(k => k !== S.pubkey && !S.blocked?.[k] && known(k))
     .map(k => ({key: k, target: targetOf(k), name: nameOf(k), at: last.get(k) || 0}))
     .sort((a, b) => b.at - a.at);
 }
@@ -3485,6 +3498,13 @@ function move(folder, text) {
 // The actions for the open conversation, for the toolbar and the keys
 function actionsFor(t, list) {
   if (V.folder === 'trash') return [{id: 'restore', label: 'Move out of Trash', icon: 'restore', run: () => move('inbox', 'Moved out of Trash.')}];
+  if (V.folder === 'unverified') {
+    const them = heldFrom(list).filter(k => !S.blocked?.[k]);
+    const acts = [{id: 'recheck', label: 'Check their name again', icon: 'refresh', run: () => recheck(heldFrom(list))},
+      {id: 'trash', label: 'Delete', key: '#', icon: 'trash', run: () => move('trash', 'Moved to Trash.')}];
+    if (them.length) acts.push({id: 'block', label: `Block ${them.map(nameOf).join(', ')}`, icon: 'block', run: () => block(them)});
+    return acts;
+  }
   const acts = [];
   if (shown(t, 'requests')) acts.push({id: 'accept', label: 'Accept', key: 'a', icon: 'accept', run: () => accept(t)});
   if (shown(t, 'inbox')) acts.push({id: 'archive', label: 'Archive', key: 'e', icon: 'archive', run: () => move('archive', 'Archived.')});
@@ -3542,6 +3562,17 @@ function forward(m, list) {
   composeSaver.changed(composeNow());
 }
 
+// Checks the senders' names again; their mail leaves Unverified once one is confirmed
+async function recheck(keys) {
+  if (!keys.length) return;
+  try {
+    S = await api('POST', 'api/inbox/recheck', {keys});
+    render();
+    toast(keys.length > 1 ? 'Checking their names again…' : `Checking ${nameOf(keys[0])}'s name again…`);
+    setTimeout(async () => { try { S = await api('GET', 'api/inbox'); render(); } catch {} }, 2500);
+  } catch (e) { toast(e.message); }
+}
+
 // Accepts everyone who wrote in t: their mail moves to the Inbox, now and later
 async function accept(t) {
   const keys = strangers(t);
@@ -3594,10 +3625,11 @@ function render() {
   const all = threads();
   moveOldReads(all);
   // An open conversation follows its sender between Requests and the Inbox
-  // (on Accept, a reply, or Undo)
-  const other = {inbox: 'requests', requests: 'inbox'}[V.folder];
-  const t = other && V.thread && all.find(x => x.key === V.thread);
-  if (t && !shown(t, V.folder) && shown(t, other)) V.folder = other;
+  // (on Accept, a reply, or Undo), and out of Unverified once their name is confirmed
+  const others = {inbox: ['requests'], requests: ['inbox'], unverified: ['requests', 'inbox']}[V.folder];
+  const t = others && V.thread && all.find(x => x.key === V.thread);
+  const to = t && !shown(t, V.folder) && others.find(f => shown(t, f));
+  if (to) V.folder = to;
   // Opening a conversation reads it
   const open = current();
   if (open && unreadIn(open.list).length) setMarks(unreadIn(open.list), {read: true}, false);
@@ -3605,6 +3637,8 @@ function render() {
   $('n-inbox').textContent = unread || '';
   const asking = all.filter(t => { const list = shown(t, 'requests'); return list && unreadIn(list).length; }).length;
   $('n-requests').textContent = asking || '';
+  const waiting = all.filter(t => { const list = shown(t, 'unverified'); return list && unreadIn(list).length; }).length;
+  $('n-unverified').textContent = waiting || '';
   $('n-drafts').textContent = S.drafts?.length || '';
   for (const b of document.querySelectorAll('.folder[data-folder]')) b.classList.toggle('on', b.dataset.folder === V.folder);
   renderList(all);
@@ -3723,6 +3757,7 @@ function buildApp() {
       <div class="folders">
         <button class="folder" data-folder="inbox" aria-label="Inbox">${icon('inbox')}<span class="label">Inbox</span><span class="n" id="n-inbox"></span></button>
         <button class="folder" data-folder="requests" aria-label="Requests">${icon('requests')}<span class="label">Requests</span><span class="n" id="n-requests"></span></button>
+        <button class="folder" data-folder="unverified" aria-label="Unverified">${icon('unverified')}<span class="label">Unverified</span><span class="n" id="n-unverified"></span></button>
         <button class="folder" data-folder="starred" aria-label="Starred">${icon('star')}<span class="label">Starred</span></button>
         <button class="folder" data-folder="sent" aria-label="Sent">${icon('sent')}<span class="label">Sent</span></button>
         <button class="folder" data-folder="drafts" aria-label="Drafts">${icon('draft')}<span class="label">Drafts</span><span class="n" id="n-drafts"></span></button>
@@ -3746,9 +3781,10 @@ function buildApp() {
   <section class="compose" id="compose" aria-label="New message" hidden>
     <div class="toolbar bar"><button class="back" id="compose-close" title="Save the draft and go back (Esc)">${icon('back')}<span id="compose-back">Inbox</span></button><span class="saved" id="c-saved" role="status"></span></div>
     <h2>New message</h2>
+    <div class="notice" id="c-gate" hidden>Ona sends only from your Handshake name. <a href="#" data-do="address">Add your address</a> to send; until then, what you write is kept as a draft.</div>
     <form id="compose-form">
       <div class="field"><label for="c-to">To</label><input id="c-to" autocomplete="off" spellcheck="false" placeholder="hola@galetaire"></div>
-      <div class="hint">Handshake addresses or npubs, separated by commas.</div>
+      <div class="hint">Handshake addresses, separated by commas. Ona writes only to names.</div>
       <div class="field"><label for="c-subject">Subject</label><input id="c-subject" autocomplete="off"></div>
       ${fmtBar()}<textarea id="c-text" aria-label="Message"></textarea>
       <div class="attached" id="c-files"></div>
@@ -3770,6 +3806,7 @@ function buildApp() {
   wireAttach($('c-attach'), $('c-file'), $('compose'), composeFiles);
   // Going back keeps the draft; the bin deletes it
   $('compose-close').onclick = leaveCompose;
+  $('c-gate').querySelector('a').onclick = e => { e.preventDefault(); askAddress(); };
   $('c-discard').onclick = async () => {
     const saver = composeSaver;
     $('compose').hidden = true;
@@ -3809,6 +3846,7 @@ function openCompose() {
   $('compose').hidden = false;
   $('compose').scrollTop = 0;
   $('c-result').textContent = '';
+  $('c-gate').hidden = !!S.address;
   // A new message gets the signature; a draft keeps what it has
   if (!composeSaver.id) addSignature($('c-text'));
   if ($('c-to').value) $('c-text').focus();
@@ -3862,11 +3900,13 @@ function bulkActions(rows) {
   if (V.folder === 'trash') return [{id: 'restore', label: 'Move out of Trash', icon: 'restore', run: () => moveAll(rows, 'inbox', `Moved ${n} out of Trash.`)}];
   const acts = [];
   if (V.folder === 'archive') acts.push({id: 'inbox', label: 'Move to Inbox', icon: 'inbox', run: () => moveAll(rows, 'inbox', `Moved ${n} to the Inbox.`)});
+  else if (V.folder === 'unverified') acts.push({id: 'recheck', label: 'Check their names again', icon: 'refresh', run: () => { V.picked.clear(); recheck([...new Set(rows.flatMap(r => heldFrom(r.list)))]); }});
   else if (V.folder !== 'requests') acts.push({id: 'archive', label: 'Archive', icon: 'archive', run: () => moveAll(rows, 'archive', `Archived ${n}.`)});
   acts.push({id: 'trash', label: 'Delete', icon: 'trash', run: () => moveAll(rows, 'trash', `Moved ${n} to Trash.`)});
   if (unread) acts.push({id: 'read', label: 'Mark as read', icon: 'read', run: () => { V.picked.clear(); setMarks(rows.flatMap(r => unreadIn(r.list)), {read: true}); }});
   const received = rows.map(r => lastReceived(r.list)).filter(Boolean);
   if (received.length) acts.push({id: 'unread', label: 'Mark as unread', icon: 'unread', run: () => { V.picked.clear(); setMarks(received, {read: false}); }});
+  if (V.folder === 'unverified') return acts;
   acts.push(pinned
     ? {id: 'unpin', label: 'Unpin', icon: 'pin', run: () => { V.picked.clear(); setMarks(rows.flatMap(r => pinnedIn(r.list)), {pinned: false}); toast(`Unpinned ${them}.`); }}
     : {id: 'pin', label: 'Pin to the top', icon: 'pin', run: () => { V.picked.clear(); setMarks(rows.filter(r => !pinnedIn(r.list).length).map(r => r.list.at(-1)), {pinned: true}); toast(`Pinned ${them} to the top.`); }});
@@ -3876,6 +3916,7 @@ function bulkActions(rows) {
 const EMPTY = {
   inbox: 'No mail yet. Mail to your address lands here.',
   requests: "No requests. Mail from people you haven't written to or accepted waits here, so your Inbox stays yours.",
+  unverified: "Nothing here. Mail from senders without a Handshake name that Ona can confirm waits here, and never reaches your Inbox or Requests.",
   starred: 'Nothing starred. Star a conversation to find it here.',
   sent: 'Nothing sent yet.',
   archive: 'Nothing archived. Archiving takes a conversation out of your Inbox without deleting it.',
@@ -3906,8 +3947,8 @@ function renderList(all) {
   const notes = [];
   if (S.testKey) notes.push(`Signing with the test key in ONA_NSEC, not Clau. Use it for testing only.`);
   if (!S.isOwner) notes.push(`Mail to your key isn't kept here yet: add <b>${esc(shortNpub(S.pubkey))}</b> as an owner in <a href="setup">Settings</a>.`);
-  if (!S.address) notes.push(`<a href="#" data-do="address">Add your address</a> (such as hola@galetaire) so Ona also reads your other inbox relays.`);
-  if (S.addressOk === false) notes.push(`${esc(S.address)}: ${esc(S.addressReason)} <a href="#" data-do="address">Change it</a>`);
+  if (!S.address) notes.push(`<a href="#" data-do="address">Add your address</a> (such as hola@galetaire): Ona sends only from a Handshake name whose record has your key.`);
+  if (S.addressOk === false) notes.push(`${esc(S.address)}: ${esc(S.addressReason)} Ona won't send from it until that's fixed. <a href="#" data-do="address">Change it</a>`);
   for (const [relay, err] of Object.entries(S.relayErrors || {})) notes.push(`Couldn't read ${esc(relay)}: ${esc(err)}`);
   const nhtml = notes.map(n => `<div class="notice">${n}</div>`).join('');
   if ($('notices').innerHTML !== nhtml) {
@@ -3922,7 +3963,8 @@ function renderList(all) {
   for (const k of V.picked) if (!keys.has(k)) V.picked.delete(k);
   const trashed = V.folder === 'trash' && rows.length;
   const note = trashed ? `<div class="folder-note"><span>Conversations in Trash are deleted for good after 30 days.</span><button class="plain" id="empty-trash">Empty trash</button></div>`
-    : V.folder === 'requests' && rows.length ? `<div class="folder-note"><span>Mail from people you haven't written to. Accept someone to move their mail to your Inbox.</span></div>` : '';
+    : V.folder === 'requests' && rows.length ? `<div class="folder-note"><span>Mail from people you haven't written to. Accept someone to move their mail to your Inbox.</span></div>`
+    : V.folder === 'unverified' && rows.length ? `<div class="folder-note"><span>Ona couldn't confirm who sent these: their Handshake name's record doesn't have their key, or they gave no name. Ona checks again every day, and moves their mail out once a name is confirmed.</span></div>` : '';
   if ($('folder-note').innerHTML !== note) {
     $('folder-note').innerHTML = note;
     if (trashed) $('empty-trash').onclick = emptyTrash;
@@ -4023,6 +4065,7 @@ function renderReading(all) {
     $('back').onclick = closeThread;
     $('forward-open').onclick = () => { const c = current(); actionsFor(c.t, c.list).find(a => a.id === 'forward')?.run(); };
     $('forward-open').hidden = V.folder === 'trash';
+    read.querySelector('.replybox').hidden = V.folder === 'unverified';
     const showForm = on => { $('reply').hidden = !on; $('reply-actions').hidden = on; };
     wireFmt($('reply').querySelector('.fmt'), $('reply-text'));
     $('reply-open').onclick = () => {
@@ -4089,7 +4132,10 @@ function renderReading(all) {
   $('r-title').textContent = t.subject || '(no subject)';
   const who = shown(t, 'requests') ? strangers(t).map(nameOf).join(', ') : '';
   const blocked = strangers(t).filter(k => S.blocked?.[k]);
-  const ask = who ? `<div class="request"><span><b>${esc(who)}</b> ${strangers(t).length > 1 ? "aren't" : "isn't"} someone you've written to. Accept to get their mail in your Inbox from now on, or delete this. Replying accepts them too.</span>
+  const waiting = V.folder === 'unverified' ? heldFrom(list) : [];
+  const ask = waiting.length ? `<div class="request"><span>Ona couldn't confirm who sent this, so it waits here and can't be answered.${waiting.map(k => `<br><b>${esc(nameOf(k))}</b>: ${esc(S.unverified[k] || 'Checking their name…')}`).join('')}</span>
+    <span class="row"><button class="act" id="req-recheck">${icon('refresh')}<span>Check again</span></button><button class="plain" id="req-delete">${icon('trash')} Delete</button><button class="plain" id="req-block">${icon('block')} Block</button></span></div>`
+    : who ? `<div class="request"><span><b>${esc(who)}</b> ${strangers(t).length > 1 ? "aren't" : "isn't"} someone you've written to. Accept to get their mail in your Inbox from now on, or delete this. Replying accepts them too.</span>
     <span class="row"><button class="act" id="req-accept">${icon('accept')}<span>Accept</span></button><button class="plain" id="req-delete">${icon('trash')} Delete</button><button class="plain" id="req-block">${icon('block')} Block</button></span></div>`
     : blocked.length ? `<div class="request"><span>You blocked <b>${esc(blocked.map(nameOf).join(', '))}</b>: their mail goes to Trash, which deletes it after 30 days.</span>
     <span class="row"><button class="plain" id="req-unblock">${icon('block')} Unblock</button></span></div>` : '';
@@ -4098,10 +4144,9 @@ function renderReading(all) {
     $('r-request').innerHTML = ask;
     if (ask) {
       if ($('req-accept')) $('req-accept').onclick = () => { const c = current(); if (c) accept(c.t); };
-      if ($('req-accept')) {
-        $('req-delete').onclick = () => move('trash', 'Moved to Trash.');
-        $('req-block').onclick = () => { const c = current(); if (c) block(strangers(c.t)); };
-      }
+      if ($('req-delete')) $('req-delete').onclick = () => move('trash', 'Moved to Trash.');
+      if ($('req-block')) $('req-block').onclick = () => { const c = current(); if (c) block(V.folder === 'unverified' ? heldFrom(c.list) : strangers(c.t)); };
+      if ($('req-recheck')) $('req-recheck').onclick = () => { const c = current(); if (c) recheck(heldFrom(c.list)); };
       if ($('req-unblock')) $('req-unblock').onclick = () => { const c = current(); if (c) unblock(strangers(c.t).filter(k => S.blocked?.[k])); };
     }
   }
@@ -4147,7 +4192,7 @@ function renderReading(all) {
 async function askAddress() {
   const address = prompt('Your address, such as hola@galetaire. Its _nostr record must have the key you sign with.', S.address || '');
   if (address === null) return;
-  try { S = await api('PUT', 'api/inbox/address', {address}); render(); toast(address ? `Your address is ${S.address}.` : 'Address removed.'); }
+  try { S = await api('PUT', 'api/inbox/address', {address}); render(); $('c-gate').hidden = !!S.address; toast(address ? `Your address is ${S.address}.` : 'Address removed.'); }
   catch (e) { toast(e.message); }
 }
 
@@ -4200,6 +4245,7 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => {
 // Sends; returns the result when at least one recipient's relay took it
 async function send(body, button, out) {
   if (!withoutSig(body.text).trim() && !body.files?.length) { out.innerHTML = '<span class="bad">Write something or attach a file first.</span>'; return null; }
+  if (!S.address) { out.innerHTML = '<span class="bad">Add your address first: Ona sends only from your Handshake name.</span>'; return null; }
   button.disabled = true;
   out.textContent = 'Looking up the names and sealing it…';
   try {

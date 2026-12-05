@@ -21,9 +21,12 @@ never your key) and reconnects after a restart. Then:
   NIP-44 decryptions); the opened text stays in memory only, so on disk there
   are only the encrypted gift wraps. The store is read every 10 seconds, other
   relays every 5 minutes or on Refresh.
-- **Writing.** To Handshake addresses (looked up through Dit; anything not
-  validated with DNSSEC is refused) or npubs (their kind 10050 list says
-  where). Clau seals the message; Ona wraps it with a fresh key, adds the proof
+- **Writing.** Only from a name, and only to names. Your own address is
+  looked up as you send, and nothing goes out unless its record names the key
+  you sign with. Recipients are Handshake addresses (looked up through Dit;
+  anything not validated with DNSSEC is refused); an npub is taken only for
+  someone Ona already has a name for, and that name must still name the key.
+  Clau seals the message; Ona wraps it with a fresh key, adds the proof
   of work a recipient's relay asks for in its NIP-11 document (up to 24 bits),
   and publishes it. Your own copy goes straight into this relay's store, as do
   messages to its other owners.
@@ -60,6 +63,13 @@ never your key) and reconnects after a restart. Then:
   delete it; replying accepts them too. Ona works out who you know on the
   server, so every device sorts mail the same way: anyone you've written to,
   from any app, and the senders you accepted (kept in `inbox.json`).
+- **Unverified.** Ona is mail between Handshake names: mail from a sender
+  without a name whose `_nostr` record (with DNSSEC) has their key waits in
+  Unverified, with the reason, and shows nowhere else. It can be deleted,
+  blocked or checked again, but not answered. Their mail moves out once a
+  name is confirmed (see below), and back in if the name stops naming the
+  key. Nothing there is deleted on its own, so a resolver that's down can't
+  lose mail.
 - **Blocking.** Block a sender and their mail goes to Trash, what's there
   and whatever they send later, so Trash deletes it after 30 days. Mail from
   before the block that you take back out of Trash stays out. Blocked
@@ -113,10 +123,11 @@ never your key) and reconnects after a restart. Then:
   encrypted file to this relay instead, with Blossom's `PUT /upload`
   (BUD-02), authorized by a kind 24242 event signed by an owner key.
 - **People.** Everyone Ona knows about, in one place: the people you know,
-  those waiting in Requests, and the ones you blocked, with their names,
-  keys and how their mail is treated. From there you can write to them, find
-  their conversations, accept, move back to Requests, block or unblock,
-  check their address, or forget a name.
+  those waiting in Requests, those without a confirmed name, and the ones
+  you blocked, with their names, keys and how their mail is treated. From
+  there you can write to them (if they have a name), find their
+  conversations, accept, move back to Requests, block or unblock, check
+  their address, or check their name again.
 - **Address check.** In Settings, one button tests the path a message takes
   to you: Clau, your owner key, your `_nostr` record (with DNSSEC), each
   inbox relay it lists (signing in and reading there), and this relay at
@@ -137,15 +148,18 @@ never your key) and reconnects after a restart. Then:
   give names that key. Names and your address live in `inbox.json`.
 - **Senders named by themselves.** What you send carries your address in a
   `nip05` tag inside the sealed message, so Ona on the other side can name
-  you (an address that, at its last check, no longer names your key isn't
-  sent). When mail comes from a key without a name, Ona takes the address in
+  you. When mail comes from a key without a name, Ona takes the address in
   their message, or else the `nip05` in their profile (kind 0, NIP-05) found
   on `ona.ProfileRelays` (nos.lol, relay.damus.io, relay.primal.net), and
   names them only if that address's `_nostr` record, checked with DNSSEC,
-  names the same key: the check you'd do by hand. A claim that fails is
-  tried again a day later, at most 8 senders per refresh, and the tries are
-  kept in `names-tried.json`, on this device only. A name you gave is never
-  replaced, and being named doesn't move anyone out of Requests. Asking for
+  names the same key: the check you'd do by hand. Until then their mail
+  waits in Unverified. Every name is checked again each day; one that stops
+  naming its key is removed (on every device, as names sync), and the
+  sender's newest address is tried instead. A lookup that gets no answer, or
+  none validated, proves nothing either way: names are kept, and it's tried
+  again in 5 minutes. At most 16 senders are checked per refresh, and the
+  checks are kept in `names-checked.json`, on this device only. Being named
+  doesn't move anyone out of Requests. Asking for
   a profile tells those relays whose profile Ona wants; an ICANN NIP-05 name
   (`bob@example.com`) only counts if it has a DNSSEC-signed `_nostr` record,
   since `/.well-known/nostr.json` alone proves only who runs the web server.

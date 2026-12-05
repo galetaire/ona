@@ -1,19 +1,23 @@
 package ona
 
-// Naming senders without being asked. A message from Ona carries its
-// sender's address in a "nip05" tag (the rumor is signed into the seal by
-// the sender's key, so only they can put it there). A sender using another
-// app may name an address in their profile (kind 0, NIP-05's "nip05"
-// field), found on ProfileRelays. Either is only a claim: it becomes the
-// sender's name once the address's record (with DNSSEC) names that same
-// key, the check NameContact does when you name someone by hand. A name you
-// gave is never replaced, and naming someone doesn't move them out of
-// Requests.
+// Ona is mail between Handshake names: a sender counts only with a name
+// whose record (with DNSSEC) names their key. A message from Ona carries
+// its sender's address in a "nip05" tag (the rumor is signed into the seal
+// by the sender's key, so only they can put it there). A sender using
+// another app may name an address in their profile (kind 0, NIP-05's
+// "nip05" field), found on ProfileRelays. Either is only a claim: it
+// becomes the sender's name once the address's record names that same
+// key, the check NameContact does when you name someone by hand. Mail from
+// a sender without such a name waits in Unverified, and a name is checked
+// again every day: when it stops naming the key, the sender's mail goes
+// back to Unverified. A lookup that fails (the resolver can't be reached)
+// proves nothing either way, and is tried again in a few minutes.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -33,12 +37,16 @@ var ProfileRelays = []string{"wss://nos.lol", "wss://relay.damus.io", "wss://rel
 const (
 	addressTag  = "nip05"
 	kindProfile = 0
-	// A sender still without a name is tried again after this long
+	// A name is checked again after this long, and so is a sender without one
 	namingRetry = 24 * time.Hour
-	// The most senders tried per refresh, so a flood of strangers can't
+	// After a lookup that failed (no answer, or none validated)
+	namingSoon = 5 * time.Minute
+	// The most senders checked per refresh, so a flood of strangers can't
 	// turn into a flood of lookups
-	namingPerRefresh = 8
-	profileWait      = 8 * time.Second
+	namingPerRefresh = 16
+	// The most of a sender's addresses tried at once, the newest first
+	claimsPerSender = 3
+	profileWait     = 8 * time.Second
 )
 
 // withAddress adds your address to a message you send.
@@ -51,54 +59,81 @@ func withAddress(rumor nostr.Event, address string) nostr.Event {
 	return rumor
 }
 
-// sendingAddress: your address, to put in what you send, unless its last
-// check found it names another key or none.
-func (in *Inbox) sendingAddress(me string) string {
-	in.mu.Lock()
-	defer in.mu.Unlock()
-	if in.state.Address == "" {
-		return ""
-	}
-	if c := in.selfCheck; c != nil && (!c.OK || c.PubKey != me) {
-		return ""
-	}
-	return in.state.Address
+// senderCheck: how a sender's name was last checked, in names-checked.json
+// (this device's own, not synced: each device checks for itself).
+type senderCheck struct {
+	At   int64 `json:"at"`   // when
+	Next int64 `json:"next"` // when to check again
+	// Why they have no name ("" when they have one)
+	Why string `json:"why,omitempty"`
+	// The addresses their messages gave then: a new one is tried at once
+	Claims []string `json:"claims,omitempty"`
 }
 
-func (in *Inbox) namesTriedPath() string { return filepath.Join(in.dataDir, "names-tried.json") }
+func (in *Inbox) checksPath() string { return filepath.Join(in.dataDir, "names-checked.json") }
 
-// nameSenders tries to name the senders who have no name yet: from the
-// address in their messages, else from their profile.
-func (in *Inbox) nameSenders(ctx context.Context, signer Signer) {
+// loadChecks reads names-checked.json once. Callers hold mu.
+func (in *Inbox) loadChecks() {
+	if in.checks != nil {
+		return
+	}
+	in.checks = map[string]senderCheck{}
+	if data, err := os.ReadFile(in.checksPath()); err == nil {
+		json.Unmarshal(data, &in.checks)
+	}
+	os.Remove(filepath.Join(in.dataDir, "names-tried.json")) // the file before it
+}
+
+// transientLookup: a lookup that proves nothing, so it's tried again soon
+func transientLookup(code string) bool {
+	return code == "unreachable" || code == "resolver-error" || code == "not-validated"
+}
+
+// checkName: does address's record (with DNSSEC) name pubkey? It returns
+// the address as Ona writes it, or why not, and whether that's only a
+// lookup that failed.
+func (in *Inbox) checkName(ctx context.Context, pubkey, address string) (name, why string, transient bool) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	res := Resolve(ctx, in.lookup, address)
+	switch {
+	case res.OK && res.PubKey == pubkey:
+		return res.Address, "", false
+	case res.OK:
+		return "", fmt.Sprintf("%s names another key (%s), not theirs.", res.Address, shortKey(res.PubKey)), false
+	case transientLookup(res.Code):
+		return "", fmt.Sprintf("Couldn't check %s just now: %s Ona tries again in a few minutes.", strings.TrimSpace(address), res.Reason), true
+	}
+	return "", res.Reason, false
+}
+
+// checkSenders names the senders without a name (from the address in their
+// messages, else from their profile), and checks again the names that are
+// due, so a name that stops naming its key stops counting.
+func (in *Inbox) checkSenders(ctx context.Context, signer Signer) {
 	me := signer.PublicKey()
 	type sender struct {
-		pubkey  string
-		newest  int64
-		claims  []string // not tried lately, the newest message's first
-		profile bool     // its profile wasn't looked at lately
+		pubkey string
+		newest int64
+		named  string   // their name now, to check again
+		claims []string // the addresses their messages give, the newest first
 	}
 	in.mu.Lock()
-	if in.namesTried == nil {
-		in.namesTried = map[string]int64{}
-		if data, err := os.ReadFile(in.namesTriedPath()); err == nil {
-			json.Unmarshal(data, &in.namesTried)
-		}
-	}
+	in.loadChecks()
 	now := time.Now()
-	recent := func(key string) bool { return now.Sub(time.Unix(in.namesTried[key], 0)) < namingRetry }
 	bySender := map[string]*sender{}
 	claimAt := map[string]map[string]int64{} // sender -> claim -> its newest message
 	for _, m := range in.messages {
-		if m.From == me || in.state.Contacts[m.From] != "" || in.state.Blocked[m.From] != 0 {
+		if m.From == me || in.state.Blocked[m.From] != 0 {
 			continue
 		}
 		s := bySender[m.From]
 		if s == nil {
-			s = &sender{pubkey: m.From}
+			s = &sender{pubkey: m.From, named: in.state.Contacts[m.From]}
 			bySender[m.From], claimAt[m.From] = s, map[string]int64{}
 		}
 		s.newest = max(s.newest, m.CreatedAt)
-		if m.claim != "" && !recent(m.From+" "+m.claim) {
+		if m.claim != "" {
 			claimAt[m.From][m.claim] = max(claimAt[m.From][m.claim], m.CreatedAt)
 		}
 	}
@@ -108,8 +143,15 @@ func (in *Inbox) nameSenders(ctx context.Context, signer Signer) {
 			s.claims = append(s.claims, c)
 		}
 		sort.Slice(s.claims, func(i, j int) bool { return claimAt[s.pubkey][s.claims[i]] > claimAt[s.pubkey][s.claims[j]] })
-		s.profile = len(ProfileRelays) > 0 && !recent(s.pubkey)
-		if len(s.claims) > 0 || s.profile {
+		c := in.checks[s.pubkey]
+		due := now.Unix() >= c.Next
+		if s.named == "" {
+			due = due || c.Why == "" // never checked, or their name was forgotten
+			for _, claim := range s.claims {
+				due = due || !contains(c.Claims, claim)
+			}
+		}
+		if due {
 			todo = append(todo, s)
 		}
 	}
@@ -117,74 +159,66 @@ func (in *Inbox) nameSenders(ctx context.Context, signer Signer) {
 	if len(todo) == 0 {
 		return
 	}
-	// The most recent writers first
-	sort.Slice(todo, func(i, j int) bool { return todo[i].newest > todo[j].newest })
+	// Those without a name first, then the most recent writers
+	sort.Slice(todo, func(i, j int) bool {
+		if (todo[i].named == "") != (todo[j].named == "") {
+			return todo[i].named == ""
+		}
+		return todo[i].newest > todo[j].newest
+	})
 	if len(todo) > namingPerRefresh {
 		todo = todo[:namingPerRefresh]
 	}
 
-	tried := map[string]int64{}
-	named := map[string]string{}
+	type outcome struct {
+		name string // their name now ("" = none)
+		c    senderCheck
+	}
+	results := map[string]outcome{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, s := range todo {
 		wg.Add(1)
 		go func(s *sender) {
 			defer wg.Done()
-			try := func(key, claim string) bool {
-				mu.Lock()
-				tried[key] = now.Unix()
-				mu.Unlock()
-				address, ok := in.confirmAddress(ctx, s.pubkey, claim)
-				if ok {
-					mu.Lock()
-					named[s.pubkey] = address
-					mu.Unlock()
-				}
-				return ok
+			name, why, soon := in.findName(ctx, s.pubkey, s.named, s.claims)
+			c := senderCheck{At: now.Unix(), Next: now.Add(namingRetry).Unix(), Why: why, Claims: s.claims}
+			if soon {
+				c.Next = now.Add(namingSoon).Unix()
 			}
-			for _, c := range s.claims {
-				if try(s.pubkey+" "+c, c) {
-					return
-				}
-			}
-			if !s.profile {
-				return
-			}
-			claim, err := profileAddress(ctx, s.pubkey, ProfileRelays)
 			mu.Lock()
-			tried[s.pubkey] = now.Unix()
+			results[s.pubkey] = outcome{name, c}
 			mu.Unlock()
-			if err == nil && claim != "" {
-				try(s.pubkey, claim)
-			}
 		}(s)
 	}
 	wg.Wait()
 
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	for k, at := range tried {
-		in.namesTried[k] = at
-	}
-	// Forget tries long past, so the file doesn't grow for ever
-	for k, at := range in.namesTried {
-		if now.Sub(time.Unix(at, 0)) > 30*24*time.Hour {
-			delete(in.namesTried, k)
-		}
-	}
-	if err := writeJSONFile(in.namesTriedPath(), in.namesTried); err != nil {
-		log.Printf("Saving which senders were looked up: %v", err)
-	}
 	if in.signer != signer {
 		return // switched signer meanwhile
 	}
 	changed := false
-	for pubkey, address := range named {
-		if in.state.Contacts[pubkey] == "" { // you may have named them meanwhile
-			in.state.Contacts[pubkey] = address
+	for pubkey, r := range results {
+		// Unless you named them yourself meanwhile
+		if old := bySender[pubkey].named; in.state.Contacts[pubkey] == old && r.name != old {
+			if r.name == "" {
+				delete(in.state.Contacts, pubkey)
+			} else {
+				in.state.Contacts[pubkey] = r.name
+			}
 			changed = true
 		}
+		in.checks[pubkey] = r.c
+	}
+	// Forget checks long past, so the file doesn't grow for ever
+	for k, c := range in.checks {
+		if now.Sub(time.Unix(c.At, 0)) > 30*24*time.Hour && bySender[k] == nil {
+			delete(in.checks, k)
+		}
+	}
+	if err := writeJSONFile(in.checksPath(), in.checks); err != nil {
+		log.Printf("Saving how senders' names were checked: %v", err)
 	}
 	if changed {
 		if err := in.saveState(); err != nil {
@@ -193,17 +227,106 @@ func (in *Inbox) nameSenders(ctx context.Context, signer Signer) {
 	}
 }
 
-// confirmAddress: does address's record (with DNSSEC) name pubkey? It
-// returns the address as Ona writes it.
-func (in *Inbox) confirmAddress(ctx context.Context, pubkey, address string) (string, bool) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	res := Resolve(ctx, in.lookup, address)
-	if !res.OK || res.PubKey != pubkey {
-		return "", false
+// findName: a sender's name, checked: the one they have, if it still names
+// them, else the newest address their messages give, else their profile's.
+// Without one, why not; soon says a lookup failed, so it's worth trying
+// again in a few minutes (and a name they have is kept meanwhile).
+func (in *Inbox) findName(ctx context.Context, pubkey, named string, claims []string) (name, why string, soon bool) {
+	lapsed := ""
+	if named != "" {
+		name, why, transient := in.checkName(ctx, pubkey, named)
+		if name != "" || transient {
+			return named, "", transient
+		}
+		lapsed = why
 	}
-	return res.Address, true
+	tried := []string{named}
+	try := func(claim string) bool {
+		if contains(tried, claim) {
+			return false
+		}
+		tried = append(tried, claim)
+		n, w, transient := in.checkName(ctx, pubkey, claim)
+		if n != "" {
+			name = n
+			return true
+		}
+		if why == "" {
+			why = w
+		}
+		soon = soon || transient
+		return false
+	}
+	for i, claim := range claims {
+		if i == claimsPerSender {
+			break
+		}
+		if try(claim) {
+			return name, "", false
+		}
+	}
+	if len(ProfileRelays) > 0 {
+		if claim, err := profileAddress(ctx, pubkey, ProfileRelays); err == nil && claim != "" && try(claim) {
+			return name, "", false
+		}
+	}
+	if lapsed != "" {
+		why = lapsed // what changed comes first
+	}
+	if why == "" {
+		why = "They gave no Handshake name, in their messages or their profile."
+	}
+	return "", why, soon
 }
+
+// unverified: the senders whose mail waits in Unverified, each with why
+// ("" while their name is being checked). Callers hold mu.
+func (in *Inbox) unverified(me string) map[string]string {
+	in.loadChecks()
+	out := map[string]string{}
+	for _, m := range in.messages {
+		if m.From == me || in.state.Contacts[m.From] != "" {
+			continue
+		}
+		c, ok := in.checks[m.From]
+		switch {
+		case !ok || c.Why == "":
+			out[m.From] = ""
+		case m.claim != "" && !contains(c.Claims, m.claim):
+			out[m.From] = "" // a new address, about to be tried
+		default:
+			if _, seen := out[m.From]; !seen {
+				out[m.From] = c.Why
+			}
+		}
+	}
+	return out
+}
+
+// Recheck checks the senders' names again at the next refresh.
+func (in *Inbox) Recheck(keys []string) error {
+	if err := checkKeys(keys); err != nil {
+		return err
+	}
+	in.mu.Lock()
+	in.loadChecks()
+	for _, k := range keys {
+		delete(in.checks, k)
+	}
+	in.mu.Unlock()
+	in.StartRefresh(false)
+	return nil
+}
+
+// noted: a name you confirmed by hand or wrote to counts as just checked.
+// Callers hold mu.
+func (in *Inbox) noted(pubkey string) {
+	in.loadChecks()
+	now := time.Now()
+	in.checks[pubkey] = senderCheck{At: now.Unix(), Next: now.Add(namingRetry).Unix()}
+}
+
+var errNoName = errors.New("set your address first: Ona sends only from a Handshake name whose record has your key")
 
 // profileAddress: the NIP-05 address in a key's newest profile on relays
 // ("" if it has none).

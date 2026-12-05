@@ -97,7 +97,10 @@ func TestAmber(t *testing.T) {
 	mine, home := startRelay(t, me)
 	theirs, friendHome := startRelay(t, friend)
 	useDefaults(t, []string{"ws://127.0.0.1:1"}, nil)
-	records := map[string][]string{"_nostr.friend": {"v=nostr1;pk=" + friend + ";inbox=" + theirs}}
+	records := map[string][]string{
+		"_nostr.friend": {"v=nostr1;pk=" + friend + ";inbox=" + theirs},
+		"_nostr.mine":   {"v=nostr1;pk=" + me + ";inbox=" + mine},
+	}
 	lookup := func(_ context.Context, owner string) (ona.TXTAnswer, error) {
 		return ona.TXTAnswer{Values: records[owner], Authenticated: true, RCode: "NOERROR"}, nil
 	}
@@ -177,6 +180,9 @@ func TestAmber(t *testing.T) {
 	}
 
 	// And it's sent through it: the friend gets a seal signed by your key
+	if _, err := e.current().SetAddress(ctx, "mine"); err != nil {
+		t.Fatal(err)
+	}
 	res, err := e.current().Send(ctx, ona.SendRequest{To: "friend", Subject: "Signed by Amber", Text: "hola"})
 	if err != nil || !res.Delivered {
 		t.Fatalf("send: %+v %v", res, err)

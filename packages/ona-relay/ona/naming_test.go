@@ -3,13 +3,16 @@ package ona
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/fiatjaf/khatru"
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip19"
 
 	"github.com/galetaire/ona/packages/ona-relay/relay"
 )
@@ -46,11 +49,20 @@ func TestNaming(t *testing.T) {
 	}
 	var mu sync.Mutex
 	asked := map[string]int{}
+	down := false // the resolver can't be reached
 	lookup := func(ctx context.Context, owner string) (TXTAnswer, error) {
 		mu.Lock()
+		defer mu.Unlock()
 		asked[owner]++
-		mu.Unlock()
+		if down {
+			return TXTAnswer{}, errors.New("no answer")
+		}
 		return TXTAnswer{Values: records[owner], Authenticated: true, RCode: "NOERROR"}, nil
+	}
+	setRecord := func(owner string, values ...string) {
+		mu.Lock()
+		defer mu.Unlock()
+		records[owner] = values
 	}
 	timesAsked := func(owner string) int {
 		mu.Lock()
@@ -122,6 +134,10 @@ func TestNaming(t *testing.T) {
 	if s.Known[alice.pk] || s.Known[bob.pk] {
 		t.Error("naming a sender moved them out of Requests")
 	}
+	// Those without a name wait in Unverified, with why
+	if len(s.Unverified) != 2 || !strings.Contains(s.Unverified[eve.pk], "names another key") || !strings.Contains(s.Unverified[carol.pk], "names another key") {
+		t.Errorf("unverified: %v", s.Unverified)
+	}
 
 	// Each claim is tried once a day, not on every refresh
 	before := timesAsked("alice._nostr.test")
@@ -138,11 +154,76 @@ func TestNaming(t *testing.T) {
 	if len(got) != 1 || got[0].claim != "mine" {
 		t.Fatalf("alice got %+v", got)
 	}
-	// Unless my address no longer names my key
+	npubOf := func(pk string) string { n, _ := nip19.EncodePublicKey(pk); return n }
+	// Ona writes only to names: a key by the name it has, and not one without
+	if _, err := in.Send(ctx, SendRequest{To: npubOf(alice.pk), Text: "by key"}); err != nil {
+		t.Errorf("to alice's npub: %v", err)
+	}
+	if _, err := in.Send(ctx, SendRequest{To: npubOf(eve.pk), Text: "to a key"}); err == nil || !strings.Contains(err.Error(), "no Handshake name") {
+		t.Errorf("to a key without a name: %v", err)
+	}
+
+	// A lookup that fails proves nothing: names are kept, and tried again soon
+	recheckAll := func() {
+		in.mu.Lock()
+		for k, c := range in.checks {
+			c.Next = 0
+			in.checks[k] = c
+		}
+		in.mu.Unlock()
+	}
+	mu.Lock()
+	down = true
+	mu.Unlock()
+	recheckAll()
+	s = waitRefresh(t, in, false)
+	if s.Contacts[alice.pk] != "alice@test" || s.Unverified[alice.pk] != "" || len(s.Unverified) != 2 {
+		t.Errorf("while the resolver was down: contacts %v, unverified %v", s.Contacts, s.Unverified)
+	}
 	in.mu.Lock()
-	in.selfCheck = &Resolution{OK: true, PubKey: alice.pk}
+	soon := time.Until(time.Unix(in.checks[alice.pk].Next, 0))
 	in.mu.Unlock()
-	if a := in.sendingAddress(me.pk); a != "" {
-		t.Errorf("an address that names another key went out: %q", a)
+	if soon > namingSoon {
+		t.Errorf("alice is checked again in %v, want within %v", soon, namingSoon)
+	}
+	// And I can't send from a name Ona can't check
+	if _, err := in.Send(ctx, SendRequest{To: "alice@test", Text: "x"}); err == nil || !strings.Contains(err.Error(), "couldn't check your address") {
+		t.Errorf("sending while the resolver was down: %v", err)
+	}
+	mu.Lock()
+	down = false
+	mu.Unlock()
+
+	// A name that stops naming its key stops counting: dave's mail goes to Unverified
+	setRecord("dave._nostr.test", "v=nostr1;pk="+eve.pk)
+	setRecord("davesnew._nostr.test")
+	recheckAll()
+	s = waitRefresh(t, in, false)
+	if s.Contacts[dave.pk] != "" || !strings.Contains(s.Unverified[dave.pk], "dave@test names another key") {
+		t.Errorf("after dave@test moved: contacts %v, unverified %v", s.Contacts, s.Unverified)
+	}
+	// Checking again by hand, once it names him again
+	setRecord("davesnew._nostr.test", "v=nostr1;pk="+dave.pk)
+	if err := in.Recheck([]string{dave.pk}); err != nil {
+		t.Fatal(err)
+	}
+	s = waitRefresh(t, in, false)
+	if s.Contacts[dave.pk] != "davesnew@test" || s.Unverified[dave.pk] != "" {
+		t.Errorf("after checking dave again: contacts %v, unverified %v", s.Contacts, s.Unverified)
+	}
+	if _, ok := s.Unverified[dave.pk]; ok {
+		t.Error("dave is still in Unverified")
+	}
+
+	// Without my own name, or with one that names another key, nothing goes out
+	setRecord("_nostr.mine", "v=nostr1;pk="+alice.pk)
+	if _, err := in.Send(ctx, SendRequest{To: "alice@test", Text: "x"}); err == nil || !strings.Contains(err.Error(), "names another key") {
+		t.Errorf("from an address that names another key: %v", err)
+	}
+	if _, err := in.SetAddress(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.Send(ctx, SendRequest{To: "alice@test", Text: "x"}); !errors.Is(err, errNoName) {
+		t.Errorf("without an address: %v", err)
 	}
 }

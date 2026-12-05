@@ -128,6 +128,12 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/recheck":
+		if err := in.Recheck(body.Keys); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in.Status())
 	case "POST /api/inbox/check":
 		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 		defer cancel()
