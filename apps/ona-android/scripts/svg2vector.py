@@ -16,9 +16,21 @@ def attr(a, name):
     m = re.search(name + r'="([^"]*)"', a)
     return m.group(1) if m else None
 
+def moved(d, transform):
+    """A path's points through its transform="matrix(...)": VectorDrawable
+    has no matrix, and leaving it out puts the line at the corner. Only
+    straight lines (M and L) are moved, which is what the logo has."""
+    m = list(map(float, re.match(r"matrix\(([^)]*)\)", transform).group(1).replace(",", " ").split()))
+    assert re.fullmatch(r"[ML0-9.\s-]+", d), d
+    nums = list(map(float, re.findall(r"-?[\d.]+", d)))
+    pts = [(m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]) for x, y in zip(nums[::2], nums[1::2])]
+    return "M" + " ".join(f"{x:.3f} {y:.3f}" for x, y in pts)
+
 items = []
 for a in paths[1:]:
     d = attr(a, "d")
+    if attr(a, "transform"):
+        d = moved(d, attr(a, "transform"))
     fill, stroke = attr(a, "fill"), attr(a, "stroke")
     props = [f'android:pathData="{d}"']
     props.append(f'android:fillColor="{fill if fill and fill != "none" else "#00000000"}"')

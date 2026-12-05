@@ -114,7 +114,7 @@
             android:strokeMiterLimit="8"
             android:fillType="evenOdd" />
         <path
-            android:pathData="M0 0 283.591 146.516"
+            android:pathData="M3328.000 1615.520 3611.591 1469.004"
             android:fillColor="#00000000"
             android:strokeColor="#203864"
             android:strokeWidth="45.8333"
@@ -132,7 +132,7 @@
             android:strokeMiterLimit="8"
             android:fillType="evenOdd" />
         <path
-            android:pathData="M0 0 434.932 141.718"
+            android:pathData="M4083.900 1366.500 3640.496 1519.791"
             android:fillColor="#00000000"
             android:strokeColor="#203864"
             android:strokeWidth="68.75"

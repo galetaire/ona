@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.28"
+version: "0.2.29"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,10 +33,10 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Unverified moves down the list of folders, between Trash and People. The
-  inbox page, shared with Ona's Android app, lays itself out in the app on
-  a phone as phone mail apps do: a search bar on top, the folders in a menu
-  that slides in, and Write at the bottom right.
+  An empty Inbox says so with Ona's logo and "Everything clear!", instead
+  of switching between "No mail yet" and "Looking for mail…" each time Ona
+  looks again. The Umbrel's logo is updated, and in the Android app the
+  folder's name sits beside Refresh, under the search bar.
 
 dependencies: []
 path: ""

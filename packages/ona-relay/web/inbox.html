@@ -143,6 +143,10 @@ function themeToggle(button) {
   .thread.unread::before { content: ""; position: absolute; left: 4px; top: calc(50% - 3.5px); width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
   .group { padding: 0 24px; }
   .empty { color: var(--muted); text-align: center; padding: 48px 24px; }
+  /* An empty Inbox: the logo's disc (ona.svg cut round) and a word */
+  .empty.clear { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 14vh; }
+  .empty.clear img { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; }
+  .empty.clear b { font-size: 20px; font-weight: 600; color: var(--ink); }
 
   .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; }
   .av.c0 { background: #203864; color: #FBE5D6; } .av.c1 { background: #7FB1DB; color: #172C51; }
@@ -416,11 +420,12 @@ function themeToggle(button) {
     :root[data-app="android"] #menu { display: inline-flex; order: 1; padding: 10px; color: var(--ink); }
     :root[data-app="android"] #menu svg { width: 22px; height: 22px; }
     :root[data-app="android"] #menu:hover { background: transparent; }
-    :root[data-app="android"] .list-head .search { order: 2; flex: 1; flex-basis: 0; padding: 11px 18px; font-size: 16px; }
-    :root[data-app="android"] .list-head #refresh { order: 3; margin-left: 0; padding: 10px; }
-    :root[data-app="android"] .list-head .brk { display: block; order: 4; flex-basis: 100%; height: 0; }
-    :root[data-app="android"] .list-head h1 { order: 5; font-size: 15px; font-weight: 650; color: var(--muted); padding: 8px 6px 2px; }
-    :root[data-app="android"] .list-head .status { order: 6; padding-top: 6px; }
+    :root[data-app="android"] .list-head .search { order: 2; flex: 1 1 0; min-width: 0; padding: 11px 18px; font-size: 16px; }
+    :root[data-app="android"] .list-head .brk { display: block; order: 3; flex-basis: 100%; height: 0; }
+    /* Under it, the folder's name, with Refresh at the right of the same line */
+    :root[data-app="android"] .list-head h1 { order: 4; font-size: 15px; font-weight: 650; color: var(--muted); padding: 0 6px; }
+    :root[data-app="android"] .list-head .status { order: 5; }
+    :root[data-app="android"] .list-head #refresh { order: 6; margin-left: auto; padding: 8px; }
     :root[data-app="android"] .fab { display: inline-flex; position: fixed; z-index: 20; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom));
       padding: 16px 24px 16px 20px; gap: 12px; border-radius: 18px; font-size: 16.5px; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); }
     :root[data-app="android"] .fab svg { width: 22px; height: 22px; }
@@ -3661,6 +3666,7 @@ function when(ts, full) {
 function render() {
   if (!S.connected) return renderWelcome();
   if (built !== 'app') buildApp();
+  if (!S.refreshing) V.looked = true;
   $('me').textContent = S.address || shortNpub(S.pubkey);
   S.marks ||= {};
   const all = threads();
@@ -3828,7 +3834,7 @@ function buildApp() {
     <div class="notice" id="c-gate" hidden>Ona sends only from your Handshake name. <a href="#" data-do="address">Add your address</a> to send; until then, what you write is kept as a draft.</div>
     <form id="compose-form">
       <div class="field"><label for="c-to">To</label><input id="c-to" autocomplete="off" spellcheck="false" placeholder="hola@galetaire"></div>
-      <div class="hint">Handshake addresses, separated by commas. Ona writes only to names.</div>
+      <div class="hint">Handshake addresses, separated by commas.</div>
       <div class="field"><label for="c-subject">Subject</label><input id="c-subject" autocomplete="off"></div>
       ${fmtBar()}<textarea id="c-text" aria-label="Message"></textarea>
       <div class="attached" id="c-files"></div>
@@ -4042,7 +4048,10 @@ function renderList(all) {
       <span class="snip">${esc(snippet(partOf(last) || last).replace(/\s+/g, ' ').slice(0, 160))}</span></span>
       <span class="flags">${pinned ? `<span title="Pinned" class="pin">${icon('pin')}</span>` : ''}${clipped ? `<span title="Has attachments" class="clip">${icon('clip')}</span>` : ''}${starred ? `<span title="Starred">${icon('star')}</span>` : ''}</span>
       <span class="when">${esc(when(last.createdAt))}</span></button></div>`;
-  }).join('') : `<p class="empty">${S.refreshing && V.folder === 'inbox' ? 'Looking for mail…' : EMPTY[V.folder]}</p>`;
+  }).join('') : V.folder !== 'inbox' ? `<p class="empty">${EMPTY[V.folder]}</p>`
+    // The first look takes a moment; after that, Ona looking again doesn't need saying
+    : !V.looked ? '<p class="empty">Looking for mail…</p>'
+    : '<div class="empty clear"><img src="ona.svg" alt=""><b>Everything clear!</b></div>';
   const [cWho, cWhat, cWhen] = V.folder === 'people' ? ['Name', 'Conversations', 'Last mail']
     : V.folder === 'sent' || V.folder === 'drafts' ? ['To', 'Subject', V.folder === 'drafts' ? 'Saved' : 'Sent'] : ['From', 'Subject', 'Received'];
   const cols = `<div class="cols-in">${pickable ? '<label class="pick-all" title="Select all"><input type="checkbox" id="pick-all" aria-label="Select all"></label>' : ''}<span class="c-who" aria-hidden="true">${cWho}</span><span class="c-what" aria-hidden="true">${cWhat}</span><span class="c-when" aria-hidden="true">${cWhen}</span></div>`;
