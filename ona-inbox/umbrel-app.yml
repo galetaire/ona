@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.16"
+version: "0.2.17"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,11 +33,10 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Senders you haven't named are named by themselves. Each message Ona sends
-  carries your address, and mail from an unnamed key is named from the
-  address in it, or from the NIP-05 in the sender's profile, once that
-  address's _nostr record (checked with DNSSEC) names the same key. Names
-  you gave are never replaced, and named senders stay in Requests.
+  The inbox's bar of buttons no longer moves out of place on a narrow
+  screen when a folder holds many messages: the list scrolls by itself. The
+  inbox page, shared with Ona's Android app, also lets the app create keys
+  for someone new to Nostr.
 
 dependencies: []
 path: ""

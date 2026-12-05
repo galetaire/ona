@@ -4,17 +4,25 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PersistableBundle
 import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.ValueCallback
@@ -41,6 +49,9 @@ class MainActivity : Activity() {
     private var engine: Engine.Running? = null
     private var pendingLink: String? = null
     private var filePicked: ValueCallback<Array<Uri>>? = null
+    private val main = Handler(Looper.getMainLooper())
+    /** A secret key copied from the page, until it's cleared from the clipboard */
+    private var copiedSecret: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +69,7 @@ class MainActivity : Activity() {
             settings.setSupportMultipleWindows(false)
             webViewClient = Client()
             webChromeClient = Chrome()
+            addJavascriptInterface(Secret(), "OnaSecret")
         }
         cover = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -164,6 +176,51 @@ class MainActivity : Activity() {
         web.evaluateJavascript(BACK_JS) { handled ->
             if (handled != "\"y\"") moveTaskToBack(true)
         }
+    }
+
+    /**
+     * What the page asks while it shows your secret key. Only pages from the
+     * engine run in this WebView: anything else opens outside (Client).
+     */
+    private inner class Secret {
+        /** Out of screenshots, screen recordings and the recent apps while it's shown */
+        @JavascriptInterface
+        fun protect(on: Boolean) = main.post {
+            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+
+        /** Copied as sensitive, so the clipboard doesn't preview it; cleared a minute later */
+        @JavascriptInterface
+        fun copy(text: String) = main.post {
+            val clipboard = getSystemService(ClipboardManager::class.java) ?: return@post
+            val clip = ClipData.newPlainText("Secret key", text)
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true)
+            }
+            clipboard.setPrimaryClip(clip)
+            copiedSecret = text
+            main.postDelayed({ clearSecret() }, 60_000)
+        }
+    }
+
+    /**
+     * Clears a secret key copied from Ona, if it's still on the clipboard.
+     * Android lets only the app in front read the clipboard, so this runs a
+     * minute after copying and whenever Ona comes back.
+     */
+    private fun clearSecret() {
+        val secret = copiedSecret ?: return
+        if (!hasWindowFocus()) return
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        val clip = clipboard.primaryClip
+        if (clip != null && clip.itemCount > 0 && clip.getItemAt(0).text?.toString() == secret) clipboard.clearPrimaryClip()
+        copiedSecret = null
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) main.postDelayed({ clearSecret() }, 60_000)
     }
 
     override fun onResume() {

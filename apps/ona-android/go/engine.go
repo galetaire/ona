@@ -305,6 +305,7 @@ func (e *engine) authorized(r *http.Request) bool {
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store") // secret keys pass through here
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(v)
 }
@@ -501,6 +502,21 @@ func (e *engine) servePhone(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, e.status())
+	case "POST /api/phone/key/new":
+		// Shown once, kept nowhere until you use them
+		nsec, npub, err := newKeys()
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"nsec": nsec, "npub": npub})
+	case "POST /api/phone/key/show":
+		nsec, err := e.shownKey()
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"nsec": nsec})
 	case "POST /api/phone/disconnect":
 		if err := e.disconnect(); err != nil {
 			fail(err)

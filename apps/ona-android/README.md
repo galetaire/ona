@@ -51,7 +51,15 @@ The plan and its reasons are in [docs/ona-android.md](../../docs/ona-android.md)
 - **Or your secret key** (nsec), kept by Ona itself: the simplest way, and
   the riskiest. `onad` seals it into `key.bin` with AES-GCM, under a key
   derived from the cache key, so it's never on disk in the clear. Settings
-  can forget it.
+  can show it, after a confirmation, so you can keep a copy, and forget it.
+- **Or new keys**, for someone without any: "Create your keys" on the
+  welcome screen. `onad` makes the pair with go-nostr's `GeneratePrivateKey`
+  (`crypto/rand`, the kernel's getrandom) and keeps nothing until you tick
+  that you've kept your secret key and start; then it's kept like a pasted
+  nsec. While a secret key is on the screen, the window is `FLAG_SECURE`
+  (no screenshots, recordings or recent-apps preview), and Copy puts it on
+  the clipboard marked sensitive (`OnaSecret` in `MainActivity.kt`), cleared
+  a minute later if Ona is in front.
 - Whichever of the three you chose last is used, and choosing one forgets
   the others.
 

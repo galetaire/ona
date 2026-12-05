@@ -196,3 +196,87 @@ func TestSecretKey(t *testing.T) {
 		t.Error("a key was kept without the app's key")
 	}
 }
+
+// Keys made for someone without any: shown, kept nowhere until used, and
+// shown again from Settings while Ona signs with them.
+func TestNewKeys(t *testing.T) {
+	useDefaults(t, []string{"ws://127.0.0.1:1"}, nil)
+	lookup := func(context.Context, string) (ona.TXTAnswer, error) {
+		return ona.TXTAnswer{Authenticated: true, RCode: "NXDOMAIN"}, nil
+	}
+	cacheKey := make([]byte, 32)
+	rand.Read(cacheKey)
+	dir := t.TempDir()
+	e, err := newEngine(dir, lookup, cacheKey, token, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.close)
+	server := httptest.NewServer(e)
+	t.Cleanup(server.Close)
+	call := func(path, body string) (int, map[string]string) {
+		req, _ := http.NewRequest("POST", server.URL+path, strings.NewReader(body))
+		req.Header.Set("X-Ona-Token", token)
+		req.Header.Set("X-Ona", "1")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if path != "/api/phone/key" && res.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s may be cached", path)
+		}
+		var out map[string]string
+		json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+
+	made := map[string]bool{}
+	var nsec, npub string
+	for range 20 {
+		code, keys := call("/api/phone/key/new", "")
+		if code != 200 {
+			t.Fatalf("new keys: %d %v", code, keys)
+		}
+		nsec, npub = keys["nsec"], keys["npub"]
+		sk, err := parseSecretKey(nsec)
+		if err != nil {
+			t.Fatalf("the new nsec doesn't read: %v", err)
+		}
+		pk, _ := nostr.GetPublicKey(sk)
+		if want, _ := nip19.EncodePublicKey(pk); npub != want {
+			t.Fatalf("the npub isn't the nsec's: %s, want %s", npub, want)
+		}
+		if made[sk] {
+			t.Fatal("the same key was made twice")
+		}
+		made[sk] = true
+	}
+	// Nothing kept, nothing changed
+	if _, err := os.Stat(keyPath(dir)); !os.IsNotExist(err) {
+		t.Fatalf("making keys kept one: %v", err)
+	}
+	if e.current().Signer() != nil {
+		t.Fatal("making keys signed in")
+	}
+	if code, _ := call("/api/phone/key/show", ""); code == 200 {
+		t.Fatal("a key was shown with none kept")
+	}
+
+	// Used, they're kept, and Settings can show the secret key again
+	if code, out := call("/api/phone/key", `{"nsec":"`+nsec+`"}`); code != 200 {
+		t.Fatalf("using the new key: %d %v", code, out)
+	}
+	if s := e.status(); !s.Connected || s.Signer != "key" {
+		t.Fatalf("after using the new key: %+v", s)
+	}
+	if code, out := call("/api/phone/key/show", ""); code != 200 || out["nsec"] != nsec {
+		t.Fatalf("showing the key: %d", code)
+	}
+	if code, _ := call("/api/phone/disconnect", ""); code != 200 {
+		t.Fatal("forgetting the key failed")
+	}
+	if code, _ := call("/api/phone/key/show", ""); code == 200 {
+		t.Fatal("a forgotten key was shown")
+	}
+}

@@ -66,7 +66,8 @@ function themeToggle(button) {
   .icon-btn:hover { background: var(--select); color: var(--ink); }
 
   /* ---------- frame ---------- */
-  .app { display: grid; grid-template-columns: 232px minmax(300px, 400px) 1fr; height: 100vh; }
+  .app { display: grid; grid-template-columns: 232px minmax(300px, 400px) 1fr; grid-template-rows: minmax(0, 1fr); height: 100vh; height: 100dvh; }
+  .app > * { min-height: 0; }
   .side { background: var(--navy); color: var(--side-ink); display: flex; flex-direction: column; padding: 18px 14px; gap: 18px; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; text-decoration: none; }
   .brand img { width: 40px; height: 40px; }
@@ -216,6 +217,12 @@ function themeToggle(button) {
   .welcome ol { padding-left: 20px; margin: 12px 0 18px; } .welcome li { margin: 4px 0; } .welcome li strong { color: var(--ink); }
   .welcome .other { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
   .welcome h2 { margin: 0 0 4px; font-size: 16px; }
+  .welcome .key { margin: 6px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+  .welcome .key.secret { border-color: var(--orange); }
+  .welcome h2 + p { margin-top: 0; }
+  .welcome .keys h2 { margin-top: 18px; }
+  .welcome label.check { display: flex; gap: 10px; align-items: flex-start; margin: 18px 0 4px; color: var(--ink); }
+  .welcome label.check input { width: auto; margin-top: 4px; }
   .welcome input { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--paper); font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 13px; }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -231,7 +238,9 @@ function themeToggle(button) {
     .row:has(> .result) { flex-wrap: wrap; justify-content: flex-end; }
     .row > .result { flex-basis: 100%; }
     .row > .result:empty, .row > .result:has(> .saved:empty:only-child) { display: none; }
-    .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: 100vh; }
+    /* minmax(0, …): a long list scrolls inside its pane instead of growing
+       the row, which squeezed the top bar and scrolled the whole page */
+    .app { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: 100vh; height: 100dvh; }
     .side { flex-direction: row; align-items: center; padding: 8px; gap: 2px; overflow-x: auto; scrollbar-width: none; }
     .brand div, .side .label, .side #theme { display: none; }
     .brand { padding: 0 4px 0 0; }
@@ -879,7 +888,56 @@ function render() {
   renderReading(all);
 }
 
+// The keys just made, shown until you use them or go back. Nothing is kept
+// until then; while the secret key is on the screen, Android keeps it out of
+// screenshots and the recent apps.
+let newKeys = null;
+const secretShown = on => { try { window.OnaSecret?.protect(on); } catch (e) {} };
+async function copySecret(text) {
+  // The app marks it sensitive, so the clipboard doesn't preview it, and
+  // clears it a minute later
+  if (window.OnaSecret) return window.OnaSecret.copy(text);
+  await navigator.clipboard.writeText(text);
+}
+function renderNewKeys() {
+  if (built === 'new-keys') return;
+  built = 'new-keys';
+  secretShown(true);
+  $('root').innerHTML = `<div class="welcome"><div class="card keys">
+    <img src="ona.svg" alt="">
+    <h1>Your new keys</h1>
+    <p>Ona keeps them on this phone once you start, encrypted with a key Android's keystore holds.</p>
+    <h2>Public key</h2>
+    <p>Share it: people write to you with it. Put it in your Handshake name's <code>_nostr</code> record so they can write to your name.</p>
+    <div class="key">${esc(newKeys.npub)}</div>
+    <h2>Secret key</h2>
+    <p>Keep a copy somewhere safe, such as a password manager. It's the only way back into this account if you lose this phone or reinstall Ona: nobody can recover it for you. Anyone who has it can read your mail and write as you, so never share it.</p>
+    <div class="key secret" id="new-nsec">${esc(newKeys.nsec)}</div>
+    <div class="row"><span class="result" id="copy-msg"></span><button class="plain" id="new-copy" type="button">Copy the secret key</button></div>
+    <label class="check"><input type="checkbox" id="new-saved"> <span>I've kept my secret key somewhere safe</span></label>
+    <div class="row"><span class="result" id="new-msg"></span><button class="plain" id="new-back" type="button">Back</button><button class="act" id="new-use" type="button" disabled>Start using Ona</button></div>
+  </div></div>`;
+  $('new-copy').onclick = async () => {
+    try { await copySecret(newKeys.nsec); $('copy-msg').textContent = 'Copied. Paste it where you keep it.'; }
+    catch (err) { $('copy-msg').innerHTML = `<span class="bad">Couldn't copy it: select it and copy it yourself.</span>`; }
+  };
+  $('new-saved').onchange = () => { $('new-use').disabled = !$('new-saved').checked; };
+  $('new-back').onclick = () => {
+    if (!confirm('Go back? These keys are forgotten, and Create your keys makes new ones.')) return;
+    newKeys = null; secretShown(false); built = ''; render();
+  };
+  $('new-use').onclick = async () => {
+    $('new-use').disabled = true;
+    try {
+      await api('POST', 'api/phone/key', {nsec: newKeys.nsec});
+      newKeys = null; secretShown(false);
+      S = await api('GET', 'api/inbox'); built = ''; render();
+    } catch (err) { $('new-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('new-use').disabled = false; }
+  };
+}
+
 function renderWelcome() {
+  if (newKeys) return renderNewKeys();
   const status = S.connecting
     ? `Waiting for Clau…${/^https:\/\//.test(S.authUrl || '') ? ` Clau asks you to approve this: <a href="${esc(S.authUrl)}" target="_blank" rel="noopener">open the approval page</a>.` : ''}`
     : S.connectError ? `<span class="bad">${esc(S.connectError)}</span>` : '';
@@ -903,7 +961,10 @@ function renderWelcome() {
     <div class="other"><h2>Or your secret key</h2>
       <p>Paste your nsec and Ona keeps it on this phone, encrypted with a key Android's keystore holds. It's the simplest way, but anything that gets into Ona could use your key; Clau or Amber keep it apart.</p>
       <form id="key-form"><input id="nsec" type="password" placeholder="nsec1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Secret key (nsec)">
-        <div class="row"><span class="result" id="key-msg"></span><button class="plain" id="key-use">Use this key</button></div></form></div>` : ''}
+        <div class="row"><span class="result" id="key-msg"></span><button class="plain" id="key-use">Use this key</button></div></form></div>
+    <div class="other"><h2>New to Nostr? Create your keys</h2>
+      <p>Ona makes a key pair on this phone: a public key (npub) that people write to, and a secret key (nsec) that signs as you. Nobody else gets a copy.</p>
+      <div class="row"><span class="result" id="new-msg"></span><button class="plain" id="new-key" type="button">Create your keys</button></div></div>` : ''}
   </div></div>`;
   $('link').value = draft;
   if (ANDROID) $('amber').onclick = async () => {
@@ -911,6 +972,11 @@ function renderWelcome() {
     $('amber-msg').textContent = 'Approve in Amber…';
     try { await api('POST', 'api/phone/amber'); S = await api('GET', 'api/inbox'); built = ''; render(); }
     catch (err) { $('amber-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('amber').disabled = false; }
+  };
+  if (ANDROID) $('new-key').onclick = async () => {
+    $('new-key').disabled = true;
+    try { newKeys = await api('POST', 'api/phone/key/new'); built = ''; render(); }
+    catch (err) { $('new-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('new-key').disabled = false; }
   };
   if (ANDROID) $('key-form').onsubmit = async e => {
     e.preventDefault();

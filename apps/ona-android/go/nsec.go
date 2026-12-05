@@ -104,34 +104,81 @@ func saveKey(dataDir string, cacheKey []byte, sk string) error {
 	return os.Rename(tmp, keyPath(dataDir))
 }
 
-// savedKey: the secret key kept on this phone, or nil if there's none or it
-// can't be opened (the app's key changed).
-func savedKey(dataDir string, cacheKey []byte) *keySigner {
+// openKey: the secret key in key.bin, as hex.
+func openKey(dataDir string, cacheKey []byte) (string, error) {
 	sealed, err := os.ReadFile(keyPath(dataDir))
 	if err != nil {
-		return nil
+		return "", err
 	}
 	key, err := keySealKey(cacheKey)
 	if err != nil {
-		return nil
+		return "", err
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil
+		return "", err
 	}
 	gcm, err := cipher.NewGCM(block)
-	if err != nil || len(sealed) < gcm.NonceSize() {
-		return nil
+	if err != nil {
+		return "", err
+	}
+	if len(sealed) < gcm.NonceSize() {
+		return "", errors.New("key.bin is too short")
 	}
 	raw, err := gcm.Open(nil, sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():], []byte("key.bin"))
 	if err != nil || len(raw) != 32 {
+		return "", errors.New("key.bin can't be opened with this app's key")
+	}
+	return hex.EncodeToString(raw), nil
+}
+
+// savedKey: the secret key kept on this phone, or nil if there's none or it
+// can't be opened (the app's key changed).
+func savedKey(dataDir string, cacheKey []byte) *keySigner {
+	sk, err := openKey(dataDir, cacheKey)
+	if err != nil {
 		return nil
 	}
-	s, err := newKeySigner(hex.EncodeToString(raw))
+	s, err := newKeySigner(sk)
 	if err != nil {
 		return nil
 	}
 	return s
+}
+
+// newKeys makes a key pair for someone who has none yet. go-nostr draws it
+// from crypto/rand (the kernel's getrandom on Android) and reduces it to a
+// valid secp256k1 secret key. Nothing is kept: the page shows the keys, and
+// you choose to use them (useKey) once your secret key is safe.
+func newKeys() (nsec, npub string, err error) {
+	sk := nostr.GeneratePrivateKey()
+	if !nostr.IsValid32ByteHex(sk) {
+		return "", "", errors.New("Ona couldn't make a key: the phone's random numbers failed")
+	}
+	pk, err := nostr.GetPublicKey(sk)
+	if err != nil {
+		return "", "", errors.New("Ona couldn't make a key")
+	}
+	if nsec, err = nip19.EncodePrivateKey(sk); err != nil {
+		return "", "", err
+	}
+	if npub, err = nip19.EncodePublicKey(pk); err != nil {
+		return "", "", err
+	}
+	return nsec, npub, nil
+}
+
+// shownKey: your secret key, as an nsec, so you can keep a copy. Only when
+// Ona signs with a key kept on this phone.
+func (e *engine) shownKey() (string, error) {
+	if _, ok := e.current().Signer().(*keySigner); !ok {
+		return "", errors.New("Ona doesn't keep a secret key on this phone")
+	}
+	sk, err := openKey(e.dataDir, e.cacheKey)
+	if err != nil {
+		return "", errors.New("the secret key on this phone can't be opened")
+	}
+	return nip19.EncodePrivateKey(sk)
 }
 
 func forgetKey(dataDir string) error {

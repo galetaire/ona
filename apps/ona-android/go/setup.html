@@ -39,6 +39,7 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .msg { margin-top: 10px; min-height: 1.5em; }
   .msg.bad { color: var(--bad); }
+  .secret { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--orange); border-radius: 10px; background: var(--sheet); font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
   :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 </style>
 </head>
@@ -81,7 +82,12 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
     <p>Your key can stay in Clau, reached over the network, or in a signer app on this phone such as Amber. To use Clau, paste a bunker link from it in the inbox.</p>
     <div class="row">
       <button class="quiet" id="amber" type="button">Use Amber</button>
+      <button class="quiet" id="showKey" type="button" hidden>Show your secret key</button>
       <button class="quiet" id="disconnect" type="button" hidden>Disconnect</button>
+    </div>
+    <div id="shownKey" hidden>
+      <div class="secret" id="shownNsec"></div>
+      <div class="row"><button class="quiet" id="copyKey" type="button">Copy</button><button class="quiet" id="hideKey" type="button">Hide</button></div>
     </div>
     <div class="msg" id="clauMsg" role="status"></div>
     <div id="keyPart">
@@ -127,7 +133,27 @@ function show(s) {
   $('disconnect').textContent = s.signer === 'key' ? 'Forget the key' : `Disconnect ${name}`;
   $('amber').hidden = s.signer === 'amber' || !!s.testKey;
   $('keyPart').hidden = s.signer === 'key' || !!s.testKey;
+  $('showKey').hidden = s.signer !== 'key';
+  if (s.signer !== 'key') hideKey();
 }
+// Your secret key, shown so you can keep a copy. While it's on the screen,
+// Android keeps it out of screenshots and the recent apps.
+const secretShown = on => { try { window.OnaSecret?.protect(on); } catch (e) {} };
+function hideKey() { $('shownKey').hidden = true; $('shownNsec').textContent = ''; secretShown(false); }
+$('showKey').onclick = async () => {
+  if (!confirm('Show your secret key? Anyone who sees it can read your mail and write as you.')) return;
+  try { const { nsec } = await api('POST', 'api/phone/key/show'); $('shownNsec').textContent = nsec; $('shownKey').hidden = false; secretShown(true); say('clauMsg', ''); }
+  catch (e) { say('clauMsg', e.message, true); }
+};
+$('hideKey').onclick = hideKey;
+$('copyKey').onclick = async () => {
+  try {
+    const nsec = $('shownNsec').textContent;
+    if (window.OnaSecret) window.OnaSecret.copy(nsec); else await navigator.clipboard.writeText(nsec);
+    say('clauMsg', 'Copied. Paste it where you keep it.');
+  } catch (e) { say('clauMsg', 'Couldn’t copy it: select it and copy it yourself.', true); }
+};
+addEventListener('pagehide', hideKey);
 async function load() { try { show(await api('GET', 'api/phone')); } catch (e) { say('relayMsg', e.message, true); } }
 $('relayForm').onsubmit = async ev => {
   ev.preventDefault();
