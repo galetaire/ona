@@ -52,6 +52,8 @@ type Message struct {
 	// A file message (kind 15): what the page sees of it, and how to open it
 	File *Attachment `json:"file,omitempty"`
 	file *fileMeta
+	// The address the sender gives in it, not confirmed (naming.go)
+	claim string
 }
 
 func messageFrom(rumor nostr.Event) Message {
@@ -80,6 +82,8 @@ func messageFrom(rumor nostr.Event) Message {
 			if m.ReplyTo == "" {
 				m.ReplyTo = tag[1]
 			}
+		case addressTag:
+			m.claim = strings.TrimSpace(tag[1])
 		}
 	}
 	return m
@@ -163,6 +167,7 @@ type Inbox struct {
 	lastLocal    time.Time
 	lastRemote   time.Time
 	refreshDone  chan struct{}
+	namesTried   map[string]int64 // sender, or "sender address" -> when it was tried (naming.go)
 }
 
 // NewInbox: the inbox kept in dataDir (inbox.json), resolving addresses
@@ -551,6 +556,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 		in.mu.Unlock()
 	}
 	in.saveCache(signer)
+	in.nameSenders(ctx, signer)
 	in.publishState(ctx, signer)
 }
 
@@ -840,16 +846,19 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 	// The text (kind 14), then a kind 15 per file answering it, so apps
 	// that show them apart still keep them together
 	subject, at := strings.TrimSpace(req.Subject), nostr.Now()
+	// Your address goes in each, so Ona on the other side can name you
+	address := in.sendingAddress(me)
 	var rumors []nostr.Event
 	parent := req.ReplyTo
 	if strings.TrimSpace(req.Text) != "" {
 		rumor := NewRumor(me, to, req.Text, subject, req.ReplyTo)
 		rumor.CreatedAt = at
 		rumor.ID = rumor.GetID()
+		rumor = withAddress(rumor, address)
 		rumors, parent = append(rumors, rumor), rumor.ID
 	}
 	for _, f := range files {
-		rumor := newFileRumor(me, to, f, subject, parent, at)
+		rumor := withAddress(newFileRumor(me, to, f, subject, parent, at), address)
 		if len(rumors) == 0 {
 			parent = rumor.ID // the next files answer the first
 		}

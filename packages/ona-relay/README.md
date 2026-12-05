@@ -95,6 +95,20 @@ never your key) and reconnects after a restart. Then:
 - **Names.** People you write to by address are remembered by that address.
   A sender known only by key can be named: Ona checks that the address you
   give names that key. Names and your address live in `inbox.json`.
+- **Senders named by themselves.** What you send carries your address in a
+  `nip05` tag inside the sealed message, so Ona on the other side can name
+  you (an address that, at its last check, no longer names your key isn't
+  sent). When mail comes from a key without a name, Ona takes the address in
+  their message, or else the `nip05` in their profile (kind 0, NIP-05) found
+  on `ona.ProfileRelays` (nos.lol, relay.damus.io, relay.primal.net), and
+  names them only if that address's `_nostr` record, checked with DNSSEC,
+  names the same key: the check you'd do by hand. A claim that fails is
+  tried again a day later, at most 8 senders per refresh, and the tries are
+  kept in `names-tried.json`, on this device only. A name you gave is never
+  replaced, and being named doesn't move anyone out of Requests. Asking for
+  a profile tells those relays whose profile Ona wants; an ICANN NIP-05 name
+  (`bob@example.com`) only counts if it has a DNSSEC-signed `_nostr` record,
+  since `/.well-known/nostr.json` alone proves only who runs the web server.
 - **Synced state.** Everything `inbox.json` keeps (folders, read and
   starred marks, accepted and blocked senders, names and your address) is
   also kept on this relay as NIP-78 app data (kind 30078), NIP-44 encrypted
@@ -277,6 +291,9 @@ Four packages:
   - `marks.go`, `senders.go`, `drafts.go`, `files.go` and `check.go`: folders,
     trusted and blocked senders, drafts, attachments, and the address check.
   - `state.go`: the state synced between your devices (NIP-78).
+  - `naming.go`: naming senders from the address in their messages or
+    their profile. Tests set `ProfileRelays = nil` (in `TestMain`), so they
+    never reach public relays.
   - `blossom.go`: uploads to your relay, both the relay's side and the app's.
     An app can also send its files to public Blossom servers
     (`Inbox.UploadTo`).

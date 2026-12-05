@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.15"
+version: "0.2.16"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,9 +33,11 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Nothing changes on the Umbrel. The inbox page, shared with Ona's Android
-  app, lets the app sign in with your secret key (nsec) as well as with Clau
-  or Amber; the Umbrel keeps using Clau.
+  Senders you haven't named are named by themselves. Each message Ona sends
+  carries your address, and mail from an unnamed key is named from the
+  address in it, or from the NIP-05 in the sender's profile, once that
+  address's _nostr record (checked with DNSSEC) names the same key. Names
+  you gave are never replaced, and named senders stay in Requests.
 
 dependencies: []
 path: ""
