@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.19"
+version: "0.2.20"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,11 +33,10 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Formatting and a signature. A bar over every message you write adds bold,
-  italic, strikethrough, superscript, links, lists, quotes, code, tables and
-  emoji, with a preview; it writes Markdown, so other Nostr apps still read
-  the text, and Ona shows it formatted. Your signature, written once, ends
-  every new message and reply, and your devices share it.
+  The inbox laid out like a desktop mail app. Each folder's list fills the
+  page, one row per conversation with who, the subject and how it starts,
+  and when. Opening one shows it across the page, with the way back to the
+  folder, its actions, and Reply, Forward and New subject under it.
 
 dependencies: []
 path: ""

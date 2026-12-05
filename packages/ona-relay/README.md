@@ -27,6 +27,12 @@ never your key) and reconnects after a restart. Then:
   of work a recipient's relay asks for in its NIP-11 document (up to 24 bits),
   and publishes it. Your own copy goes straight into this relay's store, as do
   messages to its other owners.
+- **Layout.** As in a desktop mail app, a folder's list fills the page:
+  one row per conversation, with who, the subject and how it starts, and
+  when. Opening one shows it across the page, under a bar with the way back
+  to the folder and its actions, with Reply (Reply all when there are
+  several people), Forward and New subject under the messages. On a phone
+  the rows stack the same three things.
 - **Conversations and folders.** As in email, each subject is its own
   conversation, and replies join the one they answer. Inbox, Starred, Sent,
   Archive and Trash work as in other mail apps: archiving takes a conversation

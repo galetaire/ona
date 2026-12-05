@@ -66,8 +66,11 @@ function themeToggle(button) {
   .icon-btn:hover { background: var(--select); color: var(--ink); }
 
   /* ---------- frame ---------- */
-  .app { display: grid; grid-template-columns: 232px minmax(300px, 400px) 1fr; grid-template-rows: minmax(0, 1fr); height: 100vh; height: 100dvh; }
+  /* The folder's list, or the message you opened: one at a time, across the
+     whole right side, as in a desktop mail app */
+  .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100vh; height: 100dvh; }
   .app > * { min-height: 0; }
+  .app.reading .list, .app:not(.reading) .read { display: none; }
   .side { background: var(--navy); color: var(--side-ink); display: flex; flex-direction: column; padding: 18px 14px; gap: 18px; }
   .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; text-decoration: none; }
   .brand img { width: 40px; height: 40px; }
@@ -81,33 +84,42 @@ function themeToggle(button) {
   .folder .n { margin-left: auto; font-size: 13px; font-weight: 650; }
   .side .bottom { margin-top: auto; display: flex; flex-direction: column; gap: 2px; }
 
-  .list { background: var(--sheet); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
-  .list-head { display: flex; align-items: center; gap: 8px; padding: 16px 16px 10px; }
-  .list-head h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
-  .list-head .status { color: var(--muted); font-size: 13px; margin-left: auto; }
-  .notice { margin: 0 12px 10px; padding: 9px 12px; background: var(--warn); border-left: 3px solid var(--orange); border-radius: 6px; font-size: 13.5px; }
+  .list { background: var(--sheet); display: flex; flex-direction: column; min-width: 0; }
+  .list-head { display: flex; align-items: center; gap: 12px; padding: 18px 24px 14px; }
+  .list-head h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .list-head .status { color: var(--muted); font-size: 13px; }
+  .list-head .search { margin: 0 0 0 auto; width: min(380px, 50%); }
+  .notice { margin: 0 24px 10px; padding: 9px 12px; background: var(--warn); border-left: 3px solid var(--orange); border-radius: 6px; font-size: 13.5px; }
   .notice a { color: inherit; font-weight: 600; }
-  .search { margin: 0 12px 10px; display: flex; align-items: center; gap: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; color: var(--muted); }
+  .search { display: flex; align-items: center; gap: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; color: var(--muted); }
   .search:focus-within { border-color: var(--sky); }
   .search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--ink); }
   .draft-tag { color: var(--draft); font-weight: 650; margin-right: 6px; }
-  .folder-note { display: flex; align-items: center; gap: 10px; margin: 0 12px 10px; padding: 8px 12px; background: var(--paper); border-radius: 8px; font-size: 13.5px; color: var(--muted); }
+  .folder-note { display: flex; align-items: center; gap: 10px; margin: 0 24px 10px; padding: 8px 12px; background: var(--paper); border-radius: 8px; font-size: 13.5px; color: var(--muted); }
   .folder-note span { flex: 1; }
   .folder-note .plain { padding: 4px 12px; font-size: 13.5px; }
-  .threads { overflow-y: auto; flex: 1; border-top: 1px solid var(--line); }
-  .thread { display: grid; grid-template-columns: 36px 1fr auto; gap: 2px 12px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 12px 16px; position: relative; }
+  .threads { overflow-y: auto; flex: 1; }
+  /* One row per conversation: who, the subject and how it starts, when */
+  .cols, .thread { display: grid; grid-template-columns: 34px minmax(140px, 240px) minmax(0, 1fr) auto 112px; gap: 0 16px; align-items: center; }
+  .cols { padding: 9px 24px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 650; }
+  .cols .c-who { grid-column: 2; } .cols .c-what { grid-column: 3; } .cols .c-when { grid-column: 5; text-align: right; }
+  .cols:has(+ .threads > .empty:only-child) { display: none; }
+  .thread { width: 100%; min-height: 56px; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 10px 24px; position: relative; }
   .thread:hover { background: var(--paper); }
   .thread.on { background: var(--select); }
-  .thread .av { grid-row: span 3; margin-top: 2px; }
+  .thread .av { width: 34px; height: 34px; font-size: 14px; }
   .thread .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .thread .when { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
-  .thread .subj, .thread .snip { grid-column: 2 / 4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .thread .snip { color: var(--muted); font-size: 13.5px; }
+  .thread .line { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+  .thread .subj { flex: none; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thread .snip { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13.5px; }
+  .thread .flags { display: flex; gap: 6px; align-items: center; }
+  .thread .flags svg { width: 15px; height: 15px; fill: var(--orange); stroke: var(--orange); }
+  .thread .flags .clip svg { fill: none; stroke: var(--muted); }
+  .thread .when { color: var(--muted); font-size: 13px; white-space: nowrap; text-align: right; }
   .thread .count { color: var(--muted); font-size: 12px; margin-left: 6px; font-weight: 400; }
-  .thread.unread .who, .thread.unread .subj { font-weight: 700; }
-  .thread .when .clip svg { fill: none; stroke: var(--muted); }
-  .thread .when svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; fill: var(--orange); stroke: var(--orange); }
-  .thread.unread::before { content: ""; position: absolute; left: 5px; top: 22px; width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
+  .thread.unread .who, .thread.unread .subj, .thread.unread .when { font-weight: 700; color: var(--ink); }
+  .thread.unread::before { content: ""; position: absolute; left: 9px; top: calc(50% - 3.5px); width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
+  .group { padding: 0 24px; }
   .empty { color: var(--muted); text-align: center; padding: 48px 24px; }
 
   .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; }
@@ -115,30 +127,35 @@ function themeToggle(button) {
   .av.c2 { background: #ED7D31; color: #172C51; } .av.c3 { background: #FBE5D6; color: #203864; }
 
   /* ---------- reading ---------- */
-  .read { display: flex; flex-direction: column; min-width: 0; overflow-y: auto; }
-  .toolbar { display: flex; align-items: center; gap: 2px; padding: 12px 22px 0; min-height: 46px; }
+  .read { display: flex; flex-direction: column; min-width: 0; overflow-y: auto; background: var(--paper); }
+  .toolbar { display: flex; align-items: center; gap: 4px; padding: 8px 20px; min-height: 56px; background: var(--sheet); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+  .toolbar #tools { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+  .toolbar .icon-btn { padding: 8px; }
   .toolbar .icon-btn.on svg { fill: var(--orange); stroke: var(--orange); }
-  .toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
-  .read-head { padding: 8px 28px 8px; display: flex; gap: 12px; align-items: flex-start; }
-  .read-head h2 { margin: 0; font-size: 22px; line-height: 1.3; letter-spacing: -0.01em; flex: 1; overflow-wrap: anywhere; }
-  .back { display: none; }
-  .toolbar .back { margin-right: 6px; }
-  .mails { padding: 8px 28px 0; display: flex; flex-direction: column; gap: 12px; }
-  .mail { background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; max-width: 820px; }
+  .back { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--ink); font-size: 15px; padding: 7px 12px 7px 6px; border-radius: 8px; }
+  .back:hover { background: var(--select); }
+  .read-head, .mails, .replybox, .profile, .facts { width: 100%; max-width: 1120px; }
+  .read-head { padding: 24px 28px 6px; display: flex; gap: 12px; align-items: flex-start; }
+  .read-head h2 { margin: 0; font-size: 27px; line-height: 1.25; letter-spacing: -0.015em; flex: 1; overflow-wrap: anywhere; }
+  .mails { padding: 14px 28px 0; display: flex; flex-direction: column; gap: 14px; }
+  .mail { background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 20px 26px 22px; }
   .mail.mine { background: var(--mine); }
-  .mail header { display: grid; grid-template-columns: 36px 1fr auto; gap: 0 12px; align-items: center; }
+  .mail header { display: grid; grid-template-columns: 40px 1fr auto; gap: 1px 14px; align-items: center; }
+  .mail header .av { grid-row: 1 / 3; width: 40px; height: 40px; }
   .mail header .from { font-weight: 650; overflow-wrap: anywhere; }
-  .mail header .to, .mail header .date { color: var(--muted); font-size: 13px; }
+  .mail header .to, .mail header .date { color: var(--muted); font-size: 13.5px; }
   .mail header .date { grid-row: 1 / 3; grid-column: 3; align-self: start; white-space: nowrap; }
-  .mail header .av { grid-row: 1 / 3; }
-  .mail .body { margin: 14px 0 2px 48px; max-width: 68ch; }
-  .mail .new-subject { margin: 12px 0 0 48px; font-weight: 650; }
+  .mail .body { margin: 20px 0 2px; max-width: 76ch; font-size: 15.5px; }
+  .mail .new-subject { margin: 16px 0 0; font-weight: 650; }
   .request { margin: 4px 28px 8px; max-width: 820px; padding: 12px 16px; border-radius: 12px; background: var(--warn); border-left: 3px solid var(--orange); font-size: 14px; }
   .request .row { margin-top: 10px; }
-  .check { margin: 10px 0 0 48px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
+  .check { margin: 14px 0 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
   .check input { border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; background: var(--paper); width: 200px; }
-  .replybox { margin: 16px 28px 28px; max-width: 820px; }
+  .replybox { padding: 14px 28px 36px; }
   .reply-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .reply-actions .plain { border-color: transparent; padding: 8px 16px; }
+  .reply-actions .plain:first-child { border-color: var(--line); background: var(--sheet); font-weight: 600; }
+  .reply-actions .plain:hover { background: var(--select); }
   .replybox .card { border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); padding: 12px 16px; }
   .replybox .to { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
   .replybox textarea { width: 100%; border: 0; background: transparent; resize: vertical; min-height: 120px; padding: 0; outline: none; }
@@ -171,7 +188,7 @@ function themeToggle(button) {
   .hint { color: var(--muted); font-size: 12.5px; padding: 6px 16px; border-bottom: 1px solid var(--line); }
   .deliveries { margin: 6px 0 0; padding-left: 18px; }
   /* Attachments: in a message, and waiting to be sent */
-  .files { margin: 12px 0 0 48px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+  .files { margin: 16px 0 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
   .file { display: inline-flex; align-items: center; gap: 10px; border: 1px solid var(--line); background: var(--paper); border-radius: 10px; padding: 8px 12px; color: var(--ink); max-width: 300px; text-align: left; }
   .file:hover { border-color: var(--muted); }
   .file .meta { display: flex; flex-direction: column; min-width: 0; }
@@ -182,7 +199,7 @@ function themeToggle(button) {
   .file .bad { font-size: 12.5px; }
   .group { font-size: 12.5px; font-weight: 650; color: var(--muted); margin: 14px 16px 4px; }
   .thread.person { grid-template-rows: auto auto; }
-  .profile { display: flex; gap: 16px; align-items: center; padding: 8px 28px 4px; }
+  .profile { display: flex; gap: 16px; align-items: center; padding: 24px 28px 4px; }
   .profile .av { width: 56px; height: 56px; font-size: 24px; }
   .profile h2 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
   .profile p { margin: 2px 0 0; }
@@ -302,12 +319,28 @@ function themeToggle(button) {
     .brand img { width: 32px; height: 32px; }
     .side .act span { display: none; } .side .act { padding: 9px; margin: 0; }
     .folders { flex-direction: row; } .side .bottom { margin: 0 0 0 auto; flex-direction: row; }
-    .app.reading .list, .app:not(.reading) .read { display: none; }
-    .back { display: inline-flex; }
+    .list-head { flex-wrap: wrap; padding: 14px 16px 10px; gap: 8px; }
+    .list-head .search { order: 5; flex-basis: 100%; width: auto; margin: 0; }
+    .list-head #refresh { margin-left: auto; }
+    .notice, .folder-note { margin-left: 12px; margin-right: 12px; }
+    .cols { display: none; }
+    .threads { border-top: 1px solid var(--line); }
+    .thread { grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 2px 8px; align-items: start; padding: 12px 16px; }
+    .thread .av { grid-row: 1 / 3; width: 36px; height: 36px; font-size: 15px; margin: 2px 4px 0 0; }
+    .thread .who { grid-column: 2; grid-row: 1; }
+    .thread .flags { grid-column: 3; grid-row: 1; align-self: center; }
+    .thread .when { grid-column: 4; grid-row: 1; font-size: 12.5px; }
+    .thread .line { grid-column: 2 / 5; grid-row: 2; flex-direction: column; align-items: stretch; gap: 2px; }
+    .thread .subj { max-width: none; }
+    .thread.unread::before { left: 5px; top: 22px; }
+    .group { padding: 0 16px; }
+    .toolbar { padding: 6px 8px; min-height: 52px; }
     .read-head, .mails { padding-left: 16px; padding-right: 16px; }
-    .toolbar { padding: 8px 10px 0; }
-    .replybox { margin: 16px; }
-    .mail .body, .mail .new-subject, .check, .files { margin-left: 0; }
+    .read-head { padding-top: 16px; }
+    .read-head h2 { font-size: 22px; }
+    .mail { padding: 16px 16px 18px; }
+    .replybox { padding: 14px 16px 24px; }
+    .profile, .facts { padding-left: 16px; padding-right: 16px; }
     .compose { right: 0; top: 0; border-radius: 0; } .compose .bar { border-radius: 0; } .compose textarea, .compose .preview { flex: 1; height: auto; }
     .side #sig-open { display: none; }
   }
@@ -612,8 +645,8 @@ function peopleRows() {
     const rows = list.filter(p => p.status === g);
     return rows.length ? `<h3 class="group">${label}</h3>` + rows.map(p => `<button class="thread person${V.thread === 'person:' + p.key ? ' on' : ''}" data-key="person:${esc(p.key)}">
       ${avatar(p.key)}<span class="who">${esc(p.name)}</span>
-      <span class="when">${p.at ? esc(when(p.at)) : ''}</span>
-      <span class="snip">${esc(p.convs ? `${p.convs} conversation${p.convs > 1 ? 's' : ''}` : 'No conversations yet')}</span></button>`).join('') : '';
+      <span class="line"><span class="snip">${esc(p.convs ? `${p.convs} conversation${p.convs > 1 ? 's' : ''}` : 'No conversations yet')}</span></span>
+      <span class="flags"></span><span class="when">${p.at ? esc(when(p.at)) : ''}</span></button>`).join('') : '';
   }).join('');
 }
 function renderPerson(key) {
@@ -630,7 +663,7 @@ function renderPerson(key) {
   if (p.status === 'request') acts.push(`<button class="plain" data-do="accept">${icon('accept')} Accept</button>`);
   if (p.status === 'known' && S.accepted?.[key] && !p.wrote) acts.push(`<button class="plain" data-do="unaccept">${icon('requests')} Move to Requests</button>`);
   acts.push(p.status === 'blocked' ? `<button class="plain" data-do="unblock">${icon('block')} Unblock</button>` : `<button class="plain" data-do="block">${icon('block')} Block</button>`);
-  const html = `<div class="toolbar"><button class="icon-btn back" id="back" aria-label="Back to the list" title="Back to the list (u)">${icon('back')}</button></div>
+  const html = `<div class="toolbar"><button class="back" id="back" aria-label="Back to ${esc(FOLDERS[V.folder])}" title="Back to the list (u)">${icon('back')}<span>${esc(FOLDERS[V.folder])}</span></button></div>
     <div class="profile">${avatar(key)}<div><h2>${esc(p.name)}</h2>
       <p class="muted">${named ? `${esc(named)}: checked against its _nostr record, with DNSSEC.` : 'Known only by their key.'}</p></div></div>
     <div class="facts">
@@ -1463,10 +1496,11 @@ function buildApp() {
     </nav>
     <section class="list" aria-label="Conversations">
       <div class="list-head"><h1 id="folder-name">Inbox</h1><span class="status" id="status"></span>
+        <label class="search">${icon('search')}<input id="q" type="search" placeholder="Search mail" aria-label="Search mail" title="Search mail (/)" autocomplete="off" spellcheck="false"></label>
         <button class="icon-btn" id="refresh" title="Check for new mail" aria-label="Check for new mail">${icon('refresh')}</button></div>
-      <label class="search">${icon('search')}<input id="q" type="search" placeholder="Search mail" aria-label="Search mail" title="Search mail (/)" autocomplete="off" spellcheck="false"></label>
       <div id="notices"></div>
       <div id="folder-note"></div>
+      <div class="cols" id="cols" aria-hidden="true"></div>
       <div class="threads" id="threads"></div>
     </section>
     <section class="read" id="read" aria-label="Reading"></section>
@@ -1572,9 +1606,10 @@ function draftRows() {
   return ds.length ? ds.map(d => `<button class="thread" data-draft="${esc(d.id)}">
       <span class="av c3" aria-hidden="true">${icon('draft')}</span>
       <span class="who"><span class="draft-tag">Draft</span>${esc(d.to.trim() ? `To ${d.to}` : '(no recipient yet)')}</span>
-      <span class="when">${d.files?.length ? `<span title="Has attachments" class="clip">${icon('clip')}</span>` : ''}${esc(when(d.updatedAt))}</span>
-      <span class="subj">${esc(d.subject || '(no subject)')}</span>
-      <span class="snip">${esc(plain(d.text).replace(/\s+/g, ' ').slice(0, 160))}</span></button>`).join('') : `<p class="empty">${EMPTY.drafts}</p>`;
+      <span class="line"><span class="subj">${esc(d.subject || '(no subject)')}</span>
+      <span class="snip">${esc(plain(d.text).replace(/\s+/g, ' ').slice(0, 160))}</span></span>
+      <span class="flags">${d.files?.length ? `<span title="Has attachments" class="clip">${icon('clip')}</span>` : ''}</span>
+      <span class="when">${esc(when(d.updatedAt))}</span></button>`).join('') : `<p class="empty">${EMPTY.drafts}</p>`;
 }
 
 function renderList(all) {
@@ -1612,10 +1647,15 @@ function renderList(all) {
     return `<button class="thread${t.key === V.thread ? ' on' : ''}${!mine && unreadIn(list).length ? ' unread' : ''}" data-key="${esc(t.key)}">
       ${avatar(t.people[0])}
       <span class="who">${draftOf(t) ? '<span class="draft-tag">Draft</span>' : ''}${esc(mine ? `To ${title(t)}` : title(t))}${n > 1 ? `<span class="count">${n}</span>` : ''}</span>
-      <span class="when">${clipped ? `<span title="Has attachments" class="clip">${icon('clip')}</span>` : ''}${starred ? `<span title="Starred">${icon('star')}</span>` : ''}${esc(when(last.createdAt))}</span>
-      <span class="subj">${esc(t.subject || '(no subject)')}</span>
-      <span class="snip">${esc(snippet(partOf(last) || last).replace(/\s+/g, ' ').slice(0, 160))}</span></button>`;
+      <span class="line"><span class="subj">${esc(t.subject || '(no subject)')}</span>
+      <span class="snip">${esc(snippet(partOf(last) || last).replace(/\s+/g, ' ').slice(0, 160))}</span></span>
+      <span class="flags">${clipped ? `<span title="Has attachments" class="clip">${icon('clip')}</span>` : ''}${starred ? `<span title="Starred">${icon('star')}</span>` : ''}</span>
+      <span class="when">${esc(when(last.createdAt))}</span></button>`;
   }).join('') : `<p class="empty">${S.refreshing && V.folder === 'inbox' ? 'Looking for mail…' : EMPTY[V.folder]}</p>`;
+  const [cWho, cWhat, cWhen] = V.folder === 'people' ? ['Name', 'Conversations', 'Last mail']
+    : V.folder === 'sent' || V.folder === 'drafts' ? ['To', 'Subject', V.folder === 'drafts' ? 'Saved' : 'Sent'] : ['From', 'Subject', 'Received'];
+  const cols = `<span class="c-who">${cWho}</span><span class="c-what">${cWhat}</span><span class="c-when">${cWhen}</span>`;
+  if ($('cols').innerHTML !== cols) $('cols').innerHTML = cols;
   if ($('threads').dataset.html !== html) {
     $('threads').innerHTML = html;
     $('threads').dataset.html = html;
@@ -1642,16 +1682,19 @@ function renderReading(all) {
   if (read.dataset.key !== view) {
     read.dataset.key = view;
     read.dataset.html = '';
-    read.innerHTML = `<div class="toolbar"><button class="icon-btn back" id="back" aria-label="Back to the list" title="Back to the list (u)">${icon('back')}</button><span id="tools"></span></div>
+    read.innerHTML = `<div class="toolbar"><button class="back" id="back" aria-label="Back to ${esc(FOLDERS[V.folder])}" title="Back to the list (u)">${icon('back')}<span>${esc(FOLDERS[V.folder])}</span></button><span id="tools"></span></div>
       <div class="read-head"><h2 id="r-title"></h2></div>
       <div id="r-request"></div>
       <div class="mails" id="mails"></div>
-      <div class="replybox"><div class="reply-actions" id="reply-actions"><button class="plain" id="reply-open">${icon('reply')} Reply</button>
+      <div class="replybox"><div class="reply-actions" id="reply-actions"><button class="plain" id="reply-open">${icon('reply')} ${t.people.filter(p => p !== S.pubkey).length > 1 ? 'Reply all' : 'Reply'}</button>
+        <button class="plain" id="forward-open" title="Forward (f)">${icon('forward')} Forward</button>
         <button class="plain" id="new-topic" title="Write to the same people about something else">${icon('write')} New subject</button></div>
         <form class="card" id="reply" hidden><div class="to" id="reply-to"></div>${fmtBar()}<textarea id="reply-text" aria-label="Reply"></textarea>
         <div class="attached" id="reply-files"></div>
         <div class="row"><span class="result" id="reply-result"><span class="saved" id="reply-saved" role="status"></span></span><input type="file" id="reply-file" multiple hidden><button type="button" class="icon-btn" id="reply-attach" aria-label="Attach files" title="Attach files (up to 25 MB each)">${icon('clip')}</button><button type="button" class="plain" id="reply-cancel">Discard</button><button class="act" id="reply-send">${icon('sent')}<span>Send</span></button></div></form></div>`;
     $('back').onclick = closeThread;
+    $('forward-open').onclick = () => { const c = current(); actionsFor(c.t, c.list).find(a => a.id === 'forward')?.run(); };
+    $('forward-open').hidden = V.folder === 'trash';
     const showForm = on => { $('reply').hidden = !on; $('reply-actions').hidden = on; };
     wireFmt($('reply').querySelector('.fmt'), $('reply-text'));
     $('reply-open').onclick = () => {
