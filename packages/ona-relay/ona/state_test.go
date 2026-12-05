@@ -132,6 +132,7 @@ func TestStateSync(t *testing.T) {
 	for _, req := range []MarkRequest{
 		{IDs: []string{one}, Folder: str("archive")},
 		{IDs: []string{two}, Read: &yes},
+		{IDs: []string{three}, Pinned: &yes},
 	} {
 		if err := a.Mark(req); err != nil {
 			t.Fatal(err)
@@ -148,7 +149,7 @@ func TestStateSync(t *testing.T) {
 	if s.Signature != "Ana\n**hola@galetaire**" {
 		t.Errorf("the phone's signature: %q", s.Signature)
 	}
-	if s.Address != "mine" || s.Marks[one].Folder != "archive" || !s.Marks[two].Read {
+	if s.Address != "mine" || s.Marks[one].Folder != "archive" || !s.Marks[two].Read || !s.Marks[three].Pinned {
 		t.Fatalf("the phone's status: address %q, marks %+v", s.Address, s.Marks)
 	}
 	b.mu.Lock()

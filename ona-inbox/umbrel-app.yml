@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.20"
+version: "0.2.21"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,10 +33,10 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  The inbox laid out like a desktop mail app. Each folder's list fills the
-  page, one row per conversation with who, the subject and how it starts,
-  and when. Opening one shows it across the page, with the way back to the
-  folder, its actions, and Reply, Forward and New subject under it.
+  A conversation shows its newest message on top, with Reply, Forward and
+  New subject right under it, and the earlier messages below. Tick several
+  conversations to archive, delete, mark as read or unread, or pin them at
+  once, or tick the whole folder. Pinned conversations stay at the top.
 
 dependencies: []
 path: ""

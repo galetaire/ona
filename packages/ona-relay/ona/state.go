@@ -133,6 +133,9 @@ func flatten(s inboxState) map[string]string {
 		if m.Starred {
 			flags |= 2
 		}
+		if m.Pinned {
+			flags |= 4
+		}
 		put("m:"+id, []any{m.Folder, m.At, flags})
 	}
 	return out
@@ -177,7 +180,7 @@ func unflatten(flat map[string]string, changed map[string]int64) inboxState {
 				default:
 					ok = false
 				}
-				m.Read, m.Starred = flags&1 != 0, flags&2 != 0
+				m.Read, m.Starred, m.Pinned = flags&1 != 0, flags&2 != 0, flags&4 != 0
 				if ok && m != (Mark{}) {
 					s.Marks[key] = m
 				}

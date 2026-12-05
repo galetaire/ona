@@ -30,19 +30,26 @@ never your key) and reconnects after a restart. Then:
 - **Layout.** As in a desktop mail app, a folder's list fills the page:
   one row per conversation, with who, the subject and how it starts, and
   when. Opening one shows it across the page, under a bar with the way back
-  to the folder and its actions, with Reply (Reply all when there are
-  several people), Forward and New subject under the messages. On a phone
-  the rows stack the same three things.
+  to the folder and its actions. The newest message is on top, with Reply
+  (Reply all when there are several people), Forward and New subject right
+  under it, and the earlier ones below, newest to oldest. On a phone the
+  rows stack the same three things.
+- **Selecting and pinning.** Each row has a box to tick; ticking one shows
+  a bar to archive, delete, mark as read or unread, or pin the ones ticked,
+  and to tick every conversation in the folder. `Shift`+click ticks a run of
+  rows and `Esc` clears them; an Undo follows a move. Pinned conversations
+  stay at the top of their folder, above the rest, and `p` pins or unpins
+  the one open. Pins sync with the other marks.
 - **Conversations and folders.** As in email, each subject is its own
   conversation, and replies join the one they answer. Inbox, Starred, Sent,
   Archive and Trash work as in other mail apps: archiving takes a conversation
   out of the Inbox until someone writes again, and Trash empties itself after
-  30 days. Folder, read and starred marks are kept per message in
+  30 days. Folder, read, starred and pinned marks are kept per message in
   `inbox.json`, so every device sees the same. Deleting for good removes the
   copy in this relay's store; copies on other relays (such as nos.lol) can't
   be deleted, since each gift wrap is signed by a one-time key, so Ona keeps
   hiding them. Keys: `c` write, `/` search, `j`/`k` next and previous, `e`
-  archive, `#` delete, `Shift+U` mark unread, `s` star, `a` accept, `f`
+  archive, `#` delete, `Shift+U` mark unread, `s` star, `p` pin, `a` accept, `f`
   forward, `r` reply, `u` or `Esc` back. As you type in To, Ona suggests the
   people you know, the ones you wrote with last first.
 - **Requests.** Mail from someone you've never written to waits in Requests,

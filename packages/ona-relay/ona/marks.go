@@ -29,6 +29,8 @@ type Mark struct {
 	At      int64  `json:"at,omitempty"`     // when it went to that folder
 	Read    bool   `json:"read,omitempty"`
 	Starred bool   `json:"starred,omitempty"`
+	// Kept at the top of its folder's list
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // MarkRequest changes the given messages; fields left out stay as they are.
@@ -37,6 +39,7 @@ type MarkRequest struct {
 	Folder  *string  `json:"folder"` // "inbox" takes them out of Archive or Trash
 	Read    *bool    `json:"read"`
 	Starred *bool    `json:"starred"`
+	Pinned  *bool    `json:"pinned"`
 }
 
 func (in *Inbox) Mark(req MarkRequest) error {
@@ -71,6 +74,9 @@ func (in *Inbox) Mark(req MarkRequest) error {
 		}
 		if req.Starred != nil {
 			m.Starred = *req.Starred
+		}
+		if req.Pinned != nil {
+			m.Pinned = *req.Pinned
 		}
 		if m == (Mark{}) {
 			delete(in.state.Marks, id)
