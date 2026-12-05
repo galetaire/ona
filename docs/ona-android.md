@@ -84,13 +84,13 @@ The Umbrel's Ona doesn't have to be running for any of this, but your relay does
 
 Everything above is independent of the Umbrel's Ona. The key decides the rest:
 
-| | Clau over NIP-46 (recommended first) | Amber (NIP-55), key on the phone |
-|---|---|---|
-| Where the key is | Stays in Clau, on the Umbrel | On the phone, in Amber |
-| Works with the Umbrel off | No: every signature and every opened message asks Clau | Yes, fully |
-| Speed | Each new message costs two round trips to Clau; the cache means only new mail pays | Instant |
-| Setup | Approve the phone as a second client in Clau (passkey), from a bunker QR code | Import the key into Amber |
-| If the phone is lost | Revoke it in Clau; the key is safe | The key is exposed as far as Amber protects it |
+| | Clau over NIP-46 (recommended first) | Amber (NIP-55), key on the phone | Your nsec, kept by Ona |
+|---|---|---|---|
+| Where the key is | Stays in Clau, on the Umbrel | On the phone, in Amber | On the phone, in Ona, sealed under a key the Keystore wraps |
+| Works with the Umbrel off | No: every signature and every opened message asks Clau | Yes, fully | Yes, fully |
+| Speed | Each new message costs two round trips to Clau; the cache means only new mail pays | Instant | Instant |
+| Setup | Approve the phone as a second client in Clau (passkey), from a bunker QR code | Import the key into Amber | Paste the nsec |
+| If the phone is lost | Revoke it in Clau; the key is safe | The key is exposed as far as Amber protects it | The key is exposed as far as Android protects Ona's files and Keystore |
 
 The engine already takes any signer (Ona's `Signer` interface). So the app can start with Clau and add Amber as an option, and you pick per phone. Clau can be reached from outside the home network, so Clau mode works anywhere.
 
@@ -185,6 +185,12 @@ Things that were difficulties in the earlier plan and no longer are:
      - Tested in Go with a fake signer app on the pipes: connecting (an npub answer, as older Amber versions give), mail opened and sent through it, the choice kept after a restart, a refusal, and disconnecting. On the emulator, without a signer app installed, the welcome screen offers Amber and says none is installed.
      - Checked on the emulator with Amber 6.6.9 and a throwaway key: Amber asked for exactly Ona's seven permissions; once remembered, mail was opened and drafts were signed in the background; with a permission set to Ask, Amber opened for approval and the draft saved. After the inbox files were removed, the draft and the mail came back from the relays, and Ona still signed through Amber after a restart. Not tried: sending to someone else.
    - **Found by the race tests (Ona 0.2.13):** onad's module built with khatru v0.19.1 itself, not the relay's fixed copy, since a module's `replace` doesn't carry over to the modules that use it; its `go.mod` now names the copy too. And the relay's in-memory test store (`relay.MemoryStore`) read and wrote its events with no lock; it takes one now. Neither touched real mail: the Umbrel's relay stores in Badger, and onad doesn't run a relay.
+   - **Your secret key (Ona 0.2.15, app 0.1.3):** a third way to sign, beside Clau and Amber: you paste your nsec and Ona keeps it (`apps/ona-android/go/nsec.go`).
+     - `onad` seals it into `key.bin` with AES-GCM, under a key derived (HKDF) from the opened-mail cache key, which the Android Keystore wraps. The key is never written in the clear, and a copy of the app's files can't open it. The app already keeps no backups.
+     - It's read as an nsec or 64 hex characters. An npub or an ncryptsec gets its own explanation, and no error repeats what was pasted. The field is a password field.
+     - The newest of `key.bin`, `amber.json` and Clau's `signer.json` wins at startup, and choosing one deletes the others; connecting Clau does so only once the link is taken. Settings can forget the key, after a confirmation.
+     - The page's alerts, confirmations and prompts now show without Android's "The page at http://127.0.0.1 says:" title.
+     - Tested in Go (reading keys, refusing an npub without repeating it, key.bin holding nothing in the clear and opening only with the app's key, mail opened, a restart, switching to Amber and back, forgetting) and on the emulator with a throwaway key: signing in from the welcome screen, a restart, Settings, and forgetting it.
    - **The repository renamed (Ona 0.2.14, app 0.1.2):** `galetaire/ones` became `galetaire/ona`, and the Go modules with it. An Ona relay is recognised by the software its NIP-11 document names, so the app accepts the new address and the old one, which relays from before 0.2.14 still give.
    - **Still to do before a release:** signing in with Clau on a real phone (the passkey can't be tried on the emulator), a release keystore, and the Zapstore and GitHub Releases steps, like ShakePortal's.
 5. **Files and sharing.** Attachments both ways, plus the share sheet.

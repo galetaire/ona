@@ -899,7 +899,11 @@ function renderWelcome() {
       <div class="row"><span class="result" id="connect-msg">${status}</span><button class="act" ${S.connecting ? 'disabled' : ''}>Connect</button></div></form>
     ${ANDROID ? `<div class="other"><h2>Or Amber, on this phone</h2>
       <p>A signer app such as Amber keeps your key on this phone instead. Ona asks it to approve; tell it to remember, and it answers without asking.</p>
-      <div class="row"><span class="result" id="amber-msg"></span><button class="plain" id="amber" type="button">Use Amber</button></div></div>` : ''}
+      <div class="row"><span class="result" id="amber-msg"></span><button class="plain" id="amber" type="button">Use Amber</button></div></div>
+    <div class="other"><h2>Or your secret key</h2>
+      <p>Paste your nsec and Ona keeps it on this phone, encrypted with a key Android's keystore holds. It's the simplest way, but anything that gets into Ona could use your key; Clau or Amber keep it apart.</p>
+      <form id="key-form"><input id="nsec" type="password" placeholder="nsec1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Secret key (nsec)">
+        <div class="row"><span class="result" id="key-msg"></span><button class="plain" id="key-use">Use this key</button></div></form></div>` : ''}
   </div></div>`;
   $('link').value = draft;
   if (ANDROID) $('amber').onclick = async () => {
@@ -907,6 +911,12 @@ function renderWelcome() {
     $('amber-msg').textContent = 'Approve in Amber…';
     try { await api('POST', 'api/phone/amber'); S = await api('GET', 'api/inbox'); built = ''; render(); }
     catch (err) { $('amber-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('amber').disabled = false; }
+  };
+  if (ANDROID) $('key-form').onsubmit = async e => {
+    e.preventDefault();
+    $('key-use').disabled = true;
+    try { await api('POST', 'api/phone/key', {nsec: $('nsec').value}); $('nsec').value = ''; S = await api('GET', 'api/inbox'); built = ''; render(); }
+    catch (err) { $('key-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('key-use').disabled = false; }
   };
   $('connect').onsubmit = async e => {
     e.preventDefault();

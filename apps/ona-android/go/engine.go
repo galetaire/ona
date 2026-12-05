@@ -129,11 +129,8 @@ func (e *engine) open(s phoneSettings) error {
 			in.UseSigner(s)
 		}
 	default:
-		if a := savedAmber(e.bridge, e.dataDir); a != nil {
-			in.UseSigner(a)
-		} else if s, err := ona.SavedBunker(e.dataDir, nil); err != nil {
-			log.Printf("The saved Clau session couldn't be used: %v", err)
-		} else if s != nil {
+		// Your key, a signer app or Clau: the one chosen last (nsec.go)
+		if s := e.savedSigner(); s != nil {
 			in.UseSigner(s)
 		}
 	}
@@ -175,18 +172,22 @@ func (e *engine) useAmber(ctx context.Context) error {
 	if err := ona.ForgetBunker(e.dataDir); err != nil {
 		return err
 	}
+	if err := forgetKey(e.dataDir); err != nil {
+		return err
+	}
 	in := e.current()
 	in.UseSigner(a)
 	in.StartRefresh(true)
 	return nil
 }
 
-// disconnect forgets the signer: Clau's session, or the signer app.
+// disconnect forgets the signer: Clau's session, the signer app, or your
+// key.
 func (e *engine) disconnect() error {
 	if err := e.current().Disconnect(); err != nil {
 		return err
 	}
-	return forgetAmber(e.dataDir)
+	return e.forgetOthers()
 }
 
 func (e *engine) current() *ona.Inbox {
@@ -360,16 +361,23 @@ func (e *engine) serveInbox(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, in.Status())
 		return
 	}
-	if r.Method != http.MethodPut || r.URL.Path != "/api/inbox/address" {
+	connect := r.Method == http.MethodPost && r.URL.Path == "/api/inbox/connect"
+	if !connect && (r.Method != http.MethodPut || r.URL.Path != "/api/inbox/address") {
 		in.ServeAPI(w, r)
 		return
 	}
 	rec := httptest.NewRecorder()
 	in.ServeAPI(rec, r)
+	if connect && rec.Code == http.StatusOK {
+		// Clau was chosen: your key and the signer app are forgotten
+		if err := e.forgetOthers(); err != nil {
+			log.Printf("Forgetting the other ways of signing: %v", err)
+		}
+	}
 	e.mu.Lock()
 	known := e.settings.Relay != "" || e.settings.UsePublic
 	e.mu.Unlock()
-	if rec.Code == http.StatusOK && !known {
+	if !connect && rec.Code == http.StatusOK && !known {
 		if address := in.Status().Address; address != "" {
 			ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 			relay, err := e.findRelay(ctx, address)
@@ -400,7 +408,7 @@ type phoneStatus struct {
 	// The lists are the defaults: nothing was given in Settings
 	DefaultPublic bool `json:"defaultPublic"`
 	Connected     bool `json:"connected"`
-	// clau, amber (any signer app) or test
+	// clau, amber (any signer app), key (your nsec) or test
 	Signer  string `json:"signer,omitempty"`
 	TestKey bool   `json:"testKey,omitempty"`
 	PubKey  string `json:"pubkey,omitempty"`
@@ -415,6 +423,8 @@ func (e *engine) status() phoneStatus {
 	case nil:
 	case *amberSigner:
 		signer = "amber"
+	case *keySigner:
+		signer = "key"
 	default:
 		signer = "clau"
 	}
@@ -437,6 +447,7 @@ func (e *engine) servePhone(w http.ResponseWriter, r *http.Request) {
 		Relay        string   `json:"relay"`
 		PublicRelays []string `json:"publicRelays"`
 		FileServers  []string `json:"fileServers"`
+		Nsec         string   `json:"nsec"`
 	}
 	if r.Method != http.MethodGet {
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body)
@@ -480,6 +491,12 @@ func (e *engine) servePhone(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/phone/amber":
 		// Waits while you approve in the signer app
 		if err := e.useAmber(context.Background()); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, e.status())
+	case "POST /api/phone/key":
+		if err := e.useKey(body.Nsec); err != nil {
 			fail(err)
 			return
 		}

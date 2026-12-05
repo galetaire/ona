@@ -48,6 +48,12 @@ The plan and its reasons are in [docs/ona-android.md](../../docs/ona-android.md)
   answer on stdin), and `SignerApp.kt` asks the signer: in the background
   for what you told it to remember, or by opening it for you to approve
   while Ona is on the screen. The mail check only gets what's remembered.
+- **Or your secret key** (nsec), kept by Ona itself: the simplest way, and
+  the riskiest. `onad` seals it into `key.bin` with AES-GCM, under a key
+  derived from the cache key, so it's never on disk in the clear. Settings
+  can forget it.
+- Whichever of the three you chose last is used, and choosing one forgets
+  the others.
 
 ## Building
 
@@ -106,6 +112,8 @@ adb shell cmd jobscheduler run -f io.github.galetaire.ona 1
   it, public relays included, against relays it starts itself.
 - `go/publichome.go`: public relays as the inbox's home.
 - `go/nip55.go`: a signer app such as Amber, asked through the app.
+- `go/nsec.go`: your secret key, sealed on the phone, and which way of
+  signing is used.
 - `app/src/main/java/io/github/galetaire/ona/`: `MainActivity.kt` (the
   screen), `Engine.kt` (running `onad`), `Keys.kt` (the cache key),
   `CheckJob.kt` (the 15-minute check), `SignerApp.kt` (Amber) and `Npub.kt`.

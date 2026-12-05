@@ -3,6 +3,7 @@ package io.github.galetaire.ona
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -14,11 +15,14 @@ import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -220,6 +224,47 @@ class MainActivity : Activity() {
     }
 
     private inner class Chrome : WebChromeClient() {
+        // The page's alert, confirm and prompt, without Android's "The page at
+        // http://127.0.0.1 says:" title
+        override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
+            AlertDialog.Builder(this@MainActivity)
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+                .setOnCancelListener { result.cancel() }
+                .show()
+            return true
+        }
+
+        override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
+            AlertDialog.Builder(this@MainActivity)
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm() }
+                .setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+                .setOnCancelListener { result.cancel() }
+                .show()
+            return true
+        }
+
+        override fun onJsPrompt(view: WebView, url: String, message: String, defaultValue: String?, result: JsPromptResult): Boolean {
+            val input = EditText(this@MainActivity).apply {
+                setText(defaultValue ?: "")
+                setSingleLine()
+                selectAll()
+            }
+            val box = FrameLayout(this@MainActivity).apply {
+                setPadding(dp(20), dp(8), dp(20), 0)
+                addView(input)
+            }
+            AlertDialog.Builder(this@MainActivity)
+                .setMessage(message)
+                .setView(box)
+                .setPositiveButton(android.R.string.ok) { _, _ -> result.confirm(input.text.toString()) }
+                .setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+                .setOnCancelListener { result.cancel() }
+                .show()
+            return true
+        }
+
         override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
             filePicked?.onReceiveValue(null)
             filePicked = callback

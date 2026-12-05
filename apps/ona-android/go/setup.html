@@ -26,6 +26,7 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
   section { padding: 18px 0; border-bottom: 1px solid var(--line); }
   section:last-child { border-bottom: 0; }
   h2 { font-size: 15px; margin: 0 0 4px; }
+  #keyPart { margin-top: 18px; }
   p { margin: 0 0 12px; color: var(--muted); }
   form { display: flex; gap: 8px; flex-wrap: wrap; }
   textarea { width: 100%; resize: vertical; font: 14px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ink); background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
@@ -77,12 +78,21 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
   <section>
     <h2>Signing</h2>
     <p id="clauText">…</p>
-    <p>Your key stays in Clau, reached over the network, or in a signer app on this phone such as Amber. To use Clau, paste a bunker link from it in the inbox.</p>
+    <p>Your key can stay in Clau, reached over the network, or in a signer app on this phone such as Amber. To use Clau, paste a bunker link from it in the inbox.</p>
     <div class="row">
       <button class="quiet" id="amber" type="button">Use Amber</button>
       <button class="quiet" id="disconnect" type="button" hidden>Disconnect</button>
     </div>
     <div class="msg" id="clauMsg" role="status"></div>
+    <div id="keyPart">
+      <h2>Your secret key</h2>
+      <p>Or Ona keeps your nsec on this phone, encrypted with a key Android's keystore holds. It's the simplest way, but anything that gets into Ona could use your key; Clau or Amber keep it apart.</p>
+      <form id="keyForm">
+        <input id="nsec" type="password" autocapitalize="off" placeholder="nsec1…" autocomplete="off" spellcheck="false" aria-label="Secret key (nsec)">
+        <button class="quiet" id="keyUse" type="submit">Use this key</button>
+      </form>
+      <div class="msg" id="keyMsg" role="status"></div>
+    </div>
   </section>
   <section>
     <h2>Handshake</h2>
@@ -111,10 +121,12 @@ function show(s) {
   const name = s.signer === 'amber' ? 'Amber' : 'Clau';
   $('clauText').textContent = !s.connected ? 'Not connected.'
     : s.testKey ? `Ona signs as ${who} with a test key: for testing only.`
+    : s.signer === 'key' ? `Ona signs as ${who} with your secret key, kept on this phone.`
     : `Ona signs as ${who} through ${name}.`;
   $('disconnect').hidden = !s.connected || !!s.testKey;
-  $('disconnect').textContent = `Disconnect ${name}`;
+  $('disconnect').textContent = s.signer === 'key' ? 'Forget the key' : `Disconnect ${name}`;
   $('amber').hidden = s.signer === 'amber' || !!s.testKey;
+  $('keyPart').hidden = s.signer === 'key' || !!s.testKey;
 }
 async function load() { try { show(await api('GET', 'api/phone')); } catch (e) { say('relayMsg', e.message, true); } }
 $('relayForm').onsubmit = async ev => {
@@ -143,9 +155,19 @@ $('amber').onclick = async () => {
   $('amber').disabled = false;
 };
 $('disconnect').onclick = async () => {
-  const name = $('disconnect').textContent.replace('Disconnect ', '');
-  try { show(await api('POST', 'api/phone/disconnect')); say('clauMsg', `Disconnected. Ona forgot this phone’s ${name} session.`); }
-  catch (e) { say('clauMsg', e.message, true); }
+  const label = $('disconnect').textContent;
+  if (label === 'Forget the key' && !confirm('Forget your secret key on this phone? To sign again, you’ll need the nsec, Amber or Clau.')) return;
+  try {
+    show(await api('POST', 'api/phone/disconnect'));
+    say('clauMsg', label === 'Forget the key' ? 'Ona forgot your secret key.' : `Disconnected. Ona forgot this phone’s ${label.replace('Disconnect ', '')} session.`);
+  } catch (e) { say('clauMsg', e.message, true); }
+};
+$('keyForm').onsubmit = async ev => {
+  ev.preventDefault();
+  $('keyUse').disabled = true;
+  try { show(await api('POST', 'api/phone/key', { nsec: $('nsec').value })); $('nsec').value = ''; say('keyMsg', ''); say('clauMsg', 'Ona signs with your secret key now.'); }
+  catch (e) { say('keyMsg', e.message, true); }
+  $('keyUse').disabled = false;
 };
 load();
 </script>

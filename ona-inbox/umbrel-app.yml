@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.14"
+version: "0.2.15"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,10 +33,9 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Ona's repository is now github.com/galetaire/ona (it was
-  galetaire/ones); the old address still leads there, so this app store
-  keeps working. Your relay now names the new address as its software, and
-  Ona's Android app recognises it by either. Nothing else changes.
+  Nothing changes on the Umbrel. The inbox page, shared with Ona's Android
+  app, lets the app sign in with your secret key (nsec) as well as with Clau
+  or Amber; the Umbrel keeps using Clau.
 
 dependencies: []
 path: ""
