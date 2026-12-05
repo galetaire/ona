@@ -30,7 +30,7 @@ func Build(relayURL string, rules *Rules, serve func(w http.ResponseWriter, r *h
 	relay.Info.Name = "Ona inbox"
 	relay.Info.Description = "Private messages (NIP-17) for this relay's owner. Writes: gift wraps addressed to the owner. Reads: the owner, signed in (NIP-42)."
 	relay.Info.SupportedNIPs = []any{1, 11, 13, 17, 37, 42, 59}
-	relay.Info.Software = "https://github.com/galetaire/ones"
+	relay.Info.Software = "https://github.com/galetaire/ona"
 	relay.Info.Limitation = &nip11.RelayLimitationDocument{RestrictedWrites: true, MinPowDifficulty: rules.state.Load().minPow}
 
 	// Send the NIP-42 challenge on connect, so clients can sign in first

@@ -14,7 +14,7 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
-	"github.com/galetaire/ones/packages/ona-relay/ona"
+	"github.com/galetaire/ona/packages/ona-relay/ona"
 )
 
 // The relays and Blossom servers used when you give none. They take gift

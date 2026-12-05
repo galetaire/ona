@@ -1,4 +1,4 @@
-module github.com/galetaire/ones/packages/ona-relay
+module github.com/galetaire/ona/packages/ona-relay
 
 go 1.24.1
 

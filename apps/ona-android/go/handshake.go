@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"github.com/galetaire/ShakePortal/go/hns"
-	"github.com/galetaire/ones/packages/ona-relay/ona"
+	"github.com/galetaire/ona/packages/ona-relay/ona"
 	"github.com/miekg/dns"
 )
 

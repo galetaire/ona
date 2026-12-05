@@ -23,7 +23,7 @@ import (
 	"github.com/nbd-wtf/go-nostr/nip19"
 	"github.com/nbd-wtf/go-nostr/nip44"
 
-	"github.com/galetaire/ones/packages/ona-relay/relay"
+	"github.com/galetaire/ona/packages/ona-relay/relay"
 )
 
 func signerFor(t *testing.T, k key) *localSigner {

@@ -132,3 +132,24 @@ func TestNetwork(t *testing.T) {
 		t.Errorf("a known sender's file: %q %v", blob, err)
 	}
 }
+
+// An Ona relay is known by its NIP-11 software, under the repository's new
+// name or the old one (relays from before the rename).
+func TestIsOnaRelay(t *testing.T) {
+	for software, want := range map[string]bool{
+		RelaySoftware:                       true,
+		"https://github.com/galetaire/ones": true,
+		"https://github.com/hoytech/strfry": false,
+		"":                                  false,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/nostr+json")
+			w.Write([]byte(`{"name":"test","software":"` + software + `"}`))
+		}))
+		got := IsOnaRelay(context.Background(), "ws"+strings.TrimPrefix(srv.URL, "http"))
+		srv.Close()
+		if got != want {
+			t.Errorf("software %q: IsOnaRelay = %v, want %v", software, got, want)
+		}
+	}
+}

@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/galetaire/ones/packages/ona-relay/ona"
-	"github.com/galetaire/ones/packages/ona-relay/web"
+	"github.com/galetaire/ona/packages/ona-relay/ona"
+	"github.com/galetaire/ona/packages/ona-relay/web"
 )
 
 //go:embed setup.html

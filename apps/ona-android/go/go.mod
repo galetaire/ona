@@ -1,9 +1,9 @@
-module github.com/galetaire/ones/apps/ona-android/go
+module github.com/galetaire/ona/apps/ona-android/go
 
 go 1.26.0
 
 // The inbox engine, from this repository
-replace github.com/galetaire/ones/packages/ona-relay => ../../../packages/ona-relay
+replace github.com/galetaire/ona/packages/ona-relay => ../../../packages/ona-relay
 
 // The relay's copy of khatru, with its broadcasting race fixed (a module's
 // replace doesn't carry over to the modules that use it)
@@ -11,7 +11,7 @@ replace github.com/fiatjaf/khatru => ../../../packages/ona-relay/third_party/kha
 
 require (
 	github.com/galetaire/ShakePortal/go v0.0.0-20261204213621-a83031f46e3c
-	github.com/galetaire/ones/packages/ona-relay v0.0.0
+	github.com/galetaire/ona/packages/ona-relay v0.0.0
 	github.com/miekg/dns v1.1.73
 	github.com/nbd-wtf/go-nostr v0.51.8
 )

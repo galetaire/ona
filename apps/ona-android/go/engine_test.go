@@ -15,8 +15,8 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
-	"github.com/galetaire/ones/packages/ona-relay/ona"
-	"github.com/galetaire/ones/packages/ona-relay/relay"
+	"github.com/galetaire/ona/packages/ona-relay/ona"
+	"github.com/galetaire/ona/packages/ona-relay/relay"
 )
 
 const token = "0123456789abcdef0123456789abcdef"

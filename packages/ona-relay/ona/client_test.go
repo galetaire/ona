@@ -17,7 +17,7 @@ import (
 	"github.com/fasthttp/websocket"
 	"github.com/nbd-wtf/go-nostr"
 
-	"github.com/galetaire/ones/packages/ona-relay/relay"
+	"github.com/galetaire/ona/packages/ona-relay/relay"
 )
 
 type client struct {

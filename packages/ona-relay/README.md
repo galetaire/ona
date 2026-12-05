@@ -226,7 +226,7 @@ inbox relays). Mail to that name arrives through the record's public
 ## Installing on Umbrel
 
 1. In umbrelOS, open the App Store, then **⋯ → Community App Stores**, and add
-   `https://github.com/galetaire/ones`. Install **Ona** from the Ona App Store.
+   `https://github.com/galetaire/ona`. Install **Ona** from the Ona App Store.
 2. Open Ona. Add your npub as an owner key (never your nsec: the key stays in
    Clau), and the address you'll publish the relay at, e.g.
    `wss://ona.galetaire`. Save.

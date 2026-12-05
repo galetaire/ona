@@ -2,9 +2,9 @@ manifestVersion: 1
 id: ona-inbox
 name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
-icon: https://raw.githubusercontent.com/galetaire/ones/main/ona-inbox/ona.svg
+icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.13"
+version: "0.2.14"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -26,18 +26,17 @@ description: >-
   inbox=wss://ona.galetaire next to a public relay in your _nostr record. The
   settings page walks you through it.
 developer: galetaire
-website: https://github.com/galetaire/ones
+website: https://github.com/galetaire/ona
 submitter: galetaire
-submission: https://github.com/galetaire/ones
-repo: https://github.com/galetaire/ones
-support: https://github.com/galetaire/ones/issues
+submission: https://github.com/galetaire/ona
+repo: https://github.com/galetaire/ona
+support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Small changes on the Umbrel: Ona's messages now say "the key you sign
-  with" rather than naming Clau. Most of this version is for Ona's Android
-  app, which shares this inbox's code: it can keep mail on public relays and
-  files on public Blossom servers, for those without a relay of their own,
-  and it can sign through Amber on the phone as well as through Clau.
+  Ona's repository is now github.com/galetaire/ona (it was
+  galetaire/ones); the old address still leads there, so this app store
+  keeps working. Your relay now names the new address as its software, and
+  Ona's Android app recognises it by either. Nothing else changes.
 
 dependencies: []
 path: ""

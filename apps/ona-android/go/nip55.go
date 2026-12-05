@@ -29,7 +29,7 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
 
-	"github.com/galetaire/ones/packages/ona-relay/ona"
+	"github.com/galetaire/ona/packages/ona-relay/ona"
 )
 
 const (
