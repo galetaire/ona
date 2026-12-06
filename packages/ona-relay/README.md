@@ -139,7 +139,11 @@ never your key) and reconnects after a restart. Then:
   (`/.well-known/ona-check/<token>`), so an answer proves the address
   reaches this relay and the files it serves. Some routers can't reach
   their own public address from inside; the check says so when it can't
-  tell.
+  tell. A relay with no mail for you yet is reported as such: reading
+  there proves you can, not that it takes mail from others. Ona's Android
+  app runs the same check from its Settings (`CheckPhone`), without the
+  steps only the Umbrel has (Clau, the owner key, this relay from
+  outside), signing in to every inbox relay, its own relay included.
 - **Addresses on the chain.** An address resolves from its `_nostr` record
   or, when that gives no key, from the TXT record at the name itself, which
   can be on the Handshake chain, so a name needs no nameserver: `v=nostr1;

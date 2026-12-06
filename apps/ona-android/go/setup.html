@@ -13,10 +13,10 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
   :root {
     color-scheme: light;
     --navy: #203864; --orange: #ED7D31; --sky: #7FB1DB;
-    --ink: #1B2A44; --muted: #5B6B85; --line: #DCE3EE; --paper: #F4F7FB; --sheet: #FFFFFF; --bad: #B42318;
+    --ink: #1B2A44; --muted: #5B6B85; --line: #DCE3EE; --paper: #F4F7FB; --sheet: #FFFFFF; --bad: #B42318; --ok: #1F6B4F;
     --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   }
-  :root[data-theme="dark"] { color-scheme: dark; --ink: #E6ECF5; --muted: #9AACC6; --line: #2A3B5C; --paper: #121C30; --sheet: #172440; --navy: #0C1629; --bad: #F97066; }
+  :root[data-theme="dark"] { color-scheme: dark; --ink: #E6ECF5; --muted: #9AACC6; --line: #2A3B5C; --paper: #121C30; --sheet: #172440; --navy: #0C1629; --bad: #F97066; --ok: #7FD1AE; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.5 var(--font); background: var(--paper); color: var(--ink); }
   header { display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: var(--navy); color: #E8EEF8; }
@@ -42,6 +42,15 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
   .pubkey { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
   .pubkey + .pubkey { margin-top: 8px; }
   .secret { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--orange); border-radius: 10px; background: var(--sheet); font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+  /* The address check: one line per step, as on the Umbrel */
+  .checks { list-style: none; padding: 0; margin: 14px 0 0; }
+  .checks:empty { display: none; }
+  .checks li { display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .checks .mark { grid-row: span 2; font-weight: 700; text-align: center; }
+  .checks .ok .mark { color: var(--ok); } .checks .warn .mark { color: var(--orange); } .checks .fail .mark { color: var(--bad); }
+  .checks b { overflow-wrap: anywhere; }
+  .checks .detail { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+  .checks .sum { display: block; font-weight: 650; border: 0; padding-top: 0; }
   :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 </style>
 </head>
@@ -61,6 +70,12 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
       <button class="quiet" id="copyHex" type="button">Copy hex</button>
     </div>
     <div class="msg" id="pubMsg" role="status"></div>
+  </section>
+  <section>
+    <h2>Check your address</h2>
+    <p>Tests the path a message takes to you: your key, your address's record (proven from the Handshake chain) and each inbox relay it lists, signing in to read your mail there. It takes a few seconds.</p>
+    <button class="act" id="check" type="button">Check now</button>
+    <ul class="checks" id="checks" aria-live="polite"></ul>
   </section>
   <section>
     <h2>Where your mail is kept</h2>
@@ -126,6 +141,7 @@ async function api(method, path, body) {
   if (!r.ok) throw new Error(data.error || r.statusText);
   return data;
 }
+const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 function say(id, text, bad) { $(id).textContent = text; $(id).className = 'msg' + (bad ? ' bad' : ''); }
 const count = (list, what) => { const n = (list || []).length; return `${n} ${what}${n === 1 ? '' : 's'}`; };
 const lines = text => text.split(/[\s,]+/).filter(Boolean);
@@ -230,6 +246,23 @@ $('keyForm').onsubmit = async ev => {
   try { show(await api('POST', 'api/phone/key', { nsec: $('nsec').value })); $('nsec').value = ''; say('keyMsg', ''); say('clauMsg', 'Ona signs with your secret key now.'); }
   catch (e) { say('keyMsg', e.message, true); }
   $('keyUse').disabled = false;
+};
+$('check').onclick = async () => {
+  $('check').disabled = true;
+  $('check').textContent = 'Checking…';
+  $('checks').innerHTML = '';
+  try {
+    const r = await api('POST', 'api/inbox/check');
+    const marks = {ok: '✓', warn: '!', fail: '✕'}, words = {ok: 'Works', warn: 'Worth a look', fail: 'Needs fixing'};
+    const warns = r.steps.filter(x => x.status === 'warn').length;
+    $('checks').innerHTML = `<li class="sum">${r.ok ? (warns ? 'Mail can reach you, with something worth a look.' : 'Everything works: mail can reach you.') : "Mail can't reach you yet: fix the steps marked ✕."}</li>` +
+      r.steps.map(x => `<li class="${esc(x.status)}"><span class="mark" aria-label="${words[x.status]}">${marks[x.status]}</span><b>${esc(x.title)}</b><span class="detail">${esc(x.detail)}</span></li>`).join('');
+  } catch (e) {
+    $('checks').innerHTML = `<li class="fail"><span class="mark">✕</span><b>The check couldn't run</b><span class="detail">${esc(e.message)}</span></li>`;
+  } finally {
+    $('check').disabled = false;
+    $('check').textContent = 'Check again';
+  }
 };
 load();
 </script>

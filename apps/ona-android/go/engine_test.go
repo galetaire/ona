@@ -159,6 +159,25 @@ func TestEngine(t *testing.T) {
 		}
 	}
 
+	// The address check, with a phone's steps: your relay (with the message)
+	// and the other inbox relay, which isn't one
+	_, body, _ = call("POST", "/api/inbox/check", "", auth...)
+	var rep ona.CheckReport
+	json.Unmarshal([]byte(body), &rep)
+	steps := map[string]ona.CheckStep{}
+	for _, st := range rep.Steps {
+		steps[st.Title] = st
+	}
+	otherURL := "ws" + strings.TrimPrefix(other.URL, "http")
+	if rep.OK || steps["Your address"].Status != "ok" || steps[mine].Status != "ok" || !strings.Contains(steps[mine].Detail, "read your mail") || steps[otherURL].Status != "fail" {
+		t.Errorf("the check: %s", body)
+	}
+	for _, umbrel := range []string{"Clau", "Owner key", "This relay from outside"} {
+		if _, ok := steps[umbrel]; ok {
+			t.Errorf("the phone's check has %q: %s", umbrel, body)
+		}
+	}
+
 	// A relay that isn't a websocket address is refused; one given is kept
 	if code, _, _ := call("PUT", "/api/phone/relay", `{"relay":"https://ona.example"}`, auth...); code != http.StatusBadRequest {
 		t.Errorf("an https relay: %d", code)

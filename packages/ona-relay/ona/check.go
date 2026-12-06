@@ -6,6 +6,10 @@ package ona
 // relay at its public address. That last step asks the relay, by its public
 // name, for a one-time token only this Ona knows, so an answer proves the
 // address really reaches this relay (and the files it serves).
+//
+// Ona on a phone runs CheckPhone: the same path without the steps only the
+// Umbrel has (Clau as the signer, owning this relay, reaching it from
+// outside), and with every inbox relay signed in to, your own included.
 
 import (
 	"context"
@@ -61,8 +65,22 @@ func ServeProbe(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// Check runs every step; steps that need an earlier one are skipped when it fails.
-func (in *Inbox) Check(ctx context.Context) (rep CheckReport) {
+// Check runs every step, on the Umbrel; steps that need an earlier one are
+// skipped when it fails.
+func (in *Inbox) Check(ctx context.Context) CheckReport { return in.check(ctx, "") }
+
+// CheckPhone runs the steps that apply to Ona on a phone: the key, your
+// address and each inbox relay it lists. signedWith says how the app signs,
+// such as "Amber" or "your secret key, kept on this phone".
+func (in *Inbox) CheckPhone(ctx context.Context, signedWith string) CheckReport {
+	if signedWith == "" {
+		signedWith = "this app"
+	}
+	return in.check(ctx, signedWith)
+}
+
+// check: phone is how a phone signs, "" on the Umbrel.
+func (in *Inbox) check(ctx context.Context, phone string) (rep CheckReport) {
 	add := func(status, title, detail string) {
 		rep.Steps = append(rep.Steps, CheckStep{Title: title, Status: status, Detail: detail})
 	}
@@ -78,39 +96,59 @@ func (in *Inbox) Check(ctx context.Context) (rep CheckReport) {
 	in.mu.Lock()
 	signer, testKey, address := in.signer, in.testKey, in.state.Address
 	in.mu.Unlock()
-	if signer == nil {
+	// How the rest says who signs, and which relay is "ours"
+	signs, ours := "Clau", "this relay"
+	if phone != "" {
+		signs, ours = "Ona", "your relay"
+	}
+	// The relay from outside: only the Umbrel serves the token it asks for
+	ownRelay := func(ownListed *bool) {
+		if phone == "" {
+			in.checkOwnRelay(ctx, add, ownListed)
+		}
+	}
+	switch {
+	case signer == nil && phone != "":
+		add("fail", "Signing", "Ona can't sign yet: use your secret key or Amber (in Settings), or Clau (in the inbox).")
+		return rep
+	case signer == nil:
 		add("fail", "Clau", "Ona isn't connected to Clau: connect it in the inbox first.")
 		return rep
 	}
 	me := signer.PublicKey()
 	npub, _ := nip19.EncodePublicKey(me)
-	if testKey {
+	switch {
+	case testKey:
 		add("warn", "Signing key", fmt.Sprintf("Signing as %s with the test key in ONA_NSEC, not Clau.", npub))
-	} else {
+	case phone != "":
+		add("ok", "Signing", fmt.Sprintf("Ona signs as %s with %s.", npub, phone))
+	default:
 		add("ok", "Clau", fmt.Sprintf("Connected; Clau signs as %s.", npub))
 	}
 
-	if in.home.IsOwner(me) {
-		add("ok", "Owner key", "This relay keeps mail sent to your key.")
-	} else {
-		add("fail", "Owner key", fmt.Sprintf("Your key isn't an owner of this relay, so it refuses mail to you: add %s under Owner keys.", npub))
+	if phone == "" {
+		if in.home.IsOwner(me) {
+			add("ok", "Owner key", "This relay keeps mail sent to your key.")
+		} else {
+			add("fail", "Owner key", fmt.Sprintf("Your key isn't an owner of this relay, so it refuses mail to you: add %s under Owner keys.", npub))
+		}
 	}
 
 	// Your record
 	if address == "" {
 		add("fail", "Your address", "No address yet: add yours (such as hola@galetaire) in the inbox.")
-		in.checkOwnRelay(ctx, add, nil)
+		ownRelay(nil)
 		return rep
 	}
 	res := Resolve(ctx, in.lookup, address)
 	switch {
 	case !res.OK:
 		add("fail", "Your address", fmt.Sprintf("%s: %s", address, res.Reason))
-		in.checkOwnRelay(ctx, add, nil)
+		ownRelay(nil)
 		return rep
 	case res.PubKey != me:
-		add("fail", "Your address", fmt.Sprintf("%s's record (at %s) names another key (%s), not the one Clau signs with.", res.Address, res.Owner, shortKey(res.PubKey)))
-		in.checkOwnRelay(ctx, add, nil)
+		add("fail", "Your address", fmt.Sprintf("%s's record (at %s) names another key (%s), not the one %s signs with.", res.Address, res.Owner, shortKey(res.PubKey), signs))
+		ownRelay(nil)
 		return rep
 	}
 	add("ok", "Your address", fmt.Sprintf("%s's record (at %s) is signed (DNSSEC) and names your key.", res.Address, res.Owner))
@@ -129,17 +167,22 @@ func (in *Inbox) Check(ctx context.Context) (rep CheckReport) {
 	case len(res.Inbox) == 0:
 		add("fail", "Inbox relays", fmt.Sprintf("The record has no inbox= list, so senders don't know where to deliver. Add one, such as inbox=%s,wss://nos.lol.", orPlaceholder(in.ownURL)))
 	case in.ownURL != "" && !ownListed:
-		add("warn", "Inbox relays", fmt.Sprintf("Senders deliver to %s, but not to this relay (%s): add it to the record's inbox= list.", strings.Join(res.Inbox, ", "), in.ownURL))
+		add("warn", "Inbox relays", fmt.Sprintf("Senders deliver to %s, but not to %s (%s): add it to the record's inbox= list.", strings.Join(res.Inbox, ", "), ours, in.ownURL))
 	case len(public) == 0:
-		add("warn", "Inbox relays", "Only this relay is listed. Most Nostr apps can't resolve Handshake names, so add a public relay too, such as wss://nos.lol.")
+		add("warn", "Inbox relays", fmt.Sprintf("Only %s is listed. Most Nostr apps can't resolve Handshake names, so add a public relay too, such as wss://nos.lol.", ours))
 	default:
 		add("ok", "Inbox relays", "Senders deliver to "+strings.Join(res.Inbox, ", ")+".")
 	}
 
-	// Each other inbox relay: reachable, and it lets you in to read
-	steps := make([]CheckStep, len(public))
+	// Each other inbox relay: reachable, and it lets you in to read. A phone
+	// reaches your relay over the network like the others, so it's one of them.
+	relays := public
+	if phone != "" {
+		relays = res.Inbox
+	}
+	steps := make([]CheckStep, len(relays))
 	var wg sync.WaitGroup
-	for i, r := range public {
+	for i, r := range relays {
 		wg.Add(1)
 		go func(i int, r string) {
 			defer wg.Done()
@@ -149,7 +192,7 @@ func (in *Inbox) Check(ctx context.Context) (rep CheckReport) {
 	wg.Wait()
 	rep.Steps = append(rep.Steps, steps...)
 
-	in.checkOwnRelay(ctx, add, &ownListed)
+	ownRelay(&ownListed)
 	return rep
 }
 
@@ -166,11 +209,17 @@ func checkRelay(ctx context.Context, relay string, signer Signer) CheckStep {
 	ctx, cancel := context.WithTimeout(ctx, checkWait)
 	defer cancel()
 	me := signer.PublicKey()
-	if _, err := fetchWraps(ctx, relay, signer, nostr.Filter{Kinds: []int{kindGiftWrap}, Tags: nostr.TagMap{"p": {me}}, Limit: 1}); err != nil {
+	wraps, err := fetchWraps(ctx, relay, signer, nostr.Filter{Kinds: []int{kindGiftWrap}, Tags: nostr.TagMap{"p": {me}}, Limit: 1})
+	if err != nil {
 		step.Status, step.Detail = "fail", fmt.Sprintf("Couldn't read your mail there: %v.", err)
 		return step
 	}
+	// Mail kept there for you shows it takes mail from others; none yet
+	// proves nothing either way
 	step.Status, step.Detail = "ok", "Reachable; you signed in and read your mail there."
+	if len(wraps) == 0 {
+		step.Detail = "Reachable; you signed in, but it has no mail for you yet, so whether it takes mail from others isn't known."
+	}
 	if pow := relayMinPow(ctx, relay); pow > 0 {
 		step.Detail += fmt.Sprintf(" It asks senders for %d bits of proof of work.", pow)
 	}

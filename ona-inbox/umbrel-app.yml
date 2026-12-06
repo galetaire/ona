@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.29"
+version: "0.2.30"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,10 +33,9 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  An empty Inbox says so with Ona's logo and "Everything clear!", instead
-  of switching between "No mail yet" and "Looking for mail…" each time Ona
-  looks again. The Umbrel's logo is updated, and in the Android app the
-  folder's name sits beside Refresh, under the search bar.
+  The address check says when an inbox relay has no mail for you yet, since
+  reading there doesn't prove it takes mail from others. Ona's Android app
+  gets the same check in its Settings.
 
 dependencies: []
 path: ""

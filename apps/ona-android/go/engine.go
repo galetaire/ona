@@ -362,6 +362,14 @@ func (e *engine) serveInbox(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, in.Status())
 		return
 	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/inbox/check" && r.Header.Get("X-Ona") == "1" {
+		// The address check, with the steps a phone has (no Clau to require,
+		// no relay of its own to reach from outside)
+		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+		defer cancel()
+		writeJSON(w, http.StatusOK, in.CheckPhone(ctx, signedWith[e.status().Signer]))
+		return
+	}
 	connect := r.Method == http.MethodPost && r.URL.Path == "/api/inbox/connect"
 	if !connect && (r.Method != http.MethodPut || r.URL.Path != "/api/inbox/address") {
 		in.ServeAPI(w, r)
@@ -416,6 +424,9 @@ type phoneStatus struct {
 	Npub    string `json:"npub,omitempty"`
 	Address string `json:"address,omitempty"`
 }
+
+// signedWith: how the address check says the app signs, by phoneStatus.Signer
+var signedWith = map[string]string{"clau": "Clau", "amber": "Amber", "key": "your secret key, kept on this phone"}
 
 func (e *engine) status() phoneStatus {
 	in := e.current()

@@ -1218,6 +1218,23 @@ func TestCheck(t *testing.T) {
 		t.Fatalf("own relay: %+v", s)
 	}
 
+	// On a phone: the key, the address and every inbox relay, this one
+	// included, and none of the Umbrel's own steps
+	r = in.CheckPhone(ctx, "Amber")
+	got = steps(r)
+	if !r.OK || !strings.Contains(got["Signing"].Detail, "with Amber") || got["Your address"].Status != "ok" || got[here.url].Status != "ok" || got[public.url].Status != "ok" {
+		t.Fatalf("on a phone: %+v", r)
+	}
+	for _, umbrel := range []string{"Clau", "Owner key", "This relay from outside"} {
+		if _, ok := got[umbrel]; ok {
+			t.Fatalf("on a phone, %q: %+v", umbrel, r)
+		}
+	}
+	// No mail there yet proves nothing about mail from others
+	if !strings.Contains(got[here.url].Detail, "no mail for you yet") {
+		t.Fatalf("an empty relay: %+v", got[here.url])
+	}
+
 	in.state.Address = "noinbox"
 	if s := steps(in.Check(ctx))["Inbox relays"]; s.Status != "fail" {
 		t.Fatalf("no inbox list: %+v", s)
@@ -1249,6 +1266,10 @@ func TestCheck(t *testing.T) {
 	stranger.UseSigner(signerFor(t, other))
 	if r := stranger.Check(ctx); r.OK || steps(r)["Owner key"].Status != "fail" {
 		t.Fatalf("not an owner: %+v", r)
+	}
+	// A phone that can't sign yet
+	if r := open("").CheckPhone(ctx, ""); r.OK || len(r.Steps) != 1 || r.Steps[0].Title != "Signing" {
+		t.Fatalf("a phone without a key: %+v", r)
 	}
 
 	// The relay answers only tokens a check is waiting for
