@@ -107,6 +107,7 @@ func (e *engine) open(s phoneSettings) error {
 		return err
 	}
 	in.SetLookupIP(ona.Net.LookupIP)
+	in.HandshakeSynced = handshakeSynced
 	if err := in.SetCache(e.cacheKey); err != nil {
 		return err
 	}

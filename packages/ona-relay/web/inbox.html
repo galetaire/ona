@@ -4021,6 +4021,21 @@ function draftRows() {
       <span class="when">${esc(when(d.updatedAt))}</span></button>`).join('') : `<p class="empty">${EMPTY.drafts}</p>`;
 }
 
+// On the phone the first look can take a while (the Handshake chain is
+// synced when the app starts): say which step it's at
+function syncing() {
+  const [done, total] = S.progress, [read, relays] = S.relays || [0, 0];
+  switch (S.stage) {
+    case 'handshake': return 'Syncing with the Handshake network…';
+    case 'home': return 'Reading your relay…';
+    case 'address': return 'Checking your address…';
+    case 'relays': return relays > 1 ? `Reading your inbox relays (${read} of ${relays})…` : 'Reading your inbox relay…';
+    case 'opening': return total ? `Opening ${done} of ${total}…` : 'Opening your mail…';
+    case 'senders': return 'Checking who wrote to you…';
+    case 'finishing': return 'Almost done…';
+  }
+  return 'Looking for mail…';
+}
 const rows0 = () => listed(threads());
 function renderList(all) {
   $('folder-name').textContent = FOLDERS[V.folder];
@@ -4069,7 +4084,7 @@ function renderList(all) {
       <span class="when">${esc(when(last.createdAt))}</span></button></div>`;
   }).join('') : V.folder !== 'inbox' ? `<p class="empty">${EMPTY[V.folder]}</p>`
     // The first look takes a moment; after that, Ona looking again doesn't need saying
-    : !V.looked ? '<p class="empty">Looking for mail…</p>'
+    : !V.looked ? `<p class="empty">${esc(ANDROID ? syncing() : 'Looking for mail…')}</p>`
     : '<div class="empty clear"><img src="ona.svg" alt=""><b>Everything clear!</b></div>';
   const [cWho, cWhat, cWhen] = V.folder === 'people' ? ['Name', 'Conversations', 'Last mail']
     : V.folder === 'sent' || V.folder === 'drafts' ? ['To', 'Subject', V.folder === 'drafts' ? 'Saved' : 'Sent'] : ['From', 'Subject', 'Received'];

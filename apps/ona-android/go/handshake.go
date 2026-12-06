@@ -50,6 +50,11 @@ func readTLDs(file string) (map[string]bool, error) {
 	return tlds, sc.Err()
 }
 
+// handshakeSynced says whether the engine has synced the chain's headers
+// since it started, so lookups can be answered: until then the inbox says
+// it's waiting for Handshake (nil in tests: no wait).
+var handshakeSynced func() bool
+
 // startHandshake starts the engine and points ona.Net at it; it returns the
 // _nostr lookup.
 func startHandshake(ctx context.Context, dir, tldFile string) (ona.LookupTXT, error) {
@@ -64,6 +69,7 @@ func startHandshake(ctx context.Context, dir, tldFile string) (ona.LookupTXT, er
 		return nil, err
 	}
 	go r.Run(ctx)
+	handshakeSynced = func() bool { _, ok := r.Synced(); return ok }
 	synced := func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, syncWait)
 		defer cancel()

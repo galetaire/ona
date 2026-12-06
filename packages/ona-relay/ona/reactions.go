@@ -27,8 +27,8 @@ const maxReaction = 64
 type Reaction struct {
 	ID        string `json:"id"`
 	From      string `json:"from"`
-	Target    string `json:"target"` // the message's rumor id
-	Emoji     string `json:"emoji"`  // "+" is a like (NIP-25)
+	Target    string `json:"target"`            // the message's rumor id
+	Emoji     string `json:"emoji"`             // "+" is a like (NIP-25)
 	Image     string `json:"-"`                 // a custom emoji's picture address
 	Picture   string `json:"picture,omitempty"` // its id, once Ona has it (emoji.go)
 	CreatedAt int64  `json:"createdAt"`

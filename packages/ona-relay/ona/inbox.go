@@ -139,6 +139,10 @@ type Inbox struct {
 	lookupIP func(ctx context.Context, host string) ([]net.IP, error)
 	// Replaceable in tests
 	connect func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error)
+	// HandshakeSynced, if set, says whether Handshake lookups can be answered
+	// yet; until then a refresh is waiting for it (Ona on a phone, which
+	// syncs the chain's headers itself when it starts)
+	HandshakeSynced func() bool
 
 	current      atomic.Value // signerBox: the signer, for Signer
 	mu           sync.Mutex
@@ -149,11 +153,11 @@ type Inbox struct {
 	authURL      string
 	connectErr   string
 	selfCheck    *Resolution
-	messages     map[string]Message         // by rumor id
-	reactions    map[string]Reaction        // by rumor id (reactions.go)
-	withdrawn    map[string][]withdrawal    // reaction id -> the rumors taking it back
-	pictures     map[string]picture         // custom emoji, by picture id (emoji.go)
-	pictureTried map[string]time.Time       // picture id -> when fetching it last failed
+	messages     map[string]Message      // by rumor id
+	reactions    map[string]Reaction     // by rumor id (reactions.go)
+	withdrawn    map[string][]withdrawal // reaction id -> the rumors taking it back
+	pictures     map[string]picture      // custom emoji, by picture id (emoji.go)
+	pictureTried map[string]time.Time    // picture id -> when fetching it last failed
 	pictureBytes int
 	opened       map[string]bool            // wrap ids already opened (or failed)
 	localWraps   map[string][]nostr.Event   // rumor id -> its wraps in this relay's store
@@ -175,6 +179,8 @@ type Inbox struct {
 	failed       int
 	refreshing   bool
 	progress     [2]int // done, total
+	stage        string // what a refresh is doing: "home", "address", "relays", "opening", "senders" or "finishing"
+	relaysRead   [2]int // inbox relays read, of how many
 	relayErrors  map[string]string
 	lastLocal    time.Time
 	lastRemote   time.Time
@@ -433,13 +439,13 @@ func (in *Inbox) StartRefresh(remote bool) <-chan struct{} {
 		close(done)
 		return done
 	}
-	in.refreshing, in.refreshDone, in.progress = true, done, [2]int{}
+	in.refreshing, in.refreshDone, in.progress, in.stage, in.relaysRead = true, done, [2]int{}, "home", [2]int{}
 	signer := in.signer
 	go func() {
 		defer close(done)
 		in.refresh(signer, remote)
 		in.mu.Lock()
-		in.refreshing = false
+		in.refreshing, in.stage = false, ""
 		in.mu.Unlock()
 	}()
 	return done
@@ -475,6 +481,9 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 	in.mu.Lock()
 	in.lastLocal = time.Now()
 	address := in.state.Address
+	if remote && address != "" {
+		in.stage = "address"
+	}
 	in.mu.Unlock()
 
 	// Your other inbox relays, from your record (validated again each time)
@@ -494,6 +503,9 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 			}
 		}
 		errs := map[string]string{}
+		in.mu.Lock()
+		in.stage, in.relaysRead = "relays", [2]int{0, len(relays)}
+		in.mu.Unlock()
 		var emu sync.Mutex
 		var wg sync.WaitGroup
 		for _, r := range relays {
@@ -501,6 +513,9 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 			go func(r string) {
 				defer wg.Done()
 				events, err := fetchWraps(ctx, r, signer, filter)
+				in.mu.Lock()
+				in.relaysRead[0]++
+				in.mu.Unlock()
 				emu.Lock()
 				defer emu.Unlock()
 				if err != nil {
@@ -525,7 +540,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 			todo = append(todo, w)
 		}
 	}
-	in.progress = [2]int{0, len(todo)}
+	in.progress, in.stage = [2]int{0, len(todo)}, "opening"
 	in.mu.Unlock()
 	jobs := make(chan nostr.Event)
 	blockedNew := false
@@ -589,6 +604,9 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 	}
 	close(jobs)
 	wg.Wait()
+	in.mu.Lock()
+	in.stage = "senders"
+	in.mu.Unlock()
 	if blockedNew {
 		in.mu.Lock()
 		if err := in.saveState(); err != nil {
@@ -598,6 +616,9 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 	}
 	in.saveCache(signer)
 	in.checkSenders(ctx, signer)
+	in.mu.Lock()
+	in.stage = "finishing"
+	in.mu.Unlock()
 	in.fetchPictures(ctx, signer)
 	in.publishState(ctx, signer)
 }
@@ -628,21 +649,27 @@ func fetchWraps(ctx context.Context, url string, signer Signer, filter nostr.Fil
 // ---------- status ----------
 
 type InboxStatus struct {
-	Connected   bool              `json:"connected"`
-	PubKey      string            `json:"pubkey,omitempty"`
-	Npub        string            `json:"npub,omitempty"`
-	IsOwner     bool              `json:"isOwner"`
-	Connecting  bool              `json:"connecting"`
-	AuthURL     string            `json:"authUrl,omitempty"`
-	ConnectErr  string            `json:"connectError,omitempty"`
-	TestKey     bool              `json:"testKey,omitempty"`
-	Marks       map[string]Mark   `json:"marks"`
-	Drafts      []Draft           `json:"drafts"`
-	Address     string            `json:"address"`
-	Signature   string            `json:"signature"`
-	AddressOK   *bool             `json:"addressOk,omitempty"`
-	AddressWhy  string            `json:"addressReason,omitempty"`
-	Refreshing  bool              `json:"refreshing"`
+	Connected  bool            `json:"connected"`
+	PubKey     string          `json:"pubkey,omitempty"`
+	Npub       string          `json:"npub,omitempty"`
+	IsOwner    bool            `json:"isOwner"`
+	Connecting bool            `json:"connecting"`
+	AuthURL    string          `json:"authUrl,omitempty"`
+	ConnectErr string          `json:"connectError,omitempty"`
+	TestKey    bool            `json:"testKey,omitempty"`
+	Marks      map[string]Mark `json:"marks"`
+	Drafts     []Draft         `json:"drafts"`
+	Address    string          `json:"address"`
+	Signature  string          `json:"signature"`
+	AddressOK  *bool           `json:"addressOk,omitempty"`
+	AddressWhy string          `json:"addressReason,omitempty"`
+	Refreshing bool            `json:"refreshing"`
+	// What the refresh is doing: "handshake" (waiting for the Handshake
+	// chain), "home", "address", "relays", "opening", "senders" (checking
+	// the names of who wrote) or "finishing" (custom emoji, the synced state)
+	Stage string `json:"stage,omitempty"`
+	// Inbox relays read, of how many, while Stage is "relays"
+	Relays      [2]int            `json:"relays"`
 	Progress    [2]int            `json:"progress"`
 	Failed      int               `json:"failed"`
 	RelayErrors map[string]string `json:"relayErrors"`
@@ -665,10 +692,16 @@ func (in *Inbox) Status() InboxStatus {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address, Signature: in.state.Signature,
-		Refreshing: in.refreshing, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
+		Refreshing: in.refreshing, Stage: in.stage, Relays: in.relaysRead, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
 		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Unverified: map[string]string{}, Messages: []Message{}, Reactions: []Reaction{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
+	}
+	// The steps that look up Handshake names: your address, your relays,
+	// senders' names, and your own relay (public relays are ICANN names)
+	lookingUp := s.Stage == "address" || s.Stage == "relays" || s.Stage == "senders" || (s.Stage == "home" && in.ownURL != "")
+	if lookingUp && in.HandshakeSynced != nil && !in.HandshakeSynced() {
+		s.Stage = "handshake"
 	}
 	for k, v := range in.state.Contacts {
 		s.Contacts[k] = v
