@@ -125,6 +125,18 @@ never your key) and reconnects after a restart. Then:
   An app that isn't on the Umbrel, such as Ona on your phone, uploads the
   encrypted file to this relay instead, with Blossom's `PUT /upload`
   (BUD-02), authorized by a kind 24242 event signed by an owner key.
+- **Reactions.** Any message can get an emoji, from the button under it or
+  the most used ones at the top of the emoji picker; choosing someone's
+  reaction joins it, and choosing yours again takes it back. Each is a
+  NIP-25 reaction (kind 7) sent the way NIP-17 sends mail: sealed and
+  wrapped for each person in the conversation, plus your own copy, so
+  relays can't tell who reacted, to what, or that anyone did. Each person
+  has one reaction per message, their newest; changing or taking one back
+  also sends a deletion (NIP-09 kind 5) of the old one, wrapped the same
+  way. Ona shows reactions only from people in that conversation, not from
+  blocked senders, and doesn't offer them in Requests, Unverified or Trash.
+  A custom emoji (NIP-30) from another app shows as its `:name:` for now.
+  Deleting a message for good deletes its reactions from your relay too.
 - **People.** Everyone Ona knows about, in one place: the people you know,
   those waiting in Requests, those without a confirmed name, and the ones
   you blocked, with their names, keys and how their mail is treated. From
@@ -349,8 +361,9 @@ Four packages:
     `ona.Net` at Dit, so a Handshake relay's certificate (Castell's) is
     accepted when it matches a TLSA record Dit validated. Other hosts keep the
     system's certificate authorities.
-  - `marks.go`, `senders.go`, `drafts.go`, `files.go` and `check.go`: folders,
-    trusted and blocked senders, drafts, attachments, and the address check.
+  - `marks.go`, `senders.go`, `drafts.go`, `files.go`, `reactions.go` and
+    `check.go`: folders, trusted and blocked senders, drafts, attachments,
+    reactions, and the address check.
   - `state.go`: the state synced between your devices (NIP-78).
   - `naming.go`: naming senders from the address in their messages or
     their profile. Tests set `ProfileRelays = nil` (in `TestMain`), so they

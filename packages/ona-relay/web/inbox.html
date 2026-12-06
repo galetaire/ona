@@ -175,6 +175,16 @@ function themeToggle(button) {
   .mail header .date { grid-row: 1 / 3; grid-column: 3; align-self: start; white-space: nowrap; }
   .mail .body { margin: 20px 0 2px; font-size: 15.5px; }
   .mail .new-subject { margin: 16px 0 0; font-weight: 650; }
+  .reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 14px 0 -6px; }
+  .reactions .chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 3px 10px 3px 8px; font-size: 16px; line-height: 1.35; }
+  .reactions .chip .n { font-size: 13px; font-weight: 650; color: var(--muted); }
+  .reactions .chip.on { border-color: var(--orange); background: var(--mine); }
+  .reactions .chip.on .n { color: var(--orange); }
+  .reactions button.chip:hover { border-color: var(--orange); }
+  .reactions .code { font-size: 13px; color: var(--muted); }
+  .reactions .icon-btn { padding: 5px; border-radius: 999px; }
+  .emoji-pop .quick { display: flex; justify-content: space-between; margin: 0 2px 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .emoji-pop .quick button { font-size: 24px; padding: 6px 4px; flex: 1; }
   .request { margin: 4px 28px 8px; max-width: 820px; padding: 12px 16px; border-radius: 12px; background: var(--warn); border-left: 3px solid var(--orange); font-size: 14px; }
   .request .row { margin-top: 10px; }
   .check { margin: 14px 0 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
@@ -478,6 +488,7 @@ const ICONS = {
   'f-code': '<path d="m8 8-4 4 4 4M16 8l4 4-4 4"/>',
   'f-codeblock': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 10-2 2 2 2M14 10l2 2-2 2"/>',
   'f-table': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M10 4v16"/>',
+  react: '<path d="M20.6 13.2A8.6 8.6 0 1 1 12 3.4"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/><path d="M19 2.5v6M16 5.5h6"/>',
   'f-emoji': '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
   'f-sign': '<path d="M3 17c2.5 0 3.5-7 6-7 2 0 .5 6 3 6 2 0 2-3 4-3 1.5 0 2 2 5 2"/><path d="M3 21h18"/>',
   'f-source': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 15V9l3 3 3-3v6M17 9v6m-2.2-2.2L17 15l2.2-2.2"/>',
@@ -3312,7 +3323,9 @@ function moreEmoji() {
   emojiShown += next.length;
   if (next.length) $('emoji-grid').insertAdjacentHTML('beforeend', next.map(emojiButton).join(''));
 }
-let emojiFor = null;
+// For a textarea, the emoji goes into it; for a function (a reaction), to it
+let emojiFor = null, emojiAt = null;
+const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 function emojiPicker(ta, button) {
   let pop = $('emoji-pop');
   if (!pop) {
@@ -3321,7 +3334,7 @@ function emojiPicker(ta, button) {
     pop.className = 'emoji-pop';
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', 'Emoji');
-    pop.innerHTML = `<label class="search">${icon('search')}<input type="search" id="emoji-q" placeholder="Search emoji" aria-label="Search emoji" autocomplete="off" spellcheck="false"></label><div class="emoji-grid" id="emoji-grid"></div>`;
+    pop.innerHTML = `<div class="quick" id="emoji-quick">${QUICK.map(e => `<button type="button" aria-label="${e}">${e}</button>`).join('')}</div><label class="search">${icon('search')}<input type="search" id="emoji-q" placeholder="Search emoji" aria-label="Search emoji" autocomplete="off" spellcheck="false"></label><div class="emoji-grid" id="emoji-grid"></div>`;
     document.body.append(pop);
     // The text keeps its place while choosing; only the search takes the focus
     pop.onmousedown = e => { if (e.target.id !== 'emoji-q') e.preventDefault(); };
@@ -3336,16 +3349,20 @@ function emojiPicker(ta, button) {
     pop.onclick = e => {
       const b = e.target.closest('button');
       if (!b || !emojiFor) return;
-      insertText(emojiFor, b.textContent);
+      const pick = emojiFor;
+      if (typeof pick === 'function') { closeEmoji(false); pick(b.textContent); return; }
+      insertText(pick, b.textContent);
       closeEmoji();
     };
     pop.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); closeEmoji(); } };
-    document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-fmt="emoji"]')) closeEmoji(false); });
+    document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-fmt="emoji"], [data-react]')) closeEmoji(false); });
     if ($('link-pop')) $('link-pop').hidden = true;
     pop.hidden = true;
   }
-  if (!pop.hidden && emojiFor === ta) return closeEmoji();
+  if (!pop.hidden && emojiAt === button) return closeEmoji(typeof ta !== 'function');
   emojiFor = ta;
+  emojiAt = button;
+  $('emoji-quick').hidden = typeof ta !== 'function';
   $('emoji-q').value = '';
   showEmoji('');
   pop.hidden = false;
@@ -3366,8 +3383,8 @@ function showEmoji(query) {
 }
 function closeEmoji(focus = true) {
   if ($('emoji-pop')) $('emoji-pop').hidden = true;
-  if (emojiFor && focus) emojiFor.focus();
-  emojiFor = null;
+  if (emojiFor && focus) (typeof emojiFor === 'function' ? emojiAt : emojiFor).focus();
+  emojiFor = emojiAt = null;
 }
 
 // ---------- The signature ----------
@@ -4222,6 +4239,8 @@ function renderReading(all) {
   // Pictures show themselves only from people you know (not Requests, not
   // blocked senders, wherever they are): the rest wait for a click, as in mail
   const auto = strangers(t).every(k => S.known?.[k] && !S.blocked?.[k]);
+  // Reacting answers them, like a reply: not to Requests, Unverified or Trash
+  const canReact = V.folder !== 'trash' && V.folder !== 'unverified' && !isRequest(t);
   const cards = mailsOf(list).map((m, i, mails) => {
     const mine = m.from === S.pubkey;
     const to = m.to.filter(p => p !== m.from).map(p => p === S.pubkey ? 'me' : nameOf(p)).join(', ') || 'me';
@@ -4235,7 +4254,7 @@ function renderReading(all) {
         <span class="from" title="${esc(toNpub(m.from))}">${esc(mine ? 'Me' : nameOf(m.from))}</span>
         <span class="date">${esc(when(m.createdAt, true))}</span>
         <span class="to">to ${esc(to)}</span></header>${changed}
-      ${m.content ? `<div class="body md">${md(m.content)}</div>` : ''}${files.length ? `<div class="files">${files.map(x => fileCard(x, auto)).join('')}</div>` : ''}${check}</article>`;
+      ${m.content ? `<div class="body md">${md(m.content)}</div>` : ''}${files.length ? `<div class="files">${files.map(x => fileCard(x, auto)).join('')}</div>` : ''}${check}${reactionsOf(m, canReact)}</article>`;
   });
   // Newest first: the newest on top with the reply under it, then the rest
   const top = cards.at(-1) || '';
@@ -4248,6 +4267,7 @@ function renderReading(all) {
     $('mails').innerHTML = rest;
     for (const box of [$('mail-top'), $('mails')]) {
       wireFiles(box);
+      wireReactions(box);
       for (const f of box.querySelectorAll('form.check')) f.onsubmit = async e => {
         e.preventDefault();
         try { S = await api('POST', 'api/inbox/contacts', {pubkey: f.dataset.key, address: f.querySelector('input').value}); toast(`Confirmed: that's ${S.contacts[f.dataset.key]}.`); render(); }
@@ -4255,6 +4275,59 @@ function renderReading(all) {
       };
     }
   }
+}
+
+// ---------- reactions ----------
+// NIP-25 reactions, sealed and wrapped for the people in the conversation
+// like the mail (reactions.go): one per person per message, the newest.
+// Choosing yours again takes it back. "+" is a like; a custom emoji shows
+// as its :name: for now.
+const reactionFace = e => e === '+' ? '👍' : e === '-' ? '👎' : e;
+function reactionsOf(m, canReact) {
+  const groups = new Map();
+  for (const r of S.reactions || []) {
+    if (r.target !== m.id) continue;
+    const face = reactionFace(r.emoji);
+    if (!groups.has(face)) groups.set(face, []);
+    groups.get(face).push(r.from);
+  }
+  if (!groups.size && !canReact) return '';
+  const chips = [...groups].map(([face, who]) => {
+    const on = who.includes(S.pubkey);
+    const names = who.map(k => k === S.pubkey ? 'You' : nameOf(k)).join(', ');
+    const label = `${names}: ${face}`;
+    const shownFace = /^:[\w-]+:$/.test(face) ? `<span class="code">${esc(face)}</span>` : esc(face);
+    const inner = `${shownFace}${who.length > 1 ? `<span class="n">${who.length}</span>` : ''}`;
+    return canReact
+      ? `<button type="button" class="chip${on ? ' on' : ''}" data-target="${esc(m.id)}" data-emoji="${esc(face)}" title="${esc(label)}${on ? ' (choose it again to take yours back)' : ''}" aria-label="${esc(label)}${on ? ', yours: take it back' : ''}" aria-pressed="${on}">${inner}</button>`
+      : `<span class="chip${on ? ' on' : ''}" title="${esc(label)}" aria-label="${esc(label)}">${inner}</span>`;
+  }).join('');
+  const add = canReact ? `<button type="button" class="icon-btn" data-react="${esc(m.id)}" aria-label="React" title="React">${icon('react')}</button>` : '';
+  return `<div class="reactions">${chips}${add}</div>`;
+}
+function wireReactions(box) {
+  for (const b of box.querySelectorAll('[data-react]')) b.onclick = () => emojiPicker(e => react(b.dataset.react, e), b);
+  for (const b of box.querySelectorAll('button.chip')) b.onclick = () => react(b.dataset.target, b.dataset.emoji);
+}
+// Shown at once; put back if it can't be sent. Your own again takes it back.
+async function react(target, emoji) {
+  if (!S.address) return toast('Add your address first: Ona sends only from your Handshake name.');
+  const before = S.reactions || [];
+  const mine = before.find(r => r.target === target && r.from === S.pubkey);
+  if (mine && reactionFace(mine.emoji) === emoji) emoji = '';
+  if (!emoji && !mine) return;
+  S.reactions = [...before.filter(r => r !== mine), ...emoji ? [{id: '', from: S.pubkey, target, emoji, createdAt: Math.floor(Date.now() / 1000)}] : []];
+  render();
+  try {
+    const r = await api('POST', 'api/inbox/react', {target, emoji});
+    const failed = r.deliveries.filter(d => d.label !== 'your copy' && !d.results.some(x => x.ok));
+    if (failed.length) toast(`Your reaction didn't reach ${failed.map(d => d.label).join(', ')}.`);
+  } catch (e) {
+    S.reactions = before;
+    toast(e.message);
+  }
+  try { S = await api('GET', 'api/inbox'); } catch {}
+  render();
 }
 
 async function askAddress() {

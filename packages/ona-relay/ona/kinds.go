@@ -2,6 +2,8 @@ package ona
 
 // The Nostr event kinds Ona uses, shared with the relay's rules
 const (
+	KindDeletion       = 5     // NIP-09, wrapped: a reaction taken back
+	KindReaction       = 7     // NIP-25, wrapped like the mail
 	KindPrivateMessage = 14    // NIP-17 rumor
 	KindFileMessage    = 15    // NIP-17 file message
 	KindGiftWrap       = 1059  // NIP-59
@@ -16,5 +18,7 @@ const (
 
 const (
 	kindGiftWrap  = KindGiftWrap
+	kindReaction  = KindReaction
+	kindDeletion  = KindDeletion
 	kindInboxList = KindInboxList
 )

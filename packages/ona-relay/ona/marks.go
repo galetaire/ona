@@ -108,6 +108,7 @@ func (in *Inbox) purgeTrash(ctx context.Context, cutoff time.Time) (int, error) 
 		}
 		in.state.Marks[id] = Mark{Folder: "deleted", At: time.Now().Unix()}
 		wraps = append(wraps, in.localWraps[id]...)
+		wraps = append(wraps, in.dropReactions(id)...)
 		if f := in.messages[id].file; f != nil {
 			files = append(files, *f)
 		}

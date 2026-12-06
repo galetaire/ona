@@ -299,6 +299,7 @@ func (in *Inbox) mergeEntries(entries map[string]stateEntry) (wraps []nostr.Even
 			continue
 		}
 		wraps = append(wraps, in.localWraps[id]...)
+		wraps = append(wraps, in.dropReactions(id)...)
 		if f := in.messages[id].file; f != nil {
 			files = append(files, *f)
 		}

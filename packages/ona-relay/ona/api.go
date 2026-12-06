@@ -62,6 +62,7 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 		SendRequest
 		MarkRequest
 		SendersRequest
+		ReactRequest
 	}
 	if r.Method != http.MethodGet {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&body); err != nil && err.Error() != "EOF" {
@@ -168,6 +169,13 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/react":
+		result, err := in.React(r.Context(), body.ReactRequest)
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
 	case "POST /api/inbox/send":
 		result, err := in.Send(r.Context(), body.SendRequest)
 		if err != nil {

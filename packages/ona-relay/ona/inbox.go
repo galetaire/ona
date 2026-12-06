@@ -146,6 +146,8 @@ type Inbox struct {
 	connectErr   string
 	selfCheck    *Resolution
 	messages     map[string]Message         // by rumor id
+	reactions    map[string]Reaction        // by rumor id (reactions.go)
+	withdrawn    map[string][]withdrawal    // reaction id -> the rumors taking it back
 	opened       map[string]bool            // wrap ids already opened (or failed)
 	localWraps   map[string][]nostr.Event   // rumor id -> its wraps in this relay's store
 	drafts       map[string]Draft           // by draft id (drafts.go)
@@ -216,6 +218,7 @@ func (in *Inbox) statePath() string { return filepath.Join(in.dataDir, "inbox.js
 func (in *Inbox) reset() {
 	in.messages, in.opened, in.relayErrors = map[string]Message{}, map[string]bool{}, map[string]string{}
 	in.localWraps = map[string][]nostr.Event{}
+	in.reactions, in.withdrawn = map[string]Reaction{}, map[string][]withdrawal{}
 	in.drafts, in.draftEvent, in.draftAt = map[string]Draft{}, map[string]string{}, map[string]nostr.Timestamp{}
 	in.uploads = map[string]fileMeta{}
 	in.shards, in.stateAt, in.stateDirty = map[string]shardKnown{}, map[string]nostr.Timestamp{}, true
@@ -545,6 +548,12 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 				switch {
 				case err != nil:
 					in.failed++
+				case in.reactionGone(rumor):
+					stale = local[w.ID] // its message was deleted for good
+				case rumor.Kind == kindReaction || rumor.Kind == kindDeletion:
+					if in.keepReaction(rumor) && local[w.ID] {
+						in.localWraps[rumor.ID] = append(in.localWraps[rumor.ID], w)
+					}
 				case rumor.Kind != kindPrivateMessage && rumor.Kind != kindFileMessage:
 				case in.state.Marks[rumor.ID].Folder == "deleted":
 					stale = local[w.ID] // deleted for good, but a copy is still here
@@ -639,6 +648,8 @@ type InboxStatus struct {
 	// Unverified -> why ("" while it's being checked)
 	Unverified map[string]string `json:"unverified"`
 	Messages   []Message         `json:"messages"`
+	// Each person's reaction to each message, the oldest first
+	Reactions []Reaction `json:"reactions"`
 }
 
 func (in *Inbox) Status() InboxStatus {
@@ -646,7 +657,7 @@ func (in *Inbox) Status() InboxStatus {
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address, Signature: in.state.Signature,
 		Refreshing: in.refreshing, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
-		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Unverified: map[string]string{}, Messages: []Message{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
+		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Unverified: map[string]string{}, Messages: []Message{}, Reactions: []Reaction{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}
@@ -665,6 +676,7 @@ func (in *Inbox) Status() InboxStatus {
 		for k, at := range in.state.Accepted {
 			s.Accepted[k] = at
 		}
+		s.Reactions = in.liveReactions(s.PubKey)
 	}
 	if in.selfCheck != nil && in.state.Address != "" {
 		ok := in.selfCheck.OK && in.selfCheck.PubKey == s.PubKey
@@ -902,7 +914,26 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		}
 		rumors = append(rumors, rumor)
 	}
-	result := SendResult{ID: rumors[0].ID}
+	result, err := in.deliver(ctx, signer, recipients, rumors)
+	if err != nil {
+		return SendResult{}, err
+	}
+	if result.Delivered && req.Draft != "" {
+		if err := in.DeleteDraft(ctx, req.Draft); err != nil {
+			log.Printf("Deleting the draft of a sent message: %v", err)
+		}
+	}
+	return result, nil
+}
+
+// deliver seals and wraps the rumors for each recipient and for you, then
+// sends them: your copy straight into home, theirs to their inbox relays.
+func (in *Inbox) deliver(ctx context.Context, signer Signer, recipients []recipient, rumors []nostr.Event) (SendResult, error) {
+	me := signer.PublicKey()
+	result := SendResult{ID: rumors[len(rumors)-1].ID}
+	if rumors[0].Kind == kindPrivateMessage || rumors[0].Kind == kindFileMessage {
+		result.ID = rumors[0].ID
+	}
 
 	// Your copy, here
 	self := Delivery{Label: "your copy", PubKey: me, Source: "this relay", Results: []RelayResult{{Relay: "this relay", OK: true}}}
@@ -918,7 +949,10 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		in.mu.Lock()
 		if in.signer == signer {
 			in.opened[own.ID] = true
-			in.messages[rumor.ID] = messageFrom(rumor)
+			if !in.keepReaction(rumor) {
+				in.messages[rumor.ID] = messageFrom(rumor)
+			}
+			in.localWraps[rumor.ID] = append(in.localWraps[rumor.ID], own)
 			if in.cacheKey != nil {
 				in.cache[own.ID], in.cacheDirty = rumor, true
 			}
@@ -983,10 +1017,8 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		in.mu.Unlock()
 	}
 	result.Deliveries = append([]Delivery{self}, result.Deliveries...)
-	if result.Delivered && req.Draft != "" {
-		if err := in.DeleteDraft(ctx, req.Draft); err != nil {
-			log.Printf("Deleting the draft of a sent message: %v", err)
-		}
+	if len(recipients) == 0 {
+		result.Delivered = self.Results[0].OK // a note to yourself
 	}
 	return result, nil
 }
