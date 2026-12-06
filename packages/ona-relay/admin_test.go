@@ -203,6 +203,21 @@ func TestOwners(t *testing.T) {
 }
 
 // The pages: the inbox at /, the setup page at /setup
+// The page shows pictures through blob: links it makes itself (attachments,
+// custom emoji, people's pictures); the policy must let them show, and only
+// them besides its own files.
+func TestPagePolicy(t *testing.T) {
+	f := newAdmin(t, true)
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:5555"
+	rec := httptest.NewRecorder()
+	f.admin.ServeHTTP(rec, req)
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "img-src 'self' blob:;") || !strings.Contains(csp, "default-src 'self';") {
+		t.Fatalf("Content-Security-Policy: %q", csp)
+	}
+}
+
 func TestAdminPages(t *testing.T) {
 	f := newAdmin(t, true)
 	in, err := ona.NewInbox(t.TempDir(), nil, nil, "")
