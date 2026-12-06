@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.38"
+version: "0.2.39"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,11 +33,8 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Forget someone from People: your conversations with them, group ones
-  too, go to Trash, and Ona forgets their name and that you accepted them,
-  on all your devices. If they write again, their mail waits in Requests.
-  Undo puts it all back. And People keeps the blocked folded away until you
-  open them.
+  Starred now sits after Drafts in the menu: Inbox, Requests, Sent,
+  Drafts, Starred, Archive, Trash, Unverified, People.
 
 dependencies: []
 path: ""
