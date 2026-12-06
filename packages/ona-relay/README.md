@@ -148,6 +148,18 @@ never your key) and reconnects after a restart. Then:
   in memory, and on a phone also in its encrypted cache. The page gets them
   from Ona by id, and never learns where they're hosted; until a picture is
   here, `:name:` shows as text. Inside code it always does.
+- **Pictures.** A `pic=<https address>` field in a name's `_nostr` record is
+  its picture: shown round next to the name in the list, the conversation and
+  People, and the first letter while it loads, when there's none, or when it
+  fails. Ona fetches them as it does custom emoji (only for you and people
+  you know, when mail arrives, https from public addresses, at most 256 KB,
+  PNG, GIF, WebP or JPEG), and reads each name's record again at most once a
+  day (`avatars.json`). If the address ends in a sha256, Blossom style, the
+  bytes must match it. "Picture", under Signature, makes your photo square
+  and 256 pixels in the page (which drops what the camera wrote into it),
+  uploads it to this relay (on a phone, to your Blossom servers), and shows
+  the exact `pic=…` text to add to your record; Ona never changes the record.
+  The address check tells whether your picture loads.
 - **People.** Everyone Ona knows about, in one place: the people you know,
   those waiting in Requests, those without a confirmed name, and the ones
   you blocked, with their names, keys and how their mail is treated. From
@@ -170,7 +182,7 @@ never your key) and reconnects after a restart. Then:
 - **Addresses on the chain.** An address resolves from its `_nostr` record
   or, when that gives no key, from the TXT record at the name itself, which
   can be on the Handshake chain, so a name needs no nameserver: `v=nostr1;
-  name=hola;pk=…;inbox=…` (no `name=` for the bare name), or nostr.name's
+  name=hola;pk=…;inbox=…;pic=…` (no `name=` for the bare name), or nostr.name's
   `nostr:<npub>` for the bare name. Dit (hnsd) answers it from the chain even
   when the name has nameservers. See `NOSTR-RECORD.md` in Castell.
 - **Names.** People you write to by address are remembered by that address.
@@ -373,8 +385,9 @@ Four packages:
     accepted when it matches a TLSA record Dit validated. Other hosts keep the
     system's certificate authorities.
   - `marks.go`, `senders.go`, `drafts.go`, `files.go`, `reactions.go`,
-    `emoji.go` and `check.go`: folders, trusted and blocked senders, drafts,
-    attachments, reactions, custom emoji, and the address check.
+    `emoji.go`, `avatars.go` and `check.go`: folders, trusted and blocked
+    senders, drafts, attachments, reactions, custom emoji, pictures, and the
+    address check.
   - `state.go`: the state synced between your devices (NIP-78).
   - `naming.go`: naming senders from the address in their messages or
     their profile. Tests set `ProfileRelays = nil` (in `TestMain`), so they

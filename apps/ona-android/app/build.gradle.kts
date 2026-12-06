@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.galetaire.ona"
         minSdk = 29
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.1.22"
+        versionCode = 24
+        versionName = "0.1.23"
     }
 
     buildFeatures {

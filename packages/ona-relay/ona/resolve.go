@@ -114,6 +114,8 @@ type Record struct {
 	// Which address a record at the name itself is for (name=), "_" when
 	// absent. Records at _nostr ignore it: their owner name says.
 	Name string
+	// The owner's picture (pic=), an https address (avatars.go)
+	Picture string
 }
 
 // ParseRecord reads one TXT value; ok is false if it isn't a valid nostr1
@@ -140,7 +142,7 @@ func ParseRecord(value string) (Record, bool) {
 	if name == "" {
 		name = "_"
 	}
-	return Record{PubKey: pk, Relays: relayList(fields["relays"]), Inbox: relayList(fields["inbox"]), Name: name}, true
+	return Record{PubKey: pk, Relays: relayList(fields["relays"]), Inbox: relayList(fields["inbox"]), Name: name, Picture: fields["pic"]}, true
 }
 
 // parseNostrName reads nostr.name's record at the name itself, for the bare
@@ -179,6 +181,8 @@ type Resolution struct {
 	PubKey  string   `json:"pubkey,omitempty"`
 	Inbox   []string `json:"inbox,omitempty"`
 	Relays  []string `json:"relays,omitempty"`
+	// The picture its record gives (pic=), if it's a valid address
+	Picture string `json:"picture,omitempty"`
 }
 
 // decide reads the answer for the address's _nostr record.
@@ -242,6 +246,9 @@ func decideRecords(a Address, owner string, answer TXTAnswer, records []Record) 
 	// Several records for the same key: their relay lists together
 	res := Resolution{OK: true, Address: a.Address, Owner: owner, PubKey: keys[0], Inbox: []string{}, Relays: []string{}}
 	for _, r := range records {
+		if res.Picture == "" && validPictureURL(r.Picture) {
+			res.Picture = r.Picture
+		}
 		for _, u := range r.Inbox {
 			if !contains(res.Inbox, u) {
 				res.Inbox = append(res.Inbox, u)

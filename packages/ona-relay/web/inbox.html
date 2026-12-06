@@ -151,6 +151,8 @@ function themeToggle(button) {
   .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; }
   .av.c0 { background: #203864; color: #FBE5D6; } .av.c1 { background: #7FB1DB; color: #172C51; }
   .av.c2 { background: #ED7D31; color: #172C51; } .av.c3 { background: #FBE5D6; color: #203864; }
+  .av.pic { background: var(--line); overflow: hidden; }
+  .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
   /* ---------- reading ---------- */
   .read { display: flex; flex-direction: column; min-width: 0; overflow-y: auto; background: var(--paper); }
@@ -351,6 +353,11 @@ function themeToggle(button) {
   .sheet textarea, .sheet .rich { display: block; width: 100%; min-height: 130px; border: 1px solid var(--line); border-radius: 0 0 10px 10px; padding: 10px 12px; background: var(--paper); }
   .sheet textarea { resize: vertical; outline: none; }
   .sheet .row { justify-content: flex-end; margin-top: 14px; }
+  .pic-now { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; }
+  .pic-now .av { width: 72px; height: 72px; font-size: 30px; flex: none; }
+  .pic-now p { margin: 0; font-size: 14px; }
+  .pic-field { display: flex; gap: 8px; align-items: stretch; margin-top: 12px; }
+  .pic-field code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font-size: 13px; }
 
   @media (prefers-reduced-motion: no-preference) {
     .compose:not([hidden]) form { animation: rise .16s ease-out; }
@@ -410,7 +417,7 @@ function themeToggle(button) {
     .compose .field:first-child { border-radius: 0; }
     /* With the keyboard up, the message still fits with Send in view */
     .compose textarea, .compose .rich { min-height: 110px; }
-    .side #sig-open { display: none; }
+    .side #sig-open, .side #pic-open { display: none; }
 
     /* The Android app, as phone mail apps are: a search bar on top, the
        folders in a menu that slides in from the left, and Write floating at
@@ -427,7 +434,7 @@ function themeToggle(button) {
     :root[data-app="android"] .folders { flex-direction: column; }
     :root[data-app="android"] .side .folder { padding: 12px 14px; gap: 14px; }
     :root[data-app="android"] .side .label { display: inline; }
-    :root[data-app="android"] .side #theme, :root[data-app="android"] .side #sig-open { display: flex; }
+    :root[data-app="android"] .side #theme, :root[data-app="android"] .side #sig-open, :root[data-app="android"] .side #pic-open { display: flex; }
     :root[data-app="android"] .side .folder .n { position: static; margin-left: auto; min-width: 0; padding: 0; background: none; color: inherit; font-size: 13px; line-height: inherit; }
     :root[data-app="android"] .side .bottom { margin: auto 0 0; flex-direction: column; }
     :root[data-app="android"] .list-head { padding: 10px 12px 4px; gap: 4px 6px; }
@@ -494,6 +501,7 @@ const ICONS = {
   'f-table': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M10 4v16"/>',
   react: '<path d="M20.6 13.2A8.6 8.6 0 1 1 12 3.4"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/><path d="M19 2.5v6M16 5.5h6"/>',
   'f-emoji': '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+  'f-pic': '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6a7 7 0 0 1 12.4 0"/>',
   'f-sign': '<path d="M3 17c2.5 0 3.5-7 6-7 2 0 .5 6 3 6 2 0 2-3 4-3 1.5 0 2 2 5 2"/><path d="M3 21h18"/>',
   'f-source': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 15V9l3 3 3-3v6M17 9v6m-2.2-2.2L17 15l2.2-2.2"/>',
 };
@@ -539,7 +547,10 @@ const targetOf = hex => known(hex) || toNpub(hex);
 function avatar(hex) {
   const name = hex === S.pubkey ? (S.address || 'me') : known(hex) || '';
   const letter = name ? name.replace(/^_@/, '')[0].toUpperCase() : '?';
-  return `<span class="av c${parseInt(hex.slice(0, 2), 16) % 4}" aria-hidden="true">${esc(letter)}</span>`;
+  // The picture from their _nostr record (pic=), fetched by Ona like custom
+  // emoji; the letter until it's here, or when there's none
+  const id = S.avatars?.[hex], src = id ? emojiPic(id) : '';
+  return `<span class="av c${parseInt(hex.slice(0, 2), 16) % 4}${src ? ' pic' : ''}" aria-hidden="true">${src ? `<img src="${src}" alt="">` : esc(letter)}</span>`;
 }
 
 // ---------- threads ----------
@@ -3456,6 +3467,82 @@ function openSignature(ta) {
   $('sig-text').focus();
 }
 
+// ---------- your picture ----------
+// It goes in your _nostr record as pic=<address>. Ona stores it on your relay
+// (or on your Blossom servers, from the phone) and shows the exact text to
+// add; it doesn't change the record. Made square and small here first, which
+// also leaves out what the camera wrote into the file (where, when, which phone).
+async function squarePicture(file) {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height), size = Math.min(256, side);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+  img.close?.();
+  for (const [type, q] of [['image/webp', .85], ['image/jpeg', .85], ['image/jpeg', .6]]) {
+    const b = await new Promise(r => c.toBlob(r, type, q));
+    if (b && b.type === type && b.size <= 250 * 1024) return b;
+  }
+  throw new Error("That picture didn't fit in 256 KB. Try another.");
+}
+function openPicture() {
+  closeEmoji();
+  let back = $('pic-back');
+  if (!back) {
+    back = document.createElement('div');
+    back.id = 'pic-back';
+    back.className = 'sheet-back';
+    back.innerHTML = `<form class="sheet" role="dialog" aria-modal="true" aria-labelledby="pic-h">
+      <h2 id="pic-h">Your picture</h2>
+      <p>People who know you see it next to your name, instead of your first letter. It lives in your _nostr record, as pic= and an address.</p>
+      <div class="pic-now"><span id="pic-av"></span><p id="pic-state"></p></div>
+      <input type="file" id="pic-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      <div id="pic-out"></div>
+      <div class="row"><span class="result" id="pic-result"></span><button type="button" class="plain" id="pic-cancel">Close</button><button type="button" class="act" id="pic-choose">Choose a picture</button></div></form>`;
+    document.body.append(back);
+    const close = () => { back.hidden = true; $('pic-open')?.focus(); };
+    $('pic-cancel').onclick = close;
+    back.onmousedown = e => { if (e.target === back) close(); };
+    back.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    back.querySelector('form').onsubmit = e => e.preventDefault();
+    $('pic-choose').onclick = () => $('pic-file').click();
+    $('pic-file').onchange = async () => {
+      const file = $('pic-file').files[0];
+      $('pic-file').value = '';
+      if (!file) return;
+      $('pic-choose').disabled = true;
+      $('pic-result').textContent = 'Uploading…';
+      try {
+        const blob = await squarePicture(file);
+        const res = await fetch('api/inbox/picture', {method: 'POST', cache: 'no-store', headers: {'X-Ona': '1', 'Content-Type': blob.type}, body: blob});
+        let data = {};
+        try { data = await res.json(); } catch (e) {}
+        if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+        $('pic-result').textContent = '';
+        $('pic-out').innerHTML = `<p class="small">Uploaded. Add this to your _nostr record${data.record ? `, <b>${esc(data.record)}</b>` : ''}, beside what's there, separated by a space or “;”:</p>
+          <div class="pic-field"><code id="pic-text">${esc(data.field)}</code><button type="button" class="plain" id="pic-copy">Copy</button></div>
+          <p class="muted small">Ona reads records again every day, so people see it within a day of the change. A record on the Handshake chain itself takes about 6 hours to change.</p>`;
+        $('pic-copy').onclick = async () => {
+          try { await navigator.clipboard.writeText(data.field); toast('Copied.'); }
+          catch (e) { getSelection().selectAllChildren($('pic-text')); }
+        };
+      } catch (err) { $('pic-result').innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
+      $('pic-choose').disabled = false;
+    };
+  }
+  const id = S.avatars?.[S.pubkey];
+  $('pic-av').innerHTML = avatar(S.pubkey);
+  // Still loading: shown here too once it's in
+  pictureLinks.get(id)?.then?.(() => { if (!back.hidden) $('pic-av').innerHTML = avatar(S.pubkey); });
+  $('pic-state').textContent = id ? 'This is the picture in your record.'
+    : S.picture ? "Your record has a picture. Ona is still fetching it, or it didn't load: the address check in Settings says why."
+    : "Your record has no picture yet, so people see your first letter.";
+  $('pic-out').innerHTML = '';
+  $('pic-result').textContent = '';
+  back.hidden = false;
+  $('pic-choose').focus();
+}
+
 function keepDraft(d) { S.drafts = [d, ...(S.drafts || []).filter(x => x.id !== d.id)]; render(); }
 function forgetDraft(id) { S.drafts = (S.drafts || []).filter(x => x.id !== id); render(); }
 function draftSaver(id, show) {
@@ -3833,7 +3920,7 @@ function buildApp() {
         <button class="folder" data-folder="unverified" aria-label="Unverified">${icon('unverified')}<span class="label">Unverified</span><span class="n" id="n-unverified"></span></button>
         <button class="folder" data-folder="people" aria-label="People">${icon('people')}<span class="label">People</span></button>
       </div>
-      <div class="bottom"><button class="folder" id="sig-open" aria-label="Signature">${icon('f-sign')}<span class="label">Signature</span></button><button class="folder" id="theme"></button><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
+      <div class="bottom"><button class="folder" id="sig-open" aria-label="Signature">${icon('f-sign')}<span class="label">Signature</span></button><button class="folder" id="pic-open" aria-label="Your picture">${icon('f-pic')}<span class="label">Picture</span></button><button class="folder" id="theme"></button><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
     </nav>
     <div class="scrim" id="scrim"></div>
     <button class="act fab" id="write-fab" aria-label="Write">${icon('write')}<span>Write</span></button>
@@ -3872,6 +3959,7 @@ function buildApp() {
   $('q').onkeydown = e => { if (e.key === 'Escape') { $('q').value = ''; setQuery(''); } };
   themeToggle($('theme'));
   $('sig-open').onclick = () => { setDrawer(false); openSignature(); };
+  $('pic-open').onclick = () => { setDrawer(false); openPicture(); };
   $('write').onclick = () => openCompose();
   for (const id of ['c-to', 'c-subject', 'c-text']) $(id).oninput = () => composeSaver.changed(composeNow());
   wireFmt($('compose').querySelector('.fmt'), $('c-text'));

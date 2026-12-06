@@ -37,6 +37,20 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, att)
 		return
 	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/inbox/picture" {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPicture))
+		if err != nil {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": fmt.Sprintf("The picture is larger than %d KB.", maxPicture>>10)})
+			return
+		}
+		up, err := in.UploadPicture(data)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, up)
+		return
+	}
 	if id, ok := strings.CutPrefix(r.URL.Path, "/api/inbox/emoji/"); ok && r.Method == http.MethodGet {
 		data, typ, ok := in.Picture(id)
 		if !ok {

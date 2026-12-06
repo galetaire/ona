@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.34"
+version: "0.2.35"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,8 +33,11 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  A signature now uses the whole width of the message, as you write it and
-  as it's read, instead of wrapping after about 46 characters.
+  Pictures: put pic=<address of a picture> in your _nostr record, and the
+  people who know you see it next to your name instead of your first letter.
+  "Picture", under Signature, uploads one to your relay and gives you the
+  exact text to add. Ona fetches people's pictures itself, only for people
+  you know, so a stranger's picture host never learns their mail arrived.
 
 dependencies: []
 path: ""

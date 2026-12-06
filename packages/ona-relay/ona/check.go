@@ -152,6 +152,20 @@ func (in *Inbox) check(ctx context.Context, phone string) (rep CheckReport) {
 		return rep
 	}
 	add("ok", "Your address", fmt.Sprintf("%s's record (at %s) is signed (DNSSEC) and names your key.", res.Address, res.Owner))
+	in.noteLookup(res.PubKey, res)
+
+	// Your picture, if the record gives one (pic=)
+	if res.Picture != "" {
+		if data, err := downloadPicture(ctx, res.Picture); err != nil {
+			add("fail", "Your picture", fmt.Sprintf("The record's picture (%s) can't be shown: %v.", res.Picture, err))
+		} else {
+			detail := fmt.Sprintf("The record's picture loads: a %s of %d KB", strings.TrimPrefix(pictureType(data), "image/"), (len(data)+1023)/1024)
+			if pictureHash(res.Picture) != "" {
+				detail += ", matching the sha256 its address ends with"
+			}
+			add("ok", "Your picture", detail+". People who know you see it next to your name.")
+		}
+	}
 
 	// Where senders deliver
 	var public []string

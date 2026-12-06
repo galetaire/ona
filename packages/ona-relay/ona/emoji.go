@@ -127,6 +127,9 @@ func (in *Inbox) wantedPictures(me string) map[string]string {
 			add(r.Image)
 		}
 	}
+	for _, u := range in.avatarURLs(senders) {
+		add(u)
+	}
 	return want
 }
 
@@ -161,7 +164,7 @@ func (in *Inbox) fetchPictures(ctx context.Context, signer Signer) {
 				if err != nil {
 					in.pictureTried[id] = time.Now()
 					in.mu.Unlock()
-					log.Printf("A custom emoji's picture (%s): %v", u, err)
+					log.Printf("A picture (%s): %v", u, err)
 					continue
 				}
 				if in.pictureBytes+len(p.data) > maxPictures {
@@ -243,6 +246,9 @@ func downloadPicture(ctx context.Context, u string) ([]byte, error) {
 	}
 	if pictureType(data) == "" {
 		return nil, errors.New("it isn't a PNG, GIF, WebP or JPEG picture")
+	}
+	if h := pictureHash(u); h != "" && sha256Hex(data) != h {
+		return nil, errors.New("it doesn't match the sha256 its address ends with")
 	}
 	return data, nil
 }

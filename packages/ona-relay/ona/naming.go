@@ -96,6 +96,7 @@ func (in *Inbox) checkName(ctx context.Context, pubkey, address string) (name, w
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	res := Resolve(ctx, in.lookup, address)
+	in.noteLookup(pubkey, res)
 	switch {
 	case res.OK && res.PubKey == pubkey:
 		return res.Address, "", false

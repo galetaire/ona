@@ -66,8 +66,8 @@ func TestRecords(t *testing.T) {
 	if !ok || r.PubKey != testKey || len(r.Relays) != 0 || len(r.Inbox) != 0 {
 		t.Errorf("plain: %+v", r)
 	}
-	r, _ = ParseRecord(" v = nostr1 ; PK=" + strings.ToUpper(testKey) + " ; relays = wss://nos.lol/ , wss://nos.lol ; inbox=wss://ona.galetaire,ws://10.0.0.2:4848 ; extra=1")
-	if !reflect.DeepEqual(r, Record{testKey, []string{"wss://nos.lol"}, []string{"wss://ona.galetaire", "ws://10.0.0.2:4848"}, "_"}) {
+	r, _ = ParseRecord(" v = nostr1 ; PK=" + strings.ToUpper(testKey) + " ; relays = wss://nos.lol/ , wss://nos.lol ; inbox=wss://ona.galetaire,ws://10.0.0.2:4848 ; extra=1 ; pic=https://ona.galetaire/a.png")
+	if !reflect.DeepEqual(r, Record{testKey, []string{"wss://nos.lol"}, []string{"wss://ona.galetaire", "ws://10.0.0.2:4848"}, "_", "https://ona.galetaire/a.png"}) {
 		t.Errorf("spaced: %+v", r)
 	}
 	// Entries that aren't ws(s) URLs are skipped, the rest kept

@@ -159,6 +159,8 @@ type Inbox struct {
 	pictures     map[string]picture      // custom emoji, by picture id (emoji.go)
 	pictureTried map[string]time.Time    // picture id -> when fetching it last failed
 	pictureBytes int
+	avatars      map[string]avatarSeen // key -> the picture its record gave (avatars.go)
+	avatarsDirty bool
 	opened       map[string]bool            // wrap ids already opened (or failed)
 	localWraps   map[string][]nostr.Event   // rumor id -> its wraps in this relay's store
 	drafts       map[string]Draft           // by draft id (drafts.go)
@@ -366,6 +368,7 @@ func (in *Inbox) SetAddress(ctx context.Context, address string) (Resolution, er
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	in.state.Address, in.selfCheck = res.Address, &res
+	in.notePicture(res.PubKey, res)
 	in.lastRemote = time.Time{}
 	return res, in.saveState()
 }
@@ -413,6 +416,7 @@ func (in *Inbox) NameContact(ctx context.Context, pubkey, address string) (Resol
 	defer in.mu.Unlock()
 	in.state.Contacts[pubkey] = res.Address
 	in.noted(pubkey)
+	in.notePicture(pubkey, res)
 	return res, in.saveState()
 }
 
@@ -493,6 +497,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 			res := Resolve(ctx, in.lookup, address)
 			in.mu.Lock()
 			in.selfCheck = &res
+			in.notePicture(me, res)
 			in.mu.Unlock()
 			if res.OK && res.PubKey == me {
 				for _, r := range res.Inbox {
@@ -619,6 +624,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 	in.mu.Lock()
 	in.stage = "finishing"
 	in.mu.Unlock()
+	in.checkAvatars(ctx, signer)
 	in.fetchPictures(ctx, signer)
 	in.publishState(ctx, signer)
 }
@@ -668,6 +674,10 @@ type InboxStatus struct {
 	// chain), "home", "address", "relays", "opening", "senders" (checking
 	// the names of who wrote) or "finishing" (custom emoji, the synced state)
 	Stage string `json:"stage,omitempty"`
+	// Your record's picture (pic=), and the pictures Ona has of you and the
+	// people you know, by key: picture ids (avatars.go)
+	Picture string            `json:"picture,omitempty"`
+	Avatars map[string]string `json:"avatars"`
 	// Inbox relays read, of how many, while Stage is "relays"
 	Relays      [2]int            `json:"relays"`
 	Progress    [2]int            `json:"progress"`
@@ -693,7 +703,7 @@ func (in *Inbox) Status() InboxStatus {
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address, Signature: in.state.Signature,
 		Refreshing: in.refreshing, Stage: in.stage, Relays: in.relaysRead, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
-		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Unverified: map[string]string{}, Messages: []Message{}, Reactions: []Reaction{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
+		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Unverified: map[string]string{}, Messages: []Message{}, Reactions: []Reaction{}, Avatars: map[string]string{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}
@@ -721,6 +731,11 @@ func (in *Inbox) Status() InboxStatus {
 		}
 		s.Reactions = in.liveReactions(s.PubKey)
 		senders = in.pictureSenders(s.PubKey)
+		for k, u := range in.avatarURLs(senders) {
+			if _, ok := in.pictures[pictureID(u)]; ok {
+				s.Avatars[k] = pictureID(u)
+			}
+		}
 		for i, r := range s.Reactions {
 			if r.Image != "" && senders[r.From] {
 				if _, ok := in.pictures[pictureID(r.Image)]; ok {
@@ -731,6 +746,9 @@ func (in *Inbox) Status() InboxStatus {
 	}
 	if in.selfCheck != nil && in.state.Address != "" {
 		ok := in.selfCheck.OK && in.selfCheck.PubKey == s.PubKey
+		if ok {
+			s.Picture = in.selfCheck.Picture
+		}
 		s.AddressOK = &ok
 		if !in.selfCheck.OK {
 			s.AddressWhy = in.selfCheck.Reason
@@ -829,6 +847,7 @@ func (in *Inbox) findRecipient(ctx context.Context, target string) (recipient, e
 	if key != "" && res.PubKey != key {
 		return recipient{}, fmt.Errorf("%s now names another key (%s), not %s, so Ona won't write to it.", res.Address, shortKey(res.PubKey), shortKey(key))
 	}
+	in.noteLookup(res.PubKey, res)
 	r := recipient{label: res.Address, address: res.Address, pubkey: res.PubKey, inbox: res.Inbox, source: "their name's record (DNSSEC)"}
 	if len(r.inbox) == 0 {
 		// The name gives the key but no inbox: the key's own kind 10050 list
@@ -1089,6 +1108,7 @@ func (in *Inbox) ownName(ctx context.Context, me string) (string, error) {
 	if in.state.Address == address {
 		in.selfCheck = &res
 	}
+	in.notePicture(me, res)
 	in.mu.Unlock()
 	switch {
 	case res.OK && res.PubKey == me:
