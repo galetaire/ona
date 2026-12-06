@@ -242,6 +242,10 @@ function themeToggle(button) {
   .file.pic img { display: block; max-width: 300px; max-height: 240px; }
   .file .bad { font-size: 12.5px; }
   .group { font-size: 12.5px; font-weight: 650; color: var(--muted); margin: 14px 16px 4px; }
+  .group .fold { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 4px 8px 4px 2px; margin-left: -2px; border-radius: 8px; font: inherit; color: inherit; }
+  .group .fold:hover { color: var(--ink); background: var(--paper); }
+  .group .fold .i { width: 16px; height: 16px; transform: rotate(-90deg); transition: transform .15s; }
+  .group .fold[aria-expanded="true"] .i { transform: none; }
   .thread.person { grid-template-rows: auto auto; }
   .profile { display: flex; gap: 16px; align-items: center; padding: 24px 28px 4px; }
   .profile .av { width: 56px; height: 56px; font-size: 24px; }
@@ -473,6 +477,7 @@ const ICONS = {
   gear: '<path d="M10.3 3.2a1.8 1.8 0 0 1 3.4 0l.3.9a1.8 1.8 0 0 0 2.5 1l.8-.4a1.8 1.8 0 0 1 2.4 2.4l-.4.8a1.8 1.8 0 0 0 1 2.5l.9.3a1.8 1.8 0 0 1 0 3.4l-.9.3a1.8 1.8 0 0 0-1 2.5l.4.8a1.8 1.8 0 0 1-2.4 2.4l-.8-.4a1.8 1.8 0 0 0-2.5 1l-.3.9a1.8 1.8 0 0 1-3.4 0l-.3-.9a1.8 1.8 0 0 0-2.5-1l-.8.4a1.8 1.8 0 0 1-2.4-2.4l.4-.8a1.8 1.8 0 0 0-1-2.5l-.9-.3a1.8 1.8 0 0 1 0-3.4l.9-.3a1.8 1.8 0 0 0 1-2.5l-.4-.8a1.8 1.8 0 0 1 2.4-2.4l.8.4a1.8 1.8 0 0 0 2.5-1z"/><circle cx="12" cy="12" r="3"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/>',
   back: '<path d="M15 18 9 12l6-6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   reply: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v4"/>',
   pin: '<path d="M9 3h6l-1 6 3.5 3.5V15h-11v-2.5L10 9z"/><path d="M12 15v6"/>',
@@ -754,14 +759,16 @@ function wireAttach(button, input, target, att) {
 
 // ---------- people ----------
 // Everyone Ona knows about: named contacts, the people you've written to or
-// accepted, those waiting in Requests, and the ones you blocked
+// accepted, those waiting in Requests, and the ones you blocked. Someone you
+// forgot counts only from their mail after that (senders.go).
+const forgot = (p, m) => m.createdAt <= (S.forgotten?.[p] || 0);
 function everyone() {
   const last = new Map(), wrote = new Set(), convs = new Map();
-  for (const m of S.messages) for (const p of [m.from, ...m.to]) if (p !== S.pubkey) {
+  for (const m of S.messages) for (const p of [m.from, ...m.to]) if (p !== S.pubkey && !forgot(p, m)) {
     last.set(p, Math.max(last.get(p) || 0, m.createdAt));
     if (m.from === S.pubkey) wrote.add(p);
   }
-  for (const t of threads()) for (const p of t.people) convs.set(p, (convs.get(p) || 0) + 1);
+  for (const t of threads()) for (const p of t.people) if (t.messages.some(m => !forgot(p, m))) convs.set(p, (convs.get(p) || 0) + 1);
   const keys = new Set([...Object.keys(S.contacts || {}), ...Object.keys(S.known || {}), ...Object.keys(S.accepted || {}), ...Object.keys(S.blocked || {}), ...last.keys()]);
   keys.delete(S.pubkey);
   return [...keys].map(k => ({key: k, name: nameOf(k), target: targetOf(k), at: last.get(k) || 0, convs: convs.get(k) || 0, wrote: wrote.has(k),
@@ -774,7 +781,10 @@ function peopleRows() {
   if (!list.length) return `<p class="empty">${words.length ? 'Nobody matches.' : EMPTY.people}</p>`;
   return Object.entries(GROUPS).map(([g, label]) => {
     const rows = list.filter(p => p.status === g);
-    return rows.length ? `<h3 class="group">${label}</h3>` + rows.map(p => `<button class="thread person${V.thread === 'person:' + p.key ? ' on' : ''}" data-key="person:${esc(p.key)}">
+    // Blocked people stay folded away unless you open them (or search)
+    if (rows.length && g === 'blocked' && !V.showBlocked && !words.length) return `<h3 class="group"><button class="fold" data-fold aria-expanded="false">${icon('down')}${label} (${rows.length})</button></h3>`;
+    const head = g === 'blocked' && !words.length ? `<h3 class="group"><button class="fold" data-fold aria-expanded="true">${icon('down')}${label} (${rows.length})</button></h3>` : `<h3 class="group">${label}</h3>`;
+    return rows.length ? head + rows.map(p => `<button class="thread person${V.thread === 'person:' + p.key ? ' on' : ''}" data-key="person:${esc(p.key)}">
       ${avatar(p.key)}<span class="who">${esc(p.name)}</span>
       <span class="line"><span class="snip">${esc(p.convs ? `${p.convs} conversation${p.convs > 1 ? 's' : ''}` : 'No conversations yet')}</span></span>
       <span class="flags"></span><span class="when">${p.at ? esc(when(p.at)) : ''}</span></button>`).join('') : '';
@@ -796,6 +806,7 @@ function renderPerson(key) {
   if (p.status === 'request') acts.push(`<button class="plain" data-do="accept">${icon('accept')} Accept</button>`);
   if (p.status === 'known' && S.accepted?.[key] && !p.wrote) acts.push(`<button class="plain" data-do="unaccept">${icon('requests')} Move to Requests</button>`);
   acts.push(p.status === 'blocked' ? `<button class="plain" data-do="unblock">${icon('block')} Unblock</button>` : `<button class="plain" data-do="block">${icon('block')} Block</button>`);
+  if (p.status !== 'blocked') acts.push(`<button class="plain" data-do="forget">${icon('trash')} Forget</button>`);
   const html = `<div class="toolbar"><button class="back" id="back" aria-label="Back to ${esc(FOLDERS[V.folder])}" title="Back to the list (u)">${icon('back')}<span>${esc(FOLDERS[V.folder])}</span></button></div>
     <div class="profile">${avatar(key)}<div><h2>${esc(p.name)}</h2>
       <p class="muted">${named ? `${esc(named)}: checked against its _nostr record, with DNSSEC.` : 'Known only by their key, so Ona can\'t write to them.'}</p></div></div>
@@ -820,6 +831,7 @@ function renderPerson(key) {
     block: () => block([key]),
     unblock: () => unblock([key]),
     recheck: () => recheck([key]),
+    forget: () => forget(p),
   };
   for (const b of read.querySelectorAll('[data-do]')) b.onclick = () => run[b.dataset.do]();
   if ($('p-check')) $('p-check').onsubmit = async e => {
@@ -3713,6 +3725,33 @@ async function block(keys) {
     for (const [f, list] of back) await setMarks(list, {folder: f});
   });
 }
+// Forgets someone: their conversations (group ones too) go to Trash, and Ona
+// forgets their name and that you accepted them, so they leave People. Undo
+// puts it all back, naming them again from their record.
+async function forget(p) {
+  const convs = threads().filter(t => t.people.includes(p.key) && t.messages.some(m => !forgot(p.key, m)));
+  const live = convs.filter(t => t.messages.some(m => !['trash', 'deleted'].includes(mk(m).folder)));
+  const groups = live.filter(t => t.people.filter(k => k !== S.pubkey).length > 1).length;
+  const what = !live.length ? '' : ` ${live.length === 1 ? 'Your conversation' : `Your ${live.length} conversations`} with them${groups ? ` (${groups === live.length ? (groups === 1 ? 'with other people in it too' : 'all with other people in them too') : `${groups} with other people in them too`})` : ''} ${live.length === 1 ? 'goes' : 'go'} to Trash, which deletes ${live.length === 1 ? 'it' : 'them'} after 30 days.`;
+  if (!confirm(`Forget ${p.name}?${what} Ona forgets their name and that you accepted them, on all your devices. If they write again, their mail waits in Requests.`)) return;
+  const list = live.flatMap(t => t.messages).filter(m => !['trash', 'deleted'].includes(mk(m).folder));
+  const was = list.map(m => [m, mk(m).folder || 'inbox']);
+  const name = S.contacts?.[p.key], accepted = !!S.accepted?.[p.key];
+  try { S = await api('POST', 'api/inbox/forget', {keys: [p.key], ids: list.map(m => m.id), forget: true}); } catch (e) { return toast(e.message); }
+  closeThread();
+  render();
+  toast(`Forgot ${p.name}.`, async () => {
+    try {
+      S = await api('POST', 'api/inbox/forget', {keys: [p.key], forget: false});
+      const back = new Map();
+      for (const [m, f] of was) back.set(f, [...(back.get(f) || []), m]);
+      for (const [f, l] of back) await setMarks(l, {folder: f});
+      if (accepted) S = await api('POST', 'api/inbox/accept', {keys: [p.key], accept: true});
+      if (name) S = await api('POST', 'api/inbox/contacts', {pubkey: p.key, address: name});
+    } catch (e) { toast(e.message); }
+    render();
+  });
+}
 async function unblock(keys) {
   try { S = await api('POST', 'api/inbox/block', {keys, block: false}); render(); toast(`Unblocked ${keys.map(nameOf).join(', ')}. Their new mail arrives as before.`); }
   catch (e) { toast(e.message); }
@@ -4228,6 +4267,7 @@ function renderList(all) {
     $('threads').innerHTML = html;
     $('threads').dataset.html = html;
     for (const b of $('threads').querySelectorAll('.thread')) b.onclick = () => b.dataset.draft ? openDraft(b.dataset.draft) : (openThread(b.dataset.key), render());
+    for (const b of $('threads').querySelectorAll('[data-fold]')) b.onclick = () => { V.showBlocked = !V.showBlocked; render(); $('threads').querySelector('[data-fold]')?.focus(); };
     // Shift+click picks everything between this box and the last one
     for (const c of $('threads').querySelectorAll('[data-pick]')) c.onclick = e => {
       const key = c.dataset.pick, order = rows0().map(r => r.t.key);

@@ -125,7 +125,7 @@ func (in *Inbox) checkSenders(ctx context.Context, signer Signer) {
 	bySender := map[string]*sender{}
 	claimAt := map[string]map[string]int64{} // sender -> claim -> its newest message
 	for _, m := range in.messages {
-		if m.From == me || in.state.Blocked[m.From] != 0 {
+		if m.From == me || in.state.Blocked[m.From] != 0 || in.forgotten(m.From, m) {
 			continue
 		}
 		s := bySender[m.From]
@@ -286,7 +286,7 @@ func (in *Inbox) unverified(me string) map[string]string {
 	in.loadChecks()
 	out := map[string]string{}
 	for _, m := range in.messages {
-		if m.From == me || in.state.Contacts[m.From] != "" {
+		if m.From == me || in.state.Contacts[m.From] != "" || in.forgotten(m.From, m) {
 			continue
 		}
 		c, ok := in.checks[m.From]

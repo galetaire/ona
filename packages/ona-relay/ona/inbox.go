@@ -108,6 +108,8 @@ type inboxState struct {
 	Accepted map[string]int64 `json:"accepted,omitempty"`
 	// Blocked senders -> when; their mail goes to Trash
 	Blocked map[string]int64 `json:"blocked,omitempty"`
+	// People you forgot -> when; their mail from before doesn't count (senders.go)
+	Forgotten map[string]int64 `json:"forgotten,omitempty"`
 	// When each entry last changed, deletions included (state.go)
 	Changed map[string]int64 `json:"changed,omitempty"`
 	// Entries from a newer Ona on another device, kept for it
@@ -194,7 +196,7 @@ type Inbox struct {
 // with lookup, for your relay home at ownURL.
 func NewInbox(dataDir string, lookup LookupTXT, home Home, ownURL string) (*Inbox, error) {
 	in := &Inbox{dataDir: dataDir, lookup: lookup, home: home, ownURL: normalizeURL(ownURL),
-		state: inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{}, Blocked: map[string]int64{}}}
+		state: inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{}, Blocked: map[string]int64{}, Forgotten: map[string]int64{}}}
 	in.connect = func(ctx context.Context, dataDir, link string, onAuth func(string)) (Signer, error) {
 		return ConnectBunker(ctx, dataDir, link, onAuth)
 	}
@@ -215,6 +217,9 @@ func NewInbox(dataDir string, lookup LookupTXT, home Home, ownURL string) (*Inbo
 		}
 		if in.state.Blocked == nil {
 			in.state.Blocked = map[string]int64{}
+		}
+		if in.state.Forgotten == nil {
+			in.state.Forgotten = map[string]int64{}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -690,6 +695,8 @@ type InboxStatus struct {
 	Blocked map[string]bool `json:"blocked"`
 	// Senders you accepted out of Requests -> when
 	Accepted map[string]int64 `json:"accepted"`
+	// People you forgot -> when: their messages from before don't list them
+	Forgotten map[string]int64 `json:"forgotten"`
 	// Senders without a name that names their key, whose mail waits in
 	// Unverified -> why ("" while it's being checked)
 	Unverified map[string]string `json:"unverified"`
@@ -703,7 +710,7 @@ func (in *Inbox) Status() InboxStatus {
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address, Signature: in.state.Signature,
 		Refreshing: in.refreshing, Stage: in.stage, Relays: in.relaysRead, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
-		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Unverified: map[string]string{}, Messages: []Message{}, Reactions: []Reaction{}, Avatars: map[string]string{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
+		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Forgotten: map[string]int64{}, Unverified: map[string]string{}, Messages: []Message{}, Reactions: []Reaction{}, Avatars: map[string]string{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}
@@ -728,6 +735,9 @@ func (in *Inbox) Status() InboxStatus {
 		}
 		for k, at := range in.state.Accepted {
 			s.Accepted[k] = at
+		}
+		for k, at := range in.state.Forgotten {
+			s.Forgotten[k] = at
 		}
 		s.Reactions = in.liveReactions(s.PubKey)
 		senders = in.pictureSenders(s.PubKey)

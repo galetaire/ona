@@ -6,7 +6,8 @@ package ona
 // yourself through the signer, so the Umbrel and your phone agree.
 //
 // The state is a set of entries ("m:<id>" is a message's marks, "c:<key>"
-// a contact, "a:" accepted, "b:" blocked, "address" your address), each with
+// a contact, "a:" accepted, "b:" blocked, "f:" forgotten, "address" your
+// address), each with
 // the time it last changed. Merging takes, entry by entry, the newer change,
 // deletions included; so two devices that change different things at once
 // both keep their changes.
@@ -104,7 +105,7 @@ type shardKnown struct {
 
 // flatten: the state as entries (key -> canonical JSON value).
 func flatten(s inboxState) map[string]string {
-	out := make(map[string]string, len(s.Marks)+len(s.Contacts)+len(s.Accepted)+len(s.Blocked)+len(s.Extra)+2)
+	out := make(map[string]string, len(s.Marks)+len(s.Contacts)+len(s.Accepted)+len(s.Blocked)+len(s.Forgotten)+len(s.Extra)+2)
 	put := func(k string, v any) {
 		b, _ := json.Marshal(v)
 		out[k] = string(b)
@@ -124,6 +125,9 @@ func flatten(s inboxState) map[string]string {
 	}
 	for k, v := range s.Blocked {
 		put("b:"+k, v)
+	}
+	for k, v := range s.Forgotten {
+		put("f:"+k, v)
 	}
 	for id, m := range s.Marks {
 		flags := 0
@@ -145,7 +149,7 @@ func flatten(s inboxState) map[string]string {
 // kept as they are, for the devices that do.
 func unflatten(flat map[string]string, changed map[string]int64) inboxState {
 	s := inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{},
-		Blocked: map[string]int64{}, Changed: changed}
+		Blocked: map[string]int64{}, Forgotten: map[string]int64{}, Changed: changed}
 	for k, v := range flat {
 		kind, key, _ := strings.Cut(k, ":")
 		ok := false
@@ -159,13 +163,16 @@ func unflatten(flat map[string]string, changed map[string]int64) inboxState {
 			if ok = hexKeyRE.MatchString(key) && json.Unmarshal([]byte(v), &a) == nil && a != ""; ok {
 				s.Contacts[key] = a
 			}
-		case "a", "b":
+		case "a", "b", "f":
 			var at int64
 			if ok = hexKeyRE.MatchString(key) && json.Unmarshal([]byte(v), &at) == nil; ok {
-				if kind == "a" {
+				switch kind {
+				case "a":
 					s.Accepted[key] = at
-				} else {
+				case "b":
 					s.Blocked[key] = at
+				default:
+					s.Forgotten[key] = at
 				}
 			}
 		case "m":

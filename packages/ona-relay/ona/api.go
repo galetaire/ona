@@ -157,6 +157,16 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/forget":
+		if body.Forget == nil {
+			fail(errors.New("say forget: true or false"))
+			return
+		}
+		if err := in.Forget(body.Keys, body.IDs, *body.Forget); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in.Status())
 	case "POST /api/inbox/recheck":
 		if err := in.Recheck(body.Keys); err != nil {
 			fail(err)

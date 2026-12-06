@@ -165,7 +165,14 @@ never your key) and reconnects after a restart. Then:
   you blocked, with their names, keys and how their mail is treated. From
   there you can write to them (if they have a name), find their
   conversations, accept, move back to Requests, block or unblock, check
-  their address, or check their name again.
+  their address, or check their name again. The blocked stay folded away
+  until you open them.
+- **Forgetting someone.** "Forget", on their page in People, moves every
+  conversation they're in (group ones too) to Trash and forgets their name
+  and that you accepted them, on all your devices. Their mail from before
+  then no longer counts for them, wherever it is, so if they write again
+  they're a stranger, in Requests. Undo puts it all back. Someone blocked
+  must be unblocked first, since forgetting them would forget the block.
 - **Address check.** In Settings, one button tests the path a message takes
   to you: Clau, your owner key, your `_nostr` record (with DNSSEC), each
   inbox relay it lists (signing in and reading there), and this relay at

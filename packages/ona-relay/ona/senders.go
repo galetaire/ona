@@ -5,6 +5,12 @@ package ona
 // worked out here, so every device sorts mail the same way: the people
 // you've written to (any message of yours, from any app) and the ones you
 // accepted, kept in inbox.json.
+//
+// Forgetting someone takes them out of People: their conversations go to
+// Trash, and Ona forgets their name and that you accepted them. Mail from
+// before that moment no longer counts for them (you wrote to them, the name
+// it gives, whether it waits in Unverified), wherever it is; so if they
+// write again, they're a stranger, in Requests.
 
 import (
 	"errors"
@@ -16,6 +22,7 @@ type SendersRequest struct {
 	Keys   []string `json:"keys"`
 	Accept *bool    `json:"accept"`
 	Block  *bool    `json:"block"`
+	Forget *bool    `json:"forget"`
 }
 
 func checkKeys(keys []string) error {
@@ -78,6 +85,60 @@ func (in *Inbox) Block(keys []string, on bool) error {
 	return in.saveState()
 }
 
+// Forget forgets the people (see above) and moves the messages given (the
+// conversations they're in, as the page groups them) to Trash; with on
+// false it only stops forgetting them (the page's Undo puts the messages
+// back, accepts and names them again).
+func (in *Inbox) Forget(keys, ids []string, on bool) error {
+	if err := checkKeys(keys); err != nil {
+		return err
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if !on {
+		for _, k := range keys {
+			delete(in.state.Forgotten, k)
+		}
+		return in.saveState()
+	}
+	for _, k := range keys {
+		if _, blocked := in.state.Blocked[k]; blocked {
+			return errors.New("they're blocked: forgetting them would forget that too, so unblock them first")
+		}
+	}
+	in.loadChecks()
+	in.loadAvatars()
+	now := time.Now().Unix()
+	for _, k := range keys {
+		in.state.Forgotten[k] = now
+		delete(in.state.Contacts, k)
+		delete(in.state.Accepted, k)
+		delete(in.checks, k)
+		if _, ok := in.avatars[k]; ok {
+			delete(in.avatars, k)
+			in.avatarsDirty = true
+		}
+	}
+	for _, id := range ids {
+		if _, ok := in.messages[id]; !ok {
+			continue
+		}
+		if mark := in.state.Marks[id]; mark.Folder == "" || mark.Folder == "archive" {
+			mark.Folder, mark.At = "trash", now
+			in.state.Marks[id] = mark
+		}
+	}
+	// avatars.json is written at the next refresh (saveAvatars takes mu)
+	return in.saveState()
+}
+
+// forgotten: whether a message from or to key is from before you forgot
+// them. Callers hold mu.
+func (in *Inbox) forgotten(key string, m Message) bool {
+	at, ok := in.state.Forgotten[key]
+	return ok && m.CreatedAt <= at
+}
+
 // trashIfBlocked puts a new message from a blocked sender in Trash; it
 // reports whether it did. Callers hold mu.
 func (in *Inbox) trashIfBlocked(m Message) bool {
@@ -100,7 +161,9 @@ func (in *Inbox) knownSenders(me string) map[string]bool {
 			continue
 		}
 		for _, to := range m.To {
-			known[to] = true
+			if !in.forgotten(to, m) {
+				known[to] = true
+			}
 		}
 	}
 	for k := range in.state.Blocked {

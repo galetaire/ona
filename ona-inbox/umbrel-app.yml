@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.37"
+version: "0.2.38"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,10 +33,11 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  People's pictures, custom emoji and attached photos now show on the
-  Umbrel. The page's security policy also blocked the pictures it makes
-  itself from what Ona gives it, so a picture showed as a dark circle, an
-  emoji as its :name:, and a photo as a file to download.
+  Forget someone from People: your conversations with them, group ones
+  too, go to Trash, and Ona forgets their name and that you accepted them,
+  on all your devices. If they write again, their mail waits in Requests.
+  Undo puts it all back. And People keeps the blocked folded away until you
+  open them.
 
 dependencies: []
 path: ""
