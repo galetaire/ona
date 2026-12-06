@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.31"
+version: "0.2.32"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,9 +33,9 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Reactions: give any message an emoji. They're sealed and wrapped for the
-  people in the conversation like the mail itself (NIP-25 inside NIP-17),
-  so relays can't tell who reacted, or to what.
+  Custom emoji (NIP-30) show as their pictures, in messages and reactions.
+  Ona fetches them itself, only for people you know and when the mail
+  arrives, so their hosts can't tell when you read it.
 
 dependencies: []
 path: ""

@@ -132,8 +132,8 @@ func TestReactions(t *testing.T) {
 	}
 
 	// A custom emoji (NIP-30) keeps its picture's address; "" is a like
-	post(pal, nostr.Event{Kind: kindReaction, CreatedAt: nostr.Now() + 10, Content: ":ona:", Tags: nostr.Tags{{"e", msg}, {"emoji", "ona", "https://example.com/ona.png"}}})
-	if s := waitRefresh(t, mine, false); len(s.Reactions) != 1 || s.Reactions[0].Emoji != ":ona:" || s.Reactions[0].Image != "https://example.com/ona.png" {
+	post(pal, nostr.Event{Kind: kindReaction, CreatedAt: nostr.Now() + 10, Content: ":ona:", Tags: nostr.Tags{{"e", msg}, {"emoji", "ona", "https://pictures.invalid/ona.png"}}})
+	if s := waitRefresh(t, mine, false); len(s.Reactions) != 1 || s.Reactions[0].Emoji != ":ona:" || s.Reactions[0].Image != "https://pictures.invalid/ona.png" {
 		t.Fatalf("a custom emoji: %+v", s.Reactions)
 	}
 	post(pal, nostr.Event{Kind: kindReaction, CreatedAt: nostr.Now() + 20, Tags: nostr.Tags{{"e", msg}}})

@@ -37,6 +37,20 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, att)
 		return
 	}
+	if id, ok := strings.CutPrefix(r.URL.Path, "/api/inbox/emoji/"); ok && r.Method == http.MethodGet {
+		data, typ, ok := in.Picture(id)
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "That picture isn't here."})
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", typ)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "sandbox")
+		h.Set("Cache-Control", "private, no-store")
+		w.Write(data)
+		return
+	}
 	if id, ok := strings.CutPrefix(r.URL.Path, "/api/inbox/files/"); ok && r.Method == http.MethodGet {
 		att, data, err := in.OpenFile(r.Context(), id)
 		if err != nil {

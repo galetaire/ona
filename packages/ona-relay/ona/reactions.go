@@ -29,7 +29,8 @@ type Reaction struct {
 	From      string `json:"from"`
 	Target    string `json:"target"` // the message's rumor id
 	Emoji     string `json:"emoji"`  // "+" is a like (NIP-25)
-	Image     string `json:"image,omitempty"`
+	Image     string `json:"-"`                 // a custom emoji's picture address
+	Picture   string `json:"picture,omitempty"` // its id, once Ona has it (emoji.go)
 	CreatedAt int64  `json:"createdAt"`
 }
 
@@ -67,11 +68,7 @@ func reactionFrom(rumor nostr.Event) (Reaction, bool) {
 		return r, false
 	}
 	if name := shortcodeRE.FindStringSubmatch(r.Emoji); name != nil {
-		for _, tag := range rumor.Tags {
-			if len(tag) >= 3 && tag[0] == "emoji" && tag[1] == name[1] && strings.HasPrefix(tag[2], "https://") {
-				r.Image = tag[2]
-			}
-		}
+		r.Image = emojiTags(rumor.Tags)[name[1]]
 	}
 	return r, true
 }
@@ -191,6 +188,9 @@ func (in *Inbox) dropReactions(target string) []nostr.Event {
 type ReactRequest struct {
 	Target string `json:"target"`
 	Emoji  string `json:"emoji"`
+	// A custom emoji's picture, by its id: one Ona has, as someone else's
+	// reaction gave it
+	Picture string `json:"picture"`
 }
 
 // React sends your reaction to everyone in the message's conversation. It
@@ -203,6 +203,16 @@ func (in *Inbox) React(ctx context.Context, req ReactRequest) (SendResult, error
 	in.mu.Lock()
 	signer := in.signer
 	m, ok := in.messages[req.Target]
+	var image []string
+	if req.Picture != "" {
+		name := shortcodeRE.FindStringSubmatch(emoji)
+		u := in.pictureURL(req.Picture)
+		if name == nil || u == "" {
+			in.mu.Unlock()
+			return SendResult{}, errors.New("that custom emoji's picture isn't here")
+		}
+		image = []string{"emoji", name[1], u}
+	}
 	var mine []string
 	if signer != nil {
 		for _, r := range in.reactions {
@@ -259,7 +269,11 @@ func (in *Inbox) React(ctx context.Context, req ReactRequest) (SendResult, error
 		if m.File != nil {
 			kind = kindFileMessage
 		}
-		rumors = append(rumors, rumor(kindReaction, emoji, nostr.Tag{"e", req.Target, "", m.From}, nostr.Tag{"k", strconv.Itoa(kind)}))
+		tags := []nostr.Tag{{"e", req.Target, "", m.From}, {"k", strconv.Itoa(kind)}}
+		if image != nil {
+			tags = append(tags, image)
+		}
+		rumors = append(rumors, rumor(kindReaction, emoji, tags...))
 	}
 	return in.deliver(ctx, signer, recipients, rumors)
 }

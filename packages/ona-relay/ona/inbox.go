@@ -55,10 +55,14 @@ type Message struct {
 	file *fileMeta
 	// The address the sender gives in it, not confirmed (naming.go)
 	claim string
+	// Its custom emoji, name -> picture address (emoji.go); the page gets
+	// name -> picture id, for the pictures Ona has
+	emoji map[string]string
+	Emoji map[string]string `json:"emoji,omitempty"`
 }
 
 func messageFrom(rumor nostr.Event) Message {
-	m := Message{ID: rumor.ID, From: rumor.PubKey, To: []string{}, Content: rumor.Content, CreatedAt: int64(rumor.CreatedAt)}
+	m := Message{ID: rumor.ID, From: rumor.PubKey, To: []string{}, Content: rumor.Content, CreatedAt: int64(rumor.CreatedAt), emoji: emojiTags(rumor.Tags)}
 	if rumor.Kind == kindFileMessage {
 		m.Content = ""
 		if f, ok := fileFromTags(rumor.Content, rumor.Tags); ok {
@@ -148,6 +152,9 @@ type Inbox struct {
 	messages     map[string]Message         // by rumor id
 	reactions    map[string]Reaction        // by rumor id (reactions.go)
 	withdrawn    map[string][]withdrawal    // reaction id -> the rumors taking it back
+	pictures     map[string]picture         // custom emoji, by picture id (emoji.go)
+	pictureTried map[string]time.Time       // picture id -> when fetching it last failed
+	pictureBytes int
 	opened       map[string]bool            // wrap ids already opened (or failed)
 	localWraps   map[string][]nostr.Event   // rumor id -> its wraps in this relay's store
 	drafts       map[string]Draft           // by draft id (drafts.go)
@@ -219,6 +226,7 @@ func (in *Inbox) reset() {
 	in.messages, in.opened, in.relayErrors = map[string]Message{}, map[string]bool{}, map[string]string{}
 	in.localWraps = map[string][]nostr.Event{}
 	in.reactions, in.withdrawn = map[string]Reaction{}, map[string][]withdrawal{}
+	in.pictures, in.pictureTried, in.pictureBytes = map[string]picture{}, map[string]time.Time{}, 0
 	in.drafts, in.draftEvent, in.draftAt = map[string]Draft{}, map[string]string{}, map[string]nostr.Timestamp{}
 	in.uploads = map[string]fileMeta{}
 	in.shards, in.stateAt, in.stateDirty = map[string]shardKnown{}, map[string]nostr.Timestamp{}, true
@@ -590,6 +598,7 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 	}
 	in.saveCache(signer)
 	in.checkSenders(ctx, signer)
+	in.fetchPictures(ctx, signer)
 	in.publishState(ctx, signer)
 }
 
@@ -664,6 +673,7 @@ func (in *Inbox) Status() InboxStatus {
 	for k, v := range in.state.Contacts {
 		s.Contacts[k] = v
 	}
+	var senders map[string]bool // whose custom emoji show
 	if in.signer != nil {
 		s.Connected, s.PubKey, s.TestKey = true, in.signer.PublicKey(), in.testKey
 		s.Npub, _ = nip19.EncodePublicKey(s.PubKey)
@@ -677,6 +687,14 @@ func (in *Inbox) Status() InboxStatus {
 			s.Accepted[k] = at
 		}
 		s.Reactions = in.liveReactions(s.PubKey)
+		senders = in.pictureSenders(s.PubKey)
+		for i, r := range s.Reactions {
+			if r.Image != "" && senders[r.From] {
+				if _, ok := in.pictures[pictureID(r.Image)]; ok {
+					s.Reactions[i].Picture = pictureID(r.Image)
+				}
+			}
+		}
 	}
 	if in.selfCheck != nil && in.state.Address != "" {
 		ok := in.selfCheck.OK && in.selfCheck.PubKey == s.PubKey
@@ -692,6 +710,7 @@ func (in *Inbox) Status() InboxStatus {
 		if mark.Folder == "deleted" {
 			continue
 		}
+		m.Emoji = in.readyPictures(m.emoji, m.From, senders)
 		s.Messages = append(s.Messages, m)
 		if mark != (Mark{}) {
 			s.Marks[id] = mark

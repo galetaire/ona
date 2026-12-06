@@ -135,8 +135,19 @@ never your key) and reconnects after a restart. Then:
   also sends a deletion (NIP-09 kind 5) of the old one, wrapped the same
   way. Ona shows reactions only from people in that conversation, not from
   blocked senders, and doesn't offer them in Requests, Unverified or Trash.
-  A custom emoji (NIP-30) from another app shows as its `:name:` for now.
+  Choosing someone's custom emoji reaction sends the same picture.
   Deleting a message for good deletes its reactions from your relay too.
+- **Custom emoji.** A NIP-30 custom emoji (`:name:` with an `emoji` tag
+  giving its picture), in a message or a reaction, shows as its picture.
+  Ona fetches the pictures itself (here, the relay; on a phone, the app's
+  engine), never the page, so their hosts can't follow you: only for people
+  you know (never for Requests, Unverified or blocked senders, so a picture
+  can't tell a stranger that their mail arrived); when the mail arrives, not
+  when you read it; only over https from public addresses; at most 256 KB;
+  and only PNG, GIF, WebP or JPEG, by their bytes (never SVG). They're kept
+  in memory, and on a phone also in its encrypted cache. The page gets them
+  from Ona by id, and never learns where they're hosted; until a picture is
+  here, `:name:` shows as text. Inside code it always does.
 - **People.** Everyone Ona knows about, in one place: the people you know,
   those waiting in Requests, those without a confirmed name, and the ones
   you blocked, with their names, keys and how their mail is treated. From
@@ -361,9 +372,9 @@ Four packages:
     `ona.Net` at Dit, so a Handshake relay's certificate (Castell's) is
     accepted when it matches a TLSA record Dit validated. Other hosts keep the
     system's certificate authorities.
-  - `marks.go`, `senders.go`, `drafts.go`, `files.go`, `reactions.go` and
-    `check.go`: folders, trusted and blocked senders, drafts, attachments,
-    reactions, and the address check.
+  - `marks.go`, `senders.go`, `drafts.go`, `files.go`, `reactions.go`,
+    `emoji.go` and `check.go`: folders, trusted and blocked senders, drafts,
+    attachments, reactions, custom emoji, and the address check.
   - `state.go`: the state synced between your devices (NIP-78).
   - `naming.go`: naming senders from the address in their messages or
     their profile. Tests set `ProfileRelays = nil` (in `TestMain`), so they

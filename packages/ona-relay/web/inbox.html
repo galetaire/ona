@@ -182,6 +182,8 @@ function themeToggle(button) {
   .reactions .chip.on .n { color: var(--orange); }
   .reactions button.chip:hover { border-color: var(--orange); }
   .reactions .code { font-size: 13px; color: var(--muted); }
+  img.emo { display: inline-block; height: 1.4em; width: auto; max-width: 4em; vertical-align: -0.35em; object-fit: contain; }
+  .reactions .chip img.emo { height: 21px; vertical-align: middle; }
   .reactions .icon-btn { padding: 5px; border-radius: 999px; }
   .emoji-pop .quick { display: flex; justify-content: space-between; margin: 0 2px 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
   .emoji-pop .quick button { font-size: 24px; padding: 6px 4px; flex: 1; }
@@ -4254,7 +4256,7 @@ function renderReading(all) {
         <span class="from" title="${esc(toNpub(m.from))}">${esc(mine ? 'Me' : nameOf(m.from))}</span>
         <span class="date">${esc(when(m.createdAt, true))}</span>
         <span class="to">to ${esc(to)}</span></header>${changed}
-      ${m.content ? `<div class="body md">${md(m.content)}</div>` : ''}${files.length ? `<div class="files">${files.map(x => fileCard(x, auto)).join('')}</div>` : ''}${check}${reactionsOf(m, canReact)}</article>`;
+      ${m.content ? `<div class="body md">${withEmoji(md(m.content), m.emoji)}</div>` : ''}${files.length ? `<div class="files">${files.map(x => fileCard(x, auto)).join('')}</div>` : ''}${check}${reactionsOf(m, canReact)}</article>`;
   });
   // Newest first: the newest on top with the reply under it, then the rest
   const top = cards.at(-1) || '';
@@ -4277,29 +4279,65 @@ function renderReading(all) {
   }
 }
 
+// ---------- custom emoji ----------
+// NIP-30: ":name:" with a picture. Ona fetches the pictures (emoji.go), only
+// for people you know, when the mail arrives; the page gets them from Ona by
+// id, never from where they're hosted. Until one is here, ":name:" stays text.
+const pictureLinks = new Map(); // id -> a blob link, or the promise of one
+function emojiPic(id) {
+  const v = pictureLinks.get(id);
+  if (typeof v === 'string') return v;
+  if (!v) pictureLinks.set(id, (async () => {
+    const res = await fetch(`api/inbox/emoji/${encodeURIComponent(id)}`, {headers: {'X-Ona': '1'}, cache: 'no-store'});
+    if (!res.ok) throw new Error(`Error ${res.status}`);
+    pictureLinks.set(id, URL.createObjectURL(await res.blob()));
+    render();
+  })().catch(() => setTimeout(() => pictureLinks.delete(id), 60000)));
+  return '';
+}
+function emojiImg(name, id) {
+  const src = emojiPic(id);
+  return src ? `<img class="emo" src="${src}" alt=":${esc(name)}:" title=":${esc(name)}:">` : '';
+}
+// Each :name: in a message's text with a picture here, outside code
+function withEmoji(html, emoji) {
+  if (!emoji) return html;
+  let code = 0;
+  return html.split(/(<[^>]*>)/).map(part => {
+    if (part.startsWith('<')) {
+      if (/^<(code|pre)\b/i.test(part)) code++;
+      else if (/^<\/(code|pre)>/i.test(part)) code = Math.max(0, code - 1);
+      return part;
+    }
+    return code ? part : part.replace(/:([A-Za-z0-9_-]+):/g, (all, name) => (Object.hasOwn(emoji, name) && emojiImg(name, emoji[name])) || all);
+  }).join('');
+}
+
 // ---------- reactions ----------
 // NIP-25 reactions, sealed and wrapped for the people in the conversation
 // like the mail (reactions.go): one per person per message, the newest.
 // Choosing yours again takes it back. "+" is a like; a custom emoji shows
-// as its :name: for now.
+// its picture once Ona has it, and its :name: until then.
 const reactionFace = e => e === '+' ? '👍' : e === '-' ? '👎' : e;
 function reactionsOf(m, canReact) {
   const groups = new Map();
   for (const r of S.reactions || []) {
     if (r.target !== m.id) continue;
-    const face = reactionFace(r.emoji);
-    if (!groups.has(face)) groups.set(face, []);
-    groups.get(face).push(r.from);
+    const face = reactionFace(r.emoji), picture = r.picture || '';
+    const key = `${face}|${picture}`;
+    if (!groups.has(key)) groups.set(key, {face, picture, who: []});
+    groups.get(key).who.push(r.from);
   }
   if (!groups.size && !canReact) return '';
-  const chips = [...groups].map(([face, who]) => {
+  const chips = [...groups.values()].map(({face, picture, who}) => {
     const on = who.includes(S.pubkey);
     const names = who.map(k => k === S.pubkey ? 'You' : nameOf(k)).join(', ');
     const label = `${names}: ${face}`;
-    const shownFace = /^:[\w-]+:$/.test(face) ? `<span class="code">${esc(face)}</span>` : esc(face);
+    const custom = /^:[\w-]+:$/.test(face);
+    const shownFace = (custom && picture && emojiImg(face.slice(1, -1), picture)) || (custom ? `<span class="code">${esc(face)}</span>` : esc(face));
     const inner = `${shownFace}${who.length > 1 ? `<span class="n">${who.length}</span>` : ''}`;
     return canReact
-      ? `<button type="button" class="chip${on ? ' on' : ''}" data-target="${esc(m.id)}" data-emoji="${esc(face)}" title="${esc(label)}${on ? ' (choose it again to take yours back)' : ''}" aria-label="${esc(label)}${on ? ', yours: take it back' : ''}" aria-pressed="${on}">${inner}</button>`
+      ? `<button type="button" class="chip${on ? ' on' : ''}" data-target="${esc(m.id)}" data-emoji="${esc(face)}" data-picture="${esc(picture)}" title="${esc(label)}${on ? ' (choose it again to take yours back)' : ''}" aria-label="${esc(label)}${on ? ', yours: take it back' : ''}" aria-pressed="${on}">${inner}</button>`
       : `<span class="chip${on ? ' on' : ''}" title="${esc(label)}" aria-label="${esc(label)}">${inner}</span>`;
   }).join('');
   const add = canReact ? `<button type="button" class="icon-btn" data-react="${esc(m.id)}" aria-label="React" title="React">${icon('react')}</button>` : '';
@@ -4307,19 +4345,19 @@ function reactionsOf(m, canReact) {
 }
 function wireReactions(box) {
   for (const b of box.querySelectorAll('[data-react]')) b.onclick = () => emojiPicker(e => react(b.dataset.react, e), b);
-  for (const b of box.querySelectorAll('button.chip')) b.onclick = () => react(b.dataset.target, b.dataset.emoji);
+  for (const b of box.querySelectorAll('button.chip')) b.onclick = () => react(b.dataset.target, b.dataset.emoji, b.dataset.picture);
 }
 // Shown at once; put back if it can't be sent. Your own again takes it back.
-async function react(target, emoji) {
+async function react(target, emoji, picture = '') {
   if (!S.address) return toast('Add your address first: Ona sends only from your Handshake name.');
   const before = S.reactions || [];
   const mine = before.find(r => r.target === target && r.from === S.pubkey);
-  if (mine && reactionFace(mine.emoji) === emoji) emoji = '';
+  if (mine && reactionFace(mine.emoji) === emoji && (mine.picture || '') === picture) emoji = picture = '';
   if (!emoji && !mine) return;
-  S.reactions = [...before.filter(r => r !== mine), ...emoji ? [{id: '', from: S.pubkey, target, emoji, createdAt: Math.floor(Date.now() / 1000)}] : []];
+  S.reactions = [...before.filter(r => r !== mine), ...emoji ? [{id: '', from: S.pubkey, target, emoji, picture, createdAt: Math.floor(Date.now() / 1000)}] : []];
   render();
   try {
-    const r = await api('POST', 'api/inbox/react', {target, emoji});
+    const r = await api('POST', 'api/inbox/react', {target, emoji, picture});
     const failed = r.deliveries.filter(d => d.label !== 'your copy' && !d.results.some(x => x.ok));
     if (failed.length) toast(`Your reaction didn't reach ${failed.map(d => d.label).join(', ')}.`);
   } catch (e) {
