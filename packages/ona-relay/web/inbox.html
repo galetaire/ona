@@ -3472,6 +3472,22 @@ function openSignature(ta) {
 // (or on your Blossom servers, from the phone) and shows the exact text to
 // add; it doesn't change the record. Made square and small here first, which
 // also leaves out what the camera wrote into the file (where, when, which phone).
+// Not secret: the ordinary clipboard. Over plain http (the Umbrel at
+// umbrel.local) the page may not use it, so a hidden text box is copied.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return; } catch (e) {}
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.cssText = 'position: fixed; top: 0; left: 0; opacity: 0';
+  document.body.append(area);
+  const was = document.activeElement;
+  area.select();
+  const ok = document.execCommand('copy');
+  area.remove();
+  was?.focus?.();
+  if (!ok) throw new Error('not copied');
+}
 async function squarePicture(file) {
   const img = await createImageBitmap(file);
   const side = Math.min(img.width, img.height), size = Math.min(256, side);
@@ -3523,8 +3539,8 @@ function openPicture() {
           <div class="pic-field"><code id="pic-text">${esc(data.field)}</code><button type="button" class="plain" id="pic-copy">Copy</button></div>
           <p class="muted small">Ona reads records again every day, so people see it within a day of the change. A record on the Handshake chain itself takes about 6 hours to change.</p>`;
         $('pic-copy').onclick = async () => {
-          try { await navigator.clipboard.writeText(data.field); toast('Copied.'); }
-          catch (e) { getSelection().selectAllChildren($('pic-text')); }
+          try { await copyText(data.field); toast('Copied.'); }
+          catch (e) { getSelection().selectAllChildren($('pic-text')); toast("Couldn't copy it: it's selected, so copy it yourself."); }
         };
       } catch (err) { $('pic-result').innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
       $('pic-choose').disabled = false;

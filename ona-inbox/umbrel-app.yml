@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.35"
+version: "0.2.36"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,11 +33,9 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Pictures: put pic=<address of a picture> in your _nostr record, and the
-  people who know you see it next to your name instead of your first letter.
-  "Picture", under Signature, uploads one to your relay and gives you the
-  exact text to add. Ona fetches people's pictures itself, only for people
-  you know, so a stranger's picture host never learns their mail arrived.
+  The Copy button under an uploaded picture copies its pic= text again. Over
+  plain http, as at umbrel.local, the browser doesn't let a page use the
+  clipboard directly, so the button did nothing.
 
 dependencies: []
 path: ""
