@@ -328,7 +328,9 @@ function themeToggle(button) {
   .md h3 { font-size: 19px; } .md h4 { font-size: 17px; } .md h5, .md h6 { font-size: 15px; }
   .md del { color: var(--muted); }
   .md sup { line-height: 0; }
-  .md .sig { color: var(--muted); font-size: 14px; margin: 1em 0 .75em; padding-top: .6em; border-top: 1px dashed var(--line); max-width: 46ch; }
+  /* The text takes the whole width; only the line over it is short */
+  .md .sig { color: var(--muted); font-size: 14px; margin: 1em 0 .75em; }
+  .md .sig::before { content: ''; display: block; width: min(46ch, 100%); margin-bottom: .6em; border-top: 1px dashed var(--line); }
   .md .sig a { color: inherit; }
   .emoji-pop { position: fixed; z-index: 40; width: 320px; max-width: calc(100vw - 16px); background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(23, 44, 81, .22); padding: 8px 6px 6px; }
   .emoji-pop .search { display: flex; align-items: center; gap: 8px; margin: 0 2px 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--muted); }
