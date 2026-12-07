@@ -85,6 +85,13 @@ function themeToggle(button) {
   /* Your folders, a branch of Archive */
   .boxes { display: flex; flex-direction: column; gap: 2px; margin: 0 0 2px 23px; padding-left: 8px; border-left: 1px solid rgba(127, 177, 219, .28); }
   .boxes .folder { padding: 7px 12px; font-size: 14.5px; }
+  .boxes[hidden] { display: none !important; }
+  /* Archive's folders open and shut from the arrow on its row; shut at first */
+  .arch { position: relative; display: flex; flex-direction: column; }
+  .fold-boxes { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--side-ink); padding: 0; }
+  .fold-boxes:hover { background: rgba(127, 177, 219, .18); }
+  .fold-boxes svg { width: 16px; height: 16px; transform: rotate(-90deg); transition: transform .15s; }
+  .fold-boxes[aria-expanded="true"] svg { transform: none; }
   .boxes .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .folder.box svg, .dest.box svg, .box-chips .box svg { color: var(--orange); fill: var(--orange); fill-opacity: .3; flex: none; }
   .folder.new { opacity: .72; } .folder.new:hover { opacity: 1; }
@@ -440,8 +447,9 @@ function themeToggle(button) {
     .compose textarea, .compose .rich { min-height: 110px; }
     .side #sig-open, .side #pic-open { display: none; }
     /* No room for the branch in the bar: the folders show above Archive's list */
-    .side .boxes { display: none; } .box-chips { display: flex; }
+    .side .boxes, .side .fold-boxes { display: none; } .box-chips { display: flex; }
     :root[data-app="android"] .side .boxes { display: flex; } :root[data-app="android"] .box-chips { display: none; }
+    :root[data-app="android"] .side .fold-boxes { display: grid; right: 8px; width: 40px; height: 40px; }
 
     /* The Android app, as phone mail apps are: a search bar on top, the
        folders in a menu that slides in from the left, and Write floating at
@@ -4010,13 +4018,13 @@ function buildApp() {
       <button class="act" id="write" aria-label="Write">${icon('write')}<span>Write</span></button>
       <div class="folders">
         <button class="folder" data-folder="inbox" aria-label="Inbox">${icon('inbox')}<span class="label">Inbox</span><span class="n" id="n-inbox"></span></button>
-        <button class="folder" data-folder="requests" aria-label="Requests">${icon('requests')}<span class="label">Requests</span><span class="n" id="n-requests"></span></button>
         <button class="folder" data-folder="drafts" aria-label="Drafts">${icon('draft')}<span class="label">Drafts</span><span class="n" id="n-drafts"></span></button>
         <button class="folder" data-folder="sent" aria-label="Sent">${icon('sent')}<span class="label">Sent</span></button>
         <button class="folder" data-folder="starred" aria-label="Starred">${icon('star')}<span class="label">Starred</span></button>
-        <button class="folder" data-folder="archive" aria-label="Archive">${icon('archive')}<span class="label">Archive</span></button>
-        <div class="boxes" id="boxes" role="group" aria-label="Folders in Archive"></div>
+        <div class="arch"><button class="folder" data-folder="archive" aria-label="Archive">${icon('archive')}<span class="label">Archive</span></button><button class="fold-boxes" id="boxes-fold" aria-controls="boxes" aria-expanded="false" title="Show the folders in Archive" aria-label="Show the folders in Archive">${icon('down')}</button></div>
+        <div class="boxes" id="boxes" role="group" aria-label="Folders in Archive" hidden></div>
         <button class="folder" data-folder="trash" aria-label="Trash">${icon('trash')}<span class="label">Trash</span></button>
+        <button class="folder" data-folder="requests" aria-label="Requests">${icon('requests')}<span class="label">Requests</span><span class="n" id="n-requests"></span></button>
         <button class="folder" data-folder="unverified" aria-label="Unverified">${icon('unverified')}<span class="label">Unverified</span><span class="n" id="n-unverified"></span></button>
         <button class="folder" data-folder="people" aria-label="People">${icon('people')}<span class="label">People</span></button>
       </div>
@@ -4052,6 +4060,7 @@ function buildApp() {
   </div>
   <div class="toast" id="toast" role="status" hidden></div>`;
   for (const b of document.querySelectorAll('.folder[data-folder]')) b.onclick = () => goFolder(b.dataset.folder);
+  $('boxes-fold').onclick = () => { V.showBoxes = !V.showBoxes; renderBoxes(); };
   $('menu').onclick = () => setDrawer(true);
   $('scrim').onclick = () => setDrawer(false);
   $('write-fab').onclick = () => openCompose();
@@ -4587,6 +4596,11 @@ function goFolder(f) {
 }
 // The branch under Archive in the menu: your folders, then New folder
 function renderBoxes() {
+  const open = !!V.showBoxes, fold = $('boxes-fold'), what = `${open ? 'Hide' : 'Show'} the folders in Archive`;
+  $('boxes').hidden = !open;
+  fold.setAttribute('aria-expanded', open);
+  fold.title = what;
+  fold.setAttribute('aria-label', what);
   const html = boxIds().map(id => `<button class="folder box" data-folder="box:${esc(id)}" aria-label="${esc(S.folders[id])}" title="${esc(S.folders[id])}">${icon('folder')}<span class="label">${esc(S.folders[id])}</span></button>`).join('')
     + `<button class="folder new" id="box-new" aria-label="New folder">${icon('plus')}<span class="label">New folder</span></button>`;
   const el = $('boxes');

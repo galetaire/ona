@@ -60,8 +60,8 @@ never your key) and reconnects after a restart. Then:
   archive, `v` move to a folder, `#` delete, `Shift+U` mark unread, `s` star, `p` pin, `a` accept, `f`
   forward, `r` reply, `u` or `Esc` back. As you type in To, Ona suggests the
   people you know, the ones you wrote with last first.
-- **Folders in Archive.** Your own folders hang under Archive in the menu
-  (New folder, or Move to folder on a conversation or a selection, where a
+- **Folders in Archive.** Your own folders hang under Archive in the menu,
+  folded away until the arrow on Archive's row shows them (New folder, or Move to folder on a conversation or a selection, where a
   new one can be made too). Archive itself lists what's in none of them.
   Rename or delete a folder from its list; deleting one leaves its mail in
   Archive. The folders and what's in each are part of the state your devices
