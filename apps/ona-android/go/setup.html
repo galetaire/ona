@@ -51,6 +51,10 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
   .checks b { overflow-wrap: anywhere; }
   .checks .detail { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
   .checks .sum { display: block; font-weight: 650; border: 0; padding-top: 0; }
+  /* Signature and Picture open over the inbox page and come back here */
+  .links { display: flex; gap: 8px; flex-wrap: wrap; }
+  .links a { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 9px 18px; color: var(--ink); background: var(--sheet); font-weight: 650; text-decoration: none; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 </style>
 </head>
@@ -60,6 +64,14 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
   <h1>Settings</h1>
 </header>
 <main>
+  <section>
+    <h2>Your messages</h2>
+    <p>The signature added to what you write, and the picture people who know you see next to your name.</p>
+    <div class="links">
+      <a href="./#signature"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c2.5 0 3.5-7 6-7 2 0 .5 6 3 6 2 0 2-3 4-3 1.5 0 2 2 5 2"/><path d="M3 21h18"/></svg>Signature</a>
+      <a href="./#picture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6a7 7 0 0 1 12.4 0"/></svg>Picture</a>
+    </div>
+  </section>
   <section id="pubPart" hidden>
     <h2>Your public key</h2>
     <p>Share your npub so people can write to you. A Handshake name's record takes the hex form, as <code>pk=</code>.</p>

@@ -102,7 +102,7 @@ never your key) and reconnects after a restart. Then:
   formatting Markdown has. Ona reads only that Markdown: everything else is
   escaped, and links go only to `https://`, `http://`, `mailto:` and
   `nostr:` addresses, opening outside.
-- **Signature.** Written once (Signature, in the sidebar or on the
+- **Signature.** Written once (Signature, in Settings or on the
   formatting bar), added to the end of every new message and reply after a
   `-- ` line, as in email, where it can still be changed. It's kept with the
   folders and the rest of the inbox's state, encrypted to you on your relay,
@@ -162,7 +162,7 @@ never your key) and reconnects after a restart. Then:
   you know, when mail arrives, https from public addresses, at most 256 KB,
   PNG, GIF, WebP or JPEG), and reads each name's record again at most once a
   day (`avatars.json`). If the address ends in a sha256, Blossom style, the
-  bytes must match it. "Picture", under Signature, makes your photo square
+  bytes must match it. "Picture", in Settings next to Signature, makes your photo square
   and 256 pixels in the page (which drops what the camera wrote into it),
   uploads it to this relay (on a phone, to your Blossom servers), and shows
   the exact `pic=…` text to add to your record; Ona never changes the record.

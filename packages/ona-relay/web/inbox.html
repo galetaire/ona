@@ -373,6 +373,8 @@ function themeToggle(button) {
   .emoji-pop button:hover, .emoji-pop button:focus-visible { background: var(--select); }
   /* The signature, over everything */
   /* minmax(0, …): the bar scrolls inside the sheet instead of widening it */
+  /* Opened from Settings: the sheet alone, on a plain page */
+  .sheet-back.solo { background: var(--paper); }
   .sheet-back { position: fixed; inset: 0; z-index: 30; background: rgba(10, 19, 35, .45); display: grid; grid-template-columns: minmax(0, 540px); place-content: center; padding: 16px; }
   .sheet { background: var(--sheet); border-radius: 14px; min-width: 0; padding: 20px 22px; box-shadow: 0 12px 40px rgba(23, 44, 81, .3); }
   .sheet h2 { margin: 0 0 4px; font-size: 18px; }
@@ -445,7 +447,6 @@ function themeToggle(button) {
     .compose .field:first-child { border-radius: 0; }
     /* With the keyboard up, the message still fits with Send in view */
     .compose textarea, .compose .rich { min-height: 110px; }
-    .side #sig-open, .side #pic-open { display: none; }
     /* No room for the branch in the bar: the folders show above Archive's list */
     .side .boxes, .side .fold-boxes { display: none; } .box-chips { display: flex; }
     :root[data-app="android"] .side .boxes { display: flex; } :root[data-app="android"] .box-chips { display: none; }
@@ -466,7 +467,7 @@ function themeToggle(button) {
     :root[data-app="android"] .folders { flex-direction: column; }
     :root[data-app="android"] .side .folder { padding: 12px 14px; gap: 14px; }
     :root[data-app="android"] .side .label { display: inline; }
-    :root[data-app="android"] .side #theme, :root[data-app="android"] .side #sig-open, :root[data-app="android"] .side #pic-open { display: flex; }
+    :root[data-app="android"] .side #theme { display: flex; }
     :root[data-app="android"] .side .folder .n { position: static; margin-left: auto; min-width: 0; padding: 0; background: none; color: inherit; font-size: 13px; line-height: inherit; }
     :root[data-app="android"] .side .bottom { margin: auto 0 0; flex-direction: column; }
     :root[data-app="android"] .list-head { padding: 10px 12px 4px; gap: 4px 6px; }
@@ -3498,7 +3499,7 @@ function openSignature(ta) {
       <div class="row"><span class="result" id="sig-result"></span><button type="button" class="plain" id="sig-cancel">Cancel</button><button class="act" id="sig-save">Save</button></div></form>`;
     document.body.append(back);
     wireFmt(back.querySelector('.fmt'), $('sig-text'));
-    const close = () => { back.hidden = true; closeEmoji(); const t = back.for; back.for = null; if (t && !t.hidden) t.focus(); };
+    const close = () => { back.hidden = true; closeEmoji(); const t = back.for; back.for = null; if (t && !t.hidden) t.focus(); backToSettings(back); };
     $('sig-cancel').onclick = close;
     back.onmousedown = e => { if (e.target === back) close(); };
     back.onkeydown = e => { if (e.key === 'Escape' && !$('emoji-pop')?.contains(e.target)) { e.preventDefault(); close(); } };
@@ -3521,6 +3522,23 @@ function openSignature(ta) {
   $('sig-result').textContent = '';
   back.hidden = false;
   $('sig-text').focus();
+}
+
+// Signature and Picture live in Settings, whose links open them here
+// (./#signature, ./#picture) on their own; closing goes back to Settings
+function openFromSettings() {
+  const open = {'#signature': openSignature, '#picture': openPicture}[location.hash];
+  if (!open) return;
+  history.replaceState(null, '', location.pathname);
+  open();
+  $(open === openSignature ? 'sig-back' : 'pic-back').classList.add('solo');
+}
+function backToSettings(back) {
+  if (!back.classList.contains('solo')) return;
+  // Back to the Settings page it came from, so Back doesn't return here (the
+  // pages send no referrer, so the history says whether there is one)
+  if (history.length > 1) history.back();
+  else location.replace('setup');
 }
 
 // ---------- your picture ----------
@@ -3572,7 +3590,7 @@ function openPicture() {
       <div id="pic-out"></div>
       <div class="row"><span class="result" id="pic-result"></span><button type="button" class="plain" id="pic-cancel">Close</button><button type="button" class="act" id="pic-choose">Choose a picture</button></div></form>`;
     document.body.append(back);
-    const close = () => { back.hidden = true; $('pic-open')?.focus(); };
+    const close = () => { back.hidden = true; backToSettings(back); };
     $('pic-cancel').onclick = close;
     back.onmousedown = e => { if (e.target === back) close(); };
     back.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
@@ -3905,6 +3923,7 @@ function render() {
   for (const b of document.querySelectorAll('.folder[data-folder]')) b.classList.toggle('on', b.dataset.folder === V.folder);
   renderList(all);
   renderReading(all);
+  if (!V.settingsLook) { V.settingsLook = true; openFromSettings(); }
 }
 
 // The keys just made, shown until you use them or go back. Nothing is kept
@@ -4028,7 +4047,7 @@ function buildApp() {
         <button class="folder" data-folder="unverified" aria-label="Unverified">${icon('unverified')}<span class="label">Unverified</span><span class="n" id="n-unverified"></span></button>
         <button class="folder" data-folder="people" aria-label="People">${icon('people')}<span class="label">People</span></button>
       </div>
-      <div class="bottom"><button class="folder" id="sig-open" aria-label="Signature">${icon('f-sign')}<span class="label">Signature</span></button><button class="folder" id="pic-open" aria-label="Your picture">${icon('f-pic')}<span class="label">Picture</span></button><button class="folder" id="theme"></button><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
+      <div class="bottom"><button class="folder" id="theme"></button><a class="folder" href="setup" aria-label="Settings">${icon('gear')}<span class="label">Settings</span></a></div>
     </nav>
     <div class="scrim" id="scrim"></div>
     <button class="act fab" id="write-fab" aria-label="Write">${icon('write')}<span>Write</span></button>
@@ -4067,8 +4086,6 @@ function buildApp() {
   $('q').oninput = () => setQuery($('q').value);
   $('q').onkeydown = e => { if (e.key === 'Escape') { $('q').value = ''; setQuery(''); } };
   themeToggle($('theme'));
-  $('sig-open').onclick = () => { setDrawer(false); openSignature(); };
-  $('pic-open').onclick = () => { setDrawer(false); openPicture(); };
   $('write').onclick = () => openCompose();
   for (const id of ['c-to', 'c-subject', 'c-text']) $(id).oninput = () => composeSaver.changed(composeNow());
   wireFmt($('compose').querySelector('.fmt'), $('c-text'));
