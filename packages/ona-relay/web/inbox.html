@@ -82,6 +82,21 @@ function themeToggle(button) {
   .folder:hover { background: rgba(127, 177, 219, .14); }
   .folder.on { background: rgba(127, 177, 219, .24); font-weight: 650; }
   .folder .n { margin-left: auto; font-size: 13px; font-weight: 650; }
+  /* Your folders, a branch of Archive */
+  .boxes { display: flex; flex-direction: column; gap: 2px; margin: 0 0 2px 23px; padding-left: 8px; border-left: 1px solid rgba(127, 177, 219, .28); }
+  .boxes .folder { padding: 7px 12px; font-size: 14.5px; }
+  .boxes .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder.box svg, .dest.box svg, .box-chips .box svg { color: var(--orange); fill: var(--orange); fill-opacity: .3; flex: none; }
+  .folder.new { opacity: .72; } .folder.new:hover { opacity: 1; }
+  .box-chips { display: none; flex-wrap: wrap; gap: 6px; margin: 0 12px 10px; }
+  .box-chips .plain { padding: 4px 12px; font-size: 13.5px; }
+  .box-chips .plain.on { background: rgba(237, 125, 49, .16); border-color: var(--orange); }
+  .dests { display: flex; flex-direction: column; gap: 2px; margin: 10px 0 6px; max-height: 50vh; overflow-y: auto; }
+  .dest { display: flex; align-items: center; gap: 12px; border: 0; background: transparent; color: var(--ink); padding: 9px 10px; border-radius: 10px; text-align: left; }
+  .dest:hover, .dest:focus-visible { background: var(--paper); }
+  .dest.box { margin-left: 22px; }
+  .sheet .name { display: block; width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; background: var(--paper); color: var(--ink); outline: none; margin-top: 10px; }
+  .sheet .name:focus { border-color: var(--sky); }
   .side .bottom { margin-top: auto; display: flex; flex-direction: column; gap: 2px; }
 
   .list { background: var(--sheet); display: flex; flex-direction: column; min-width: 0; }
@@ -149,8 +164,10 @@ function themeToggle(button) {
   .empty.clear b { font-size: 20px; font-weight: 600; color: var(--ink); }
 
   .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; }
-  .av.c0 { background: #203864; color: #FBE5D6; } .av.c1 { background: #7FB1DB; color: #172C51; }
-  .av.c2 { background: #ED7D31; color: #172C51; } .av.c3 { background: #FBE5D6; color: #203864; }
+  /* The brand palette: Harbour, a deep Signal orange, a deep Sky, Foam, Signal orange, Sky */
+  .av.c0 { background: #1E3560; color: #fff; } .av.c1 { background: #B5530F; color: #fff; }
+  .av.c2 { background: #2F6A9F; color: #fff; } .av.c3 { background: #FBE5D6; color: #1E3560; }
+  .av.c4 { background: #ED7D31; color: #14264A; } .av.c5 { background: #7FB1DB; color: #14264A; }
   .av.pic { background: var(--line); overflow: hidden; }
   .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
@@ -422,6 +439,9 @@ function themeToggle(button) {
     /* With the keyboard up, the message still fits with Send in view */
     .compose textarea, .compose .rich { min-height: 110px; }
     .side #sig-open, .side #pic-open { display: none; }
+    /* No room for the branch in the bar: the folders show above Archive's list */
+    .side .boxes { display: none; } .box-chips { display: flex; }
+    :root[data-app="android"] .side .boxes { display: flex; } :root[data-app="android"] .box-chips { display: none; }
 
     /* The Android app, as phone mail apps are: a search bar on top, the
        folders in a menu that slides in from the left, and Write floating at
@@ -478,6 +498,9 @@ const ICONS = {
   refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/>',
   back: '<path d="M15 18 9 12l6-6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  move: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 13.5h6M13.5 11l2.5 2.5-2.5 2.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   reply: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v4"/>',
   pin: '<path d="M9 3h6l-1 6 3.5 3.5V15h-11v-2.5L10 9z"/><path d="M12 15v6"/>',
@@ -549,13 +572,18 @@ const known = hex => S.contacts?.[hex];
 const nameOf = hex => hex === S.pubkey ? 'Me' : known(hex) || shortNpub(hex);
 // Where a reply goes: the address (looked up again, with DNSSEC), else the npub
 const targetOf = hex => known(hex) || toNpub(hex);
+// A colour for each first letter, so the same letter always looks the same
+const AV_COLOURS = { A: 0, B: 2, C: 1, D: 4, E: 5, F: 3, G: 2, H: 0, I: 1, J: 5, K: 4, L: 3, M: 1,
+  N: 2, O: 0, P: 4, Q: 3, R: 5, S: 1, T: 2, U: 0, V: 4, W: 3, X: 5, Y: 1, Z: 2 };
 function avatar(hex) {
   const name = hex === S.pubkey ? (S.address || 'me') : known(hex) || '';
-  const letter = name ? name.replace(/^_@/, '')[0].toUpperCase() : '?';
+  // The name's letter, after the @: M for hi@marcnadal
+  const letter = name ? (name.split('@').pop() || name)[0].toUpperCase() : '?';
+  const colour = AV_COLOURS[letter] ?? parseInt(hex.slice(0, 2), 16) % 6;
   // The picture from their _nostr record (pic=), fetched by Ona like custom
   // emoji; the letter until it's here, or when there's none
   const id = S.avatars?.[hex], src = id ? emojiPic(id) : '';
-  return `<span class="av c${parseInt(hex.slice(0, 2), 16) % 4}${src ? ' pic' : ''}" aria-hidden="true">${src ? `<img src="${src}" alt="">` : esc(letter)}</span>`;
+  return `<span class="av c${colour}${src ? ' pic' : ''}" aria-hidden="true">${src ? `<img src="${src}" alt="">` : esc(letter)}</span>`;
 }
 
 // ---------- threads ----------
@@ -590,6 +618,13 @@ const title = t => t.people[0] === S.pubkey ? 'Me' : t.people.map(nameOf).join('
 // on the server (marks.go), so every device sees the same.
 const FOLDERS = {inbox: 'Inbox', requests: 'Requests', unverified: 'Unverified', starred: 'Starred', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', people: 'People', search: 'Search'};
 const mk = m => S.marks[m.id] || {};
+// Your folders inside Archive (folders.go), by name; 'box:<id>' is one as a place
+const boxIds = () => Object.keys(S.folders || {}).sort((a, b) => S.folders[a].localeCompare(S.folders[b], undefined, {numeric: true, sensitivity: 'base'}));
+const isBox = f => typeof f === 'string' && f.startsWith('box:');
+const folderTitle = f => isBox(f) ? S.folders?.[f.slice(4)] || 'Archive' : FOLDERS[f];
+const archives = () => ['archive', ...boxIds().map(id => 'box:' + id)];
+// Where a message is: inbox, archive, a folder in it, or trash
+const placeOf = m => { const k = mk(m); return k.folder === 'archive' && S.folders?.[k.box] ? 'box:' + k.box : k.folder || 'inbox'; };
 const fromOthers = m => m.from !== S.pubkey;
 // Requests: conversations where nobody you know has written, neither you
 // nor anyone you've written to or accepted (the server works that out)
@@ -603,6 +638,7 @@ const heldFrom = list => [...new Set(list.filter(held).map(m => m.from))];
 // The messages of t that show in folder, or null when t isn't in it. Trash
 // shows a conversation's deleted messages; every other folder the rest. A
 // new message in an archived conversation brings it back to the Inbox.
+// Archive shows what's in it but in none of its folders.
 function shown(t, folder) {
   if (folder === 'trash') {
     const gone = t.messages.filter(m => mk(m).folder === 'trash');
@@ -620,7 +656,7 @@ function shown(t, folder) {
     : folder === 'requests' ? inInbox && isRequest(t)
     : folder === 'sent' ? live.some(m => !fromOthers(m))
     : folder === 'starred' ? live.some(m => mk(m).starred)
-    : !inInbox && live.some(m => mk(m).folder === 'archive');
+    : !inInbox && live.some(m => placeOf(m) === folder);
   return yes ? live : null;
 }
 const unreadIn = list => list.filter(m => fromOthers(m) && !mk(m).read);
@@ -807,7 +843,7 @@ function renderPerson(key) {
   if (p.status === 'known' && S.accepted?.[key] && !p.wrote) acts.push(`<button class="plain" data-do="unaccept">${icon('requests')} Move to Requests</button>`);
   acts.push(p.status === 'blocked' ? `<button class="plain" data-do="unblock">${icon('block')} Unblock</button>` : `<button class="plain" data-do="block">${icon('block')} Block</button>`);
   if (p.status !== 'blocked') acts.push(`<button class="plain" data-do="forget">${icon('trash')} Forget</button>`);
-  const html = `<div class="toolbar"><button class="back" id="back" aria-label="Back to ${esc(FOLDERS[V.folder])}" title="Back to the list (u)">${icon('back')}<span>${esc(FOLDERS[V.folder])}</span></button></div>
+  const html = `<div class="toolbar"><button class="back" id="back" aria-label="Back to ${esc(folderTitle(V.folder))}" title="Back to the list (u)">${icon('back')}<span>${esc(folderTitle(V.folder))}</span></button></div>
     <div class="profile">${avatar(key)}<div><h2>${esc(p.name)}</h2>
       <p class="muted">${named ? `${esc(named)}: checked against its _nostr record, with DNSSEC.` : 'Known only by their key, so Ona can\'t write to them.'}</p></div></div>
     <div class="facts">
@@ -3620,7 +3656,7 @@ async function openDraft(id) {
   const d = (S.drafts || []).find(x => x.id === id);
   if (!d) return;
   const t = d.replyTo && threads().find(x => x.messages.some(m => m.id === d.replyTo));
-  const folder = t && ['inbox', 'requests', 'archive', 'sent', 'starred'].find(f => shown(t, f));
+  const folder = t && ['inbox', 'requests', ...archives(), 'sent', 'starred'].find(f => shown(t, f));
   if (folder) {
     V.folder = folder;
     openThread(t.key);
@@ -3651,14 +3687,16 @@ async function setMarks(list, change, redraw = true) {
   const before = Object.fromEntries(ids.map(id => [id, S.marks[id]]));
   for (const id of ids) {
     const m = {...S.marks[id]};
-    if (change.folder === 'inbox') { delete m.folder; delete m.at; } else if (change.folder) m.folder = change.folder;
+    if (change.folder === 'inbox') { delete m.folder; delete m.at; delete m.box; }
+    else if (change.folder) { m.folder = isBox(change.folder) ? 'archive' : change.folder; if (isBox(change.folder)) m.box = change.folder.slice(4); else delete m.box; }
     if ('read' in change) m.read = change.read;
     if ('starred' in change) m.starred = change.starred;
     if ('pinned' in change) m.pinned = change.pinned;
     S.marks[id] = m;
   }
   if (redraw) render();
-  try { S = await api('POST', 'api/inbox/marks', {ids, ...change}); }
+  const body = isBox(change.folder) ? {...change, folder: 'archive', box: change.folder.slice(4)} : change;
+  try { S = await api('POST', 'api/inbox/marks', {ids, ...body}); }
   catch (e) { for (const id of ids) before[id] ? S.marks[id] = before[id] : delete S.marks[id]; toast(e.message); }
   render();
 }
@@ -3667,7 +3705,7 @@ async function setMarks(list, change, redraw = true) {
 function move(folder, text) {
   const c = current();
   if (!c) return;
-  const before = Object.fromEntries(c.list.map(m => [m.id, mk(m).folder || 'inbox']));
+  const before = Object.fromEntries(c.list.map(m => [m.id, placeOf(m)]));
   closeThread();
   setMarks(c.list, {folder});
   toast(text, () => {
@@ -3689,8 +3727,11 @@ function actionsFor(t, list) {
   }
   const acts = [];
   if (shown(t, 'requests')) acts.push({id: 'accept', label: 'Accept', key: 'a', icon: 'accept', run: () => accept(t)});
-  if (shown(t, 'inbox')) acts.push({id: 'archive', label: 'Archive', key: 'e', icon: 'archive', run: () => move('archive', 'Archived.')});
-  else if (shown(t, 'archive')) acts.push({id: 'inbox', label: 'Move to Inbox', icon: 'inbox', run: () => move('inbox', 'Moved to Inbox.')});
+  const inbox = shown(t, 'inbox'), archived = !inbox && archives().some(f => shown(t, f));
+  if (inbox) acts.push({id: 'archive', label: 'Archive', key: 'e', icon: 'archive', run: () => move('archive', 'Archived.')});
+  else if (archived) acts.push({id: 'inbox', label: 'Move to Inbox', icon: 'inbox', run: () => move('inbox', 'Moved to Inbox.')});
+  if (inbox || archived) acts.push({id: 'move', label: 'Move to folder', key: 'v', icon: 'move', run: () =>
+    pickBox(archived ? placeOf(list.find(m => mk(m).folder === 'archive') || list[0]) : '', f => move(f, `Moved to ${folderTitle(f)}.`))});
   acts.push({id: 'trash', label: 'Delete', key: '#', icon: 'trash', run: () => move('trash', 'Moved to Trash.')});
   const mails = mailsOf(list);
   acts.push({id: 'forward', label: 'Forward', key: 'f', icon: 'forward', run: () => forward(mails[mails.length - 1], list)});
@@ -3830,6 +3871,8 @@ function render() {
   if (!S.connected) return renderWelcome();
   if (built !== 'app') buildApp();
   if (!S.refreshing) V.looked = true;
+  // A folder deleted on another device: its mail is in Archive
+  if (isBox(V.folder) && !S.folders?.[V.folder.slice(4)]) V.folder = 'archive';
   $('me').textContent = S.address || shortNpub(S.pubkey);
   S.marks ||= {};
   const all = threads();
@@ -3850,6 +3893,7 @@ function render() {
   const waiting = all.filter(t => { const list = shown(t, 'unverified'); return list && unreadIn(list).length; }).length;
   $('n-unverified').textContent = waiting || '';
   $('n-drafts').textContent = S.drafts?.length || '';
+  renderBoxes();
   for (const b of document.querySelectorAll('.folder[data-folder]')) b.classList.toggle('on', b.dataset.folder === V.folder);
   renderList(all);
   renderReading(all);
@@ -3967,10 +4011,11 @@ function buildApp() {
       <div class="folders">
         <button class="folder" data-folder="inbox" aria-label="Inbox">${icon('inbox')}<span class="label">Inbox</span><span class="n" id="n-inbox"></span></button>
         <button class="folder" data-folder="requests" aria-label="Requests">${icon('requests')}<span class="label">Requests</span><span class="n" id="n-requests"></span></button>
-        <button class="folder" data-folder="sent" aria-label="Sent">${icon('sent')}<span class="label">Sent</span></button>
         <button class="folder" data-folder="drafts" aria-label="Drafts">${icon('draft')}<span class="label">Drafts</span><span class="n" id="n-drafts"></span></button>
+        <button class="folder" data-folder="sent" aria-label="Sent">${icon('sent')}<span class="label">Sent</span></button>
         <button class="folder" data-folder="starred" aria-label="Starred">${icon('star')}<span class="label">Starred</span></button>
         <button class="folder" data-folder="archive" aria-label="Archive">${icon('archive')}<span class="label">Archive</span></button>
+        <div class="boxes" id="boxes" role="group" aria-label="Folders in Archive"></div>
         <button class="folder" data-folder="trash" aria-label="Trash">${icon('trash')}<span class="label">Trash</span></button>
         <button class="folder" data-folder="unverified" aria-label="Unverified">${icon('unverified')}<span class="label">Unverified</span><span class="n" id="n-unverified"></span></button>
         <button class="folder" data-folder="people" aria-label="People">${icon('people')}<span class="label">People</span></button>
@@ -4006,7 +4051,7 @@ function buildApp() {
   </section>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>`;
-  for (const b of document.querySelectorAll('.folder[data-folder]')) b.onclick = () => { setDrawer(false); leaveCompose(); $('q').value = V.query = ''; V.folder = b.dataset.folder; closeThread(); };
+  for (const b of document.querySelectorAll('.folder[data-folder]')) b.onclick = () => goFolder(b.dataset.folder);
   $('menu').onclick = () => setDrawer(true);
   $('scrim').onclick = () => setDrawer(false);
   $('write-fab').onclick = () => openCompose();
@@ -4059,7 +4104,7 @@ async function leaveCompose() {
 }
 
 function openCompose() {
-  $('compose-back').textContent = current() ? 'Back' : FOLDERS[V.folder];
+  $('compose-back').textContent = current() ? 'Back' : folderTitle(V.folder);
   $('compose').hidden = false;
   $('compose').scrollTop = 0;
   $('c-result').textContent = '';
@@ -4113,7 +4158,7 @@ function listed(all) {
 const lastReceived = list => list.filter(fromOthers).at(-1);
 function moveAll(rows, folder, text) {
   const list = rows.flatMap(r => r.list);
-  const before = Object.fromEntries(list.map(m => [m.id, mk(m).folder || 'inbox']));
+  const before = Object.fromEntries(list.map(m => [m.id, placeOf(m)]));
   V.picked.clear();
   setMarks(list, {folder});
   toast(text, () => {
@@ -4128,9 +4173,11 @@ function bulkActions(rows) {
   const unread = rows.some(r => unreadIn(r.list).length);
   if (V.folder === 'trash') return [{id: 'restore', label: 'Move out of Trash', icon: 'restore', run: () => moveAll(rows, 'inbox', `Moved ${n} out of Trash.`)}];
   const acts = [];
-  if (V.folder === 'archive') acts.push({id: 'inbox', label: 'Move to Inbox', icon: 'inbox', run: () => moveAll(rows, 'inbox', `Moved ${n} to the Inbox.`)});
+  if (V.folder === 'archive' || isBox(V.folder)) acts.push({id: 'inbox', label: 'Move to Inbox', icon: 'inbox', run: () => moveAll(rows, 'inbox', `Moved ${n} to the Inbox.`)});
   else if (V.folder === 'unverified') acts.push({id: 'recheck', label: 'Check their names again', icon: 'refresh', run: () => { V.picked.clear(); recheck([...new Set(rows.flatMap(r => heldFrom(r.list)))]); }});
   else if (V.folder !== 'requests') acts.push({id: 'archive', label: 'Archive', icon: 'archive', run: () => moveAll(rows, 'archive', `Archived ${n}.`)});
+  if (['inbox', 'archive'].includes(V.folder) || isBox(V.folder)) acts.push({id: 'move', label: 'Move to folder', icon: 'move', run: () =>
+    pickBox(V.folder === 'inbox' ? '' : V.folder, f => moveAll(rows, f, `Moved ${n} to ${folderTitle(f)}.`))});
   acts.push({id: 'trash', label: 'Delete', icon: 'trash', run: () => moveAll(rows, 'trash', `Moved ${n} to Trash.`)});
   if (unread) acts.push({id: 'read', label: 'Mark as read', icon: 'read', run: () => { V.picked.clear(); setMarks(rows.flatMap(r => unreadIn(r.list)), {read: true}); }});
   const received = rows.map(r => lastReceived(r.list)).filter(Boolean);
@@ -4149,6 +4196,7 @@ const EMPTY = {
   starred: 'Nothing starred. Star a conversation to find it here.',
   sent: 'Nothing sent yet.',
   archive: 'Nothing archived. Archiving takes a conversation out of your Inbox without deleting it.',
+  box: 'Nothing in this folder. Open a conversation and use Move to folder to put it here.',
   trash: 'Trash is empty.',
   people: "Nobody yet. The people you write to, and the ones who write to you, show up here.",
   drafts: 'No drafts. What you write saves itself here until you send it.',
@@ -4183,7 +4231,7 @@ function syncing() {
 }
 const rows0 = () => listed(threads());
 function renderList(all) {
-  $('folder-name').textContent = FOLDERS[V.folder];
+  $('folder-name').textContent = folderTitle(V.folder);
   $('q').placeholder = V.folder === 'people' ? 'Search people' : 'Search mail';
   const [done, total] = S.progress;
   $('status').textContent = S.refreshing && total ? `Opening ${done} of ${total}…` : S.failed ? `${S.failed} couldn't be opened` : '';
@@ -4208,10 +4256,14 @@ function renderList(all) {
   const trashed = V.folder === 'trash' && rows.length;
   const note = trashed ? `<div class="folder-note"><span>Conversations in Trash are deleted for good after 30 days.</span><button class="plain" id="empty-trash">Empty trash</button></div>`
     : V.folder === 'requests' && rows.length ? `<div class="folder-note"><span>Mail from people you haven't written to. Accept someone to move their mail to your Inbox.</span></div>`
-    : V.folder === 'unverified' && rows.length ? `<div class="folder-note"><span>Ona couldn't confirm who sent these: their Handshake name's record doesn't have their key, or they gave no name. Ona checks again every day, and moves their mail out once a name is confirmed.</span></div>` : '';
-  if ($('folder-note').innerHTML !== note) {
-    $('folder-note').innerHTML = note;
+    : V.folder === 'unverified' && rows.length ? `<div class="folder-note"><span>Ona couldn't confirm who sent these: their Handshake name's record doesn't have their key, or they gave no name. Ona checks again every day, and moves their mail out once a name is confirmed.</span></div>`
+    : isBox(V.folder) ? `<div class="folder-note"><span>A folder in Archive.</span><button class="plain" id="box-rename">Rename</button><button class="plain" id="box-delete">Delete folder</button></div>` : '';
+  const chips = V.folder === 'archive' || isBox(V.folder) ? `<div class="box-chips">${archives().map(f => `<button class="plain${isBox(f) ? ' box' : ''}${f === V.folder ? ' on' : ''}" data-go="${esc(f)}">${isBox(f) ? icon('folder') : ''}${esc(folderTitle(f))}</button>`).join('')}<button class="plain" data-go="new">${icon('plus')}New folder</button></div>` : '';
+  if ($('folder-note').dataset.html !== chips + note) {
+    $('folder-note').innerHTML = $('folder-note').dataset.html = chips + note;
     if (trashed) $('empty-trash').onclick = emptyTrash;
+    if (isBox(V.folder)) { $('box-rename').onclick = () => renameBox(V.folder); $('box-delete').onclick = () => deleteBox(V.folder); }
+    for (const b of $('folder-note').querySelectorAll('[data-go]')) b.onclick = () => b.dataset.go === 'new' ? newBox() : goFolder(b.dataset.go);
   }
   const html = V.folder === 'drafts' ? draftRows() : V.folder === 'people' ? peopleRows() : rows.length ? rows.map(({t, list}) => {
     const mine = V.folder === 'sent';
@@ -4227,7 +4279,7 @@ function renderList(all) {
       <span class="snip">${esc(snippet(partOf(last) || last).replace(/\s+/g, ' ').slice(0, 160))}</span></span>
       <span class="flags">${pinned ? `<span title="Pinned" class="pin">${icon('pin')}</span>` : ''}${clipped ? `<span title="Has attachments" class="clip">${icon('clip')}</span>` : ''}${starred ? `<span title="Starred">${icon('star')}</span>` : ''}</span>
       <span class="when">${esc(when(last.createdAt))}</span></button></div>`;
-  }).join('') : V.folder !== 'inbox' ? `<p class="empty">${EMPTY[V.folder]}</p>`
+  }).join('') : V.folder !== 'inbox' ? `<p class="empty">${EMPTY[isBox(V.folder) ? 'box' : V.folder]}</p>`
     // The first look takes a moment; after that, Ona looking again doesn't need saying
     : !V.looked ? `<p class="empty">${esc(ANDROID ? syncing() : 'Looking for mail…')}</p>`
     : '<div class="empty clear"><img src="ona.svg" alt=""><b>Everything clear!</b></div>';
@@ -4299,7 +4351,7 @@ function renderReading(all) {
   if (read.dataset.key !== view) {
     read.dataset.key = view;
     read.dataset.html = '';
-    read.innerHTML = `<div class="toolbar"><button class="back" id="back" aria-label="Back to ${esc(FOLDERS[V.folder])}" title="Back to the list (u)">${icon('back')}<span>${esc(FOLDERS[V.folder])}</span></button><span id="tools"></span></div>
+    read.innerHTML = `<div class="toolbar"><button class="back" id="back" aria-label="Back to ${esc(folderTitle(V.folder))}" title="Back to the list (u)">${icon('back')}<span>${esc(folderTitle(V.folder))}</span></button><span id="tools"></span></div>
       <div class="read-head"><h2 id="r-title"></h2></div>
       <div id="r-request"></div>
       <div class="mails" id="mail-top"></div>
@@ -4529,6 +4581,79 @@ async function react(target, emoji, picture = '') {
   render();
 }
 
+// ---------- folders in Archive ----------
+function goFolder(f) {
+  setDrawer(false); leaveCompose(); $('q').value = V.query = ''; V.folder = f; closeThread();
+}
+// The branch under Archive in the menu: your folders, then New folder
+function renderBoxes() {
+  const html = boxIds().map(id => `<button class="folder box" data-folder="box:${esc(id)}" aria-label="${esc(S.folders[id])}" title="${esc(S.folders[id])}">${icon('folder')}<span class="label">${esc(S.folders[id])}</span></button>`).join('')
+    + `<button class="folder new" id="box-new" aria-label="New folder">${icon('plus')}<span class="label">New folder</span></button>`;
+  const el = $('boxes');
+  if (el.dataset.html === html) return;
+  el.innerHTML = el.dataset.html = html;
+  for (const b of $('boxes').querySelectorAll('[data-folder]')) b.onclick = () => goFolder(b.dataset.folder);
+  $('box-new').onclick = () => { setDrawer(false); newBox(); };
+}
+// One sheet for naming a folder and for picking where to move: Archive and
+// your folders, or a new one made there and then. done gets the place.
+function boxSheet({heading, name = '', button, pick, here = '', done}) {
+  closeEmoji();
+  $('box-back')?.remove();
+  const back = document.createElement('div');
+  back.id = 'box-back';
+  back.className = 'sheet-back';
+  const places = pick ? archives().filter(f => f !== here) : [];
+  back.innerHTML = `<form class="sheet" role="dialog" aria-modal="true" aria-labelledby="box-h">
+    <h2 id="box-h">${esc(heading)}</h2>
+    ${places.length ? `<div class="dests">${places.map(f => `<button type="button" class="dest${isBox(f) ? ' box' : ''}" data-place="${esc(f)}">${icon(isBox(f) ? 'folder' : 'archive')}<span>${esc(folderTitle(f))}</span></button>`).join('')}</div>` : ''}
+    <input class="name" id="box-name" maxlength="60" autocomplete="off" spellcheck="false" aria-label="${pick ? 'A new folder' : 'Name'}" placeholder="${pick ? 'Or a new folder, such as Bills' : 'Such as Bills'}" value="${esc(name)}">
+    <div class="row"><span class="result" id="box-result"></span><button type="button" class="plain" id="box-cancel">Cancel</button><button class="act" id="box-save">${esc(button)}</button></div></form>`;
+  document.body.append(back);
+  const was = document.activeElement;
+  const close = () => { back.remove(); if (was?.isConnected) was.focus?.(); };
+  $('box-cancel').onclick = close;
+  back.onmousedown = e => { if (e.target === back) close(); };
+  back.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  for (const b of back.querySelectorAll('[data-place]')) b.onclick = () => { close(); done(b.dataset.place); };
+  back.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    $('box-save').disabled = true;
+    try { await done(null, $('box-name').value); close(); }
+    catch (err) { $('box-result').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('box-save').disabled = false; }
+  };
+  (places.length ? back.querySelector('[data-place]') : $('box-name')).focus();
+}
+async function makeBox(name, id) {
+  const res = await api('POST', 'api/inbox/folders', id ? {id, name} : {name});
+  S = res;
+  return 'box:' + res.folder;
+}
+function newBox() {
+  boxSheet({heading: 'New folder', button: 'Create', done: async (_, name) => {
+    const f = await makeBox(name);
+    render();
+    toast(`Folder ${folderTitle(f)} made, in Archive.`);
+  }});
+}
+// Where to move: done gets 'archive' or 'box:<id>', a new folder included
+function pickBox(here, done) {
+  boxSheet({heading: 'Move to', button: 'Create and move', pick: true, here, done: async (place, name) => done(place || await makeBox(name))});
+}
+function renameBox(f) {
+  boxSheet({heading: 'Rename folder', name: folderTitle(f), button: 'Rename', done: async (_, name) => {
+    await makeBox(name, f.slice(4));
+    render();
+    toast(`Renamed to ${folderTitle(f)}.`);
+  }});
+}
+async function deleteBox(f) {
+  const n = threads().filter(t => shown(t, f)).length;
+  if (!confirm(`Delete the folder ${folderTitle(f)}? ${n ? `${n === 1 ? 'The conversation' : `The ${n} conversations`} in it stay in Archive.` : "It's empty."}`)) return;
+  try { S = await api('POST', 'api/inbox/folders', {id: f.slice(4), delete: true}); V.folder = 'archive'; closeThread(); toast('Folder deleted. Its mail is in Archive.'); }
+  catch (e) { toast(e.message); }
+}
+
 async function askAddress() {
   const address = prompt('Your address, such as hola@galetaire. Its _nostr record must have the key you sign with.', S.address || '');
   if (address === null) return;
@@ -4554,7 +4679,7 @@ async function emptyTrash() {
 }
 
 // Keys, as in other mail apps: c write, / search, j/k next and previous, e archive,
-// # delete, Shift+U mark unread, s star, r reply, u or Esc back to the list
+// v move to a folder, # delete, Shift+U mark unread, s star, r reply, u or Esc back to the list
 document.addEventListener('keydown', e => {
   if (!S?.connected || built !== 'app' || e.ctrlKey || e.metaKey || e.altKey) return;
   const el = document.activeElement;

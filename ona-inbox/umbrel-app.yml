@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.39"
+version: "0.2.40"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,8 +33,12 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Starred now sits after Drafts in the menu: Inbox, Requests, Sent,
-  Drafts, Starred, Archive, Trash, Unverified, People.
+  Without a picture, a person's letter now comes from their name after
+  the @ (M for hi@marcnadal), in one of six colours from Ona's palette, so
+  the same letter always looks the same. Your own folders inside Archive:
+  make them from the menu or from Move to folder, rename or delete them,
+  and they're the same on your phone. Drafts now comes before Sent in the
+  menu.
 
 dependencies: []
 path: ""

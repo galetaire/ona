@@ -6,8 +6,8 @@ package ona
 // yourself through the signer, so the Umbrel and your phone agree.
 //
 // The state is a set of entries ("m:<id>" is a message's marks, "c:<key>"
-// a contact, "a:" accepted, "b:" blocked, "f:" forgotten, "address" your
-// address), each with
+// a contact, "a:" accepted, "b:" blocked, "f:" forgotten, "folder:" and
+// "box:" your folders in Archive, "address" your address), each with
 // the time it last changed. Merging takes, entry by entry, the newer change,
 // deletions included; so two devices that change different things at once
 // both keep their changes.
@@ -129,6 +129,9 @@ func flatten(s inboxState) map[string]string {
 	for k, v := range s.Forgotten {
 		put("f:"+k, v)
 	}
+	for k, v := range s.Folders {
+		put("folder:"+k, v)
+	}
 	for id, m := range s.Marks {
 		flags := 0
 		if m.Read {
@@ -141,6 +144,9 @@ func flatten(s inboxState) map[string]string {
 			flags |= 4
 		}
 		put("m:"+id, []any{m.Folder, m.At, flags})
+		if m.Folder == "archive" && m.Box != "" {
+			put("box:"+id, m.Box)
+		}
 	}
 	return out
 }
@@ -149,7 +155,8 @@ func flatten(s inboxState) map[string]string {
 // kept as they are, for the devices that do.
 func unflatten(flat map[string]string, changed map[string]int64) inboxState {
 	s := inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{},
-		Blocked: map[string]int64{}, Forgotten: map[string]int64{}, Changed: changed}
+		Blocked: map[string]int64{}, Forgotten: map[string]int64{}, Folders: map[string]string{}, Changed: changed}
+	boxes := map[string]string{}
 	for k, v := range flat {
 		kind, key, _ := strings.Cut(k, ":")
 		ok := false
@@ -162,6 +169,16 @@ func unflatten(flat map[string]string, changed map[string]int64) inboxState {
 			var a string
 			if ok = hexKeyRE.MatchString(key) && json.Unmarshal([]byte(v), &a) == nil && a != ""; ok {
 				s.Contacts[key] = a
+			}
+		case "folder":
+			var name string
+			if ok = folderIDRE.MatchString(key) && json.Unmarshal([]byte(v), &name) == nil && name != ""; ok {
+				s.Folders[key] = name
+			}
+		case "box":
+			var id string
+			if ok = sha256RE.MatchString(key) && json.Unmarshal([]byte(v), &id) == nil && folderIDRE.MatchString(id); ok {
+				boxes[key] = id
 			}
 		case "a", "b", "f":
 			var at int64
@@ -200,6 +217,13 @@ func unflatten(flat map[string]string, changed map[string]int64) inboxState {
 				s.Extra = map[string]string{}
 			}
 			s.Extra[k] = v
+		}
+	}
+	// A message is in a folder while it's archived and the folder is there
+	for id, box := range boxes {
+		if m, ok := s.Marks[id]; ok && m.Folder == "archive" && s.Folders[box] != "" {
+			m.Box = box
+			s.Marks[id] = m
 		}
 	}
 	return s

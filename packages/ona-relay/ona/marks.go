@@ -31,6 +31,8 @@ type Mark struct {
 	Starred bool   `json:"starred,omitempty"`
 	// Kept at the top of its folder's list
 	Pinned bool `json:"pinned,omitempty"`
+	// The folder inside Archive it's in, if any (folders.go)
+	Box string `json:"box,omitempty"`
 }
 
 // MarkRequest changes the given messages; fields left out stay as they are.
@@ -40,6 +42,8 @@ type MarkRequest struct {
 	Read    *bool    `json:"read"`
 	Starred *bool    `json:"starred"`
 	Pinned  *bool    `json:"pinned"`
+	// A folder inside Archive, or "" for Archive itself; it archives them
+	Box *string `json:"box"`
 }
 
 func (in *Inbox) Mark(req MarkRequest) error {
@@ -53,9 +57,20 @@ func (in *Inbox) Mark(req MarkRequest) error {
 			return fmt.Errorf(`"%s" isn't a folder: use inbox, archive or trash`, *req.Folder)
 		}
 	}
+	box := ""
+	if req.Box != nil {
+		if req.Folder != nil && *req.Folder != "archive" {
+			return errors.New("only archived mail goes in a folder")
+		}
+		archive := "archive"
+		req.Folder, box = &archive, *req.Box
+	}
 	now := time.Now().Unix()
 	in.mu.Lock()
 	defer in.mu.Unlock()
+	if _, ok := in.state.Folders[box]; box != "" && !ok {
+		return errors.New("that folder isn't here any more")
+	}
 	changed := 0
 	for _, id := range req.IDs {
 		if _, ok := in.messages[id]; !ok {
@@ -67,6 +82,10 @@ func (in *Inbox) Mark(req MarkRequest) error {
 				m.Folder, m.At = "", 0
 			} else if m.Folder != *req.Folder {
 				m.Folder, m.At = *req.Folder, now
+			}
+			m.Box = ""
+			if m.Folder == "archive" {
+				m.Box = box
 			}
 		}
 		if req.Read != nil {

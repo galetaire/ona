@@ -57,9 +57,16 @@ never your key) and reconnects after a restart. Then:
   copy in this relay's store; copies on other relays (such as nos.lol) can't
   be deleted, since each gift wrap is signed by a one-time key, so Ona keeps
   hiding them. Keys: `c` write, `/` search, `j`/`k` next and previous, `e`
-  archive, `#` delete, `Shift+U` mark unread, `s` star, `p` pin, `a` accept, `f`
+  archive, `v` move to a folder, `#` delete, `Shift+U` mark unread, `s` star, `p` pin, `a` accept, `f`
   forward, `r` reply, `u` or `Esc` back. As you type in To, Ona suggests the
   people you know, the ones you wrote with last first.
+- **Folders in Archive.** Your own folders hang under Archive in the menu
+  (New folder, or Move to folder on a conversation or a selection, where a
+  new one can be made too). Archive itself lists what's in none of them.
+  Rename or delete a folder from its list; deleting one leaves its mail in
+  Archive. The folders and what's in each are part of the state your devices
+  share (`folders.go`); a message's folder is its own entry, so an older Ona
+  still sees it as archived.
 - **Requests.** Mail from someone you've never written to waits in Requests,
   like message requests in other apps, so your Inbox holds only people you
   know. Accept a sender to move their mail to the Inbox from then on, or
@@ -150,8 +157,8 @@ never your key) and reconnects after a restart. Then:
   here, `:name:` shows as text. Inside code it always does.
 - **Pictures.** A `pic=<https address>` field in a name's `_nostr` record is
   its picture: shown round next to the name in the list, the conversation and
-  People, and the first letter while it loads, when there's none, or when it
-  fails. Ona fetches them as it does custom emoji (only for you and people
+  People, and a letter while it loads, when there's none, or when it fails:
+  the first of the name after the @, in a colour of its own. Ona fetches them as it does custom emoji (only for you and people
   you know, when mail arrives, https from public addresses, at most 256 KB,
   PNG, GIF, WebP or JPEG), and reads each name's record again at most once a
   day (`avatars.json`). If the address ends in a sha256, Blossom style, the
@@ -391,8 +398,9 @@ Four packages:
     `ona.Net` at Dit, so a Handshake relay's certificate (Castell's) is
     accepted when it matches a TLSA record Dit validated. Other hosts keep the
     system's certificate authorities.
-  - `marks.go`, `senders.go`, `drafts.go`, `files.go`, `reactions.go`,
-    `emoji.go`, `avatars.go` and `check.go`: folders, trusted and blocked
+  - `marks.go`, `folders.go`, `senders.go`, `drafts.go`, `files.go`,
+    `reactions.go`, `emoji.go`, `avatars.go` and `check.go`: folders, your
+    folders in Archive, trusted and blocked
     senders, drafts, attachments, reactions, custom emoji, pictures, and the
     address check.
   - `state.go`: the state synced between your devices (NIP-78).

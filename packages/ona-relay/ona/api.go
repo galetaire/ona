@@ -91,6 +91,7 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 		MarkRequest
 		SendersRequest
 		ReactRequest
+		FolderRequest
 	}
 	if r.Method != http.MethodGet {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024)).Decode(&body); err != nil && err.Error() != "EOF" {
@@ -143,6 +144,16 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, in.Status())
+	case "POST /api/inbox/folders":
+		id, err := in.Folder(body.FolderRequest)
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, struct {
+			InboxStatus
+			Folder string `json:"folder"`
+		}{in.Status(), id})
 	case "POST /api/inbox/accept", "POST /api/inbox/block":
 		var err error
 		if on := body.Accept; route == "POST /api/inbox/accept" && on != nil {
