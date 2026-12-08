@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.42"
+version: "0.2.43"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,10 +33,9 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Signature and Picture moved into Settings: they're under Settings in its
-  menu, and open on their own page, going back to Settings when you close
-  them. The inbox menu keeps only the mail folders, Light mode and
-  Settings.
+  Settings has its own menu: under Inbox, Signature, Picture and a new
+  Health check (the address check) open in place, beside the relay
+  settings, with no new page to go back from.
 
 dependencies: []
 path: ""

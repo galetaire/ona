@@ -285,7 +285,9 @@ The relay listens on two ports:
   TLS as `wss://ona.<your name>`.
 - **3000, the inbox and the setup page** (`ONA_ADMIN_LISTEN`). The setup page
   (`/setup`, "Settings" in the inbox) has the owner keys, the relay's address,
-  proof of work, and how many messages wait for each owner. On Umbrel it's
+  proof of work, and how many messages wait for each owner; in its menu,
+  under Inbox, Signature, Picture and Health check (the address check) open
+  as tabs, the first two being the inbox page's own editors in a frame. On Umbrel it's
   what the app icon opens, behind the Umbrel login. It only answers
   connections routed by Umbrel (its gateway, its app proxy, or loopback), and
   saving needs an `X-Ona: 1` header that another site's page can't send.

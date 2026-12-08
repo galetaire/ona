@@ -16,6 +16,11 @@ function applyTheme() {
 }
 applyTheme();
 themeQuery.addEventListener('change', applyTheme);
+addEventListener('storage', e => { if (e.key === 'ona-theme') applyTheme(); });
+// Settings shows the signature or picture editor alone in a frame
+// (./#signature, ./#picture inside the Settings page)
+const EMBED = window.parent !== window && /^#(signature|picture)$/.test(location.hash);
+if (EMBED) document.documentElement.classList.add('embed');
 // Makes a button the toggle; it shows the theme a click switches to
 function themeToggle(button) {
   paintTheme = () => {
@@ -375,6 +380,15 @@ function themeToggle(button) {
   /* minmax(0, …): the bar scrolls inside the sheet instead of widening it */
   /* Opened from Settings: the sheet alone, on a plain page */
   .sheet-back.solo { background: var(--paper); }
+  /* In a frame on the Settings page: only the editor, as one of its panels; room
+     below it for the toast */
+  html.embed, html.embed body { height: auto; background: transparent; }
+  html.embed body { padding-bottom: 72px; }
+  html.embed #app, html.embed #sig-cancel, html.embed #pic-cancel, html.embed .sheet h2 { display: none; }
+  html.embed .sheet-back { position: static; background: none; padding: 0; display: block; }
+  html.embed .sheet-back[hidden] { display: none; }
+  html.embed .sheet { box-shadow: none; border: 1px solid var(--line); border-radius: 12px; }
+  html.embed .sheet > p:first-of-type { margin-top: 0; }
   .sheet-back { position: fixed; inset: 0; z-index: 30; background: rgba(10, 19, 35, .45); display: grid; grid-template-columns: minmax(0, 540px); place-content: center; padding: 16px; }
   .sheet { background: var(--sheet); border-radius: 14px; min-width: 0; padding: 20px 22px; box-shadow: 0 12px 40px rgba(23, 44, 81, .3); }
   .sheet h2 { margin: 0 0 4px; font-size: 18px; }
@@ -3529,12 +3543,30 @@ function openSignature(ta) {
 function openFromSettings() {
   const open = {'#signature': openSignature, '#picture': openPicture}[location.hash];
   if (!open) return;
-  history.replaceState(null, '', location.pathname);
+  // Alone, the address forgets it, so a reload shows the inbox; in the frame it stays
+  if (!EMBED) history.replaceState(null, '', location.pathname);
   open();
-  $(open === openSignature ? 'sig-back' : 'pic-back').classList.add('solo');
+  const back = $(open === openSignature ? 'sig-back' : 'pic-back');
+  back.classList.add('solo');
+  if (EMBED) fitFrame(back);
+}
+// Tells the Settings page how tall the editor is, so its frame fits it (with
+// the emoji picker, which may reach past the editor, while it's open)
+function fitFrame(back) {
+  let was = 0;
+  const tell = () => {
+    const pop = $('emoji-pop');
+    const h = Math.ceil(Math.max(document.body.scrollHeight, pop && !pop.hidden ? pop.getBoundingClientRect().bottom + 8 : 0));
+    if (h !== was) { was = h; parent.postMessage({onaFrame: h}, location.origin); }
+  };
+  new ResizeObserver(tell).observe(back);
+  setInterval(tell, 300);
+  tell();
 }
 function backToSettings(back) {
   if (!back.classList.contains('solo')) return;
+  // In the Settings page's frame it stays: there is nowhere to go back to
+  if (EMBED) { back.hidden = false; back.querySelector('.result').textContent = ''; return; }
   // Back to the Settings page it came from, so Back doesn't return here (the
   // pages send no referrer, so the history says whether there is one)
   if (history.length > 1) history.back();
@@ -3894,6 +3926,7 @@ function when(ts, full) {
 
 // ---------- screens ----------
 function render() {
+  if (EMBED && !S.connected) { $('root').innerHTML = '<p class="empty">Sign in to your inbox first: <a href="./" target="_top">open the inbox</a>.</p>'; built = ''; return; }
   if (!S.connected) return renderWelcome();
   if (built !== 'app') buildApp();
   if (!S.refreshing) V.looked = true;
@@ -4712,7 +4745,7 @@ async function emptyTrash() {
 // Keys, as in other mail apps: c write, / search, j/k next and previous, e archive,
 // v move to a folder, # delete, Shift+U mark unread, s star, r reply, u or Esc back to the list
 document.addEventListener('keydown', e => {
-  if (!S?.connected || built !== 'app' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (EMBED || !S?.connected || built !== 'app' || e.ctrlKey || e.metaKey || e.altKey) return;
   const el = document.activeElement;
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {
     if (e.key === 'Escape') el.blur();
