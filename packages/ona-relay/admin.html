@@ -94,6 +94,16 @@ function themeToggle(button) {
   .checks b { overflow-wrap: anywhere; }
   .checks .detail { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
   .checks .sum { display: block; font-weight: 650; border: 0; }
+  /* Your name: the address, whether it works, and the key it names */
+  .name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+  .name .addr { font-size: 20px; font-weight: 650; overflow-wrap: anywhere; }
+  .state { font-size: 13px; font-weight: 650; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .state.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+  .state.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 13%, transparent); }
+  .state.wait { color: var(--muted); background: color-mix(in srgb, var(--muted) 13%, transparent); }
+  .name + p { margin: 8px 0 0; }
+  .key { margin: 8px 0 0; color: var(--muted); }
+  td .you { display: block; font-family: var(--font); font-size: 14px; font-weight: 650; color: var(--ink); }
   @media (max-width: 820px) {
     .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
     .side { flex-direction: row; align-items: center; padding: 10px 12px; height: auto; z-index: 1; }
@@ -121,6 +131,17 @@ function themeToggle(button) {
     <div id="owners"><p class="muted">Loading…</p></div>
   </section>
 
+  <section aria-labelledby="name-h">
+    <h2 id="name-h">Your name</h2>
+    <div id="name-now"><p class="muted">Loading…</p></div>
+    <form id="name-form" hidden>
+      <label for="name-input"><span id="name-label">Change it</span>
+        <span class="hint">A Handshake name such as <code>hola@galetaire</code>, whose <code>_nostr</code> record has your key. Ona checks the record before it keeps the name.</span></label>
+      <input id="name-input" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="hola@galetaire">
+      <button type="submit" id="name-save">Save</button>
+      <div class="msg" id="name-msg" role="status"></div>
+    </form>
+  </section>
 
 </div>
 
@@ -177,10 +198,12 @@ themeToggle(document.getElementById('theme'));
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 let loaded = false;
+let me = null, lastStatus = null;
 
 function render(s) {
+  lastStatus = s;
   $('owners').innerHTML = s.owners.length
-    ? `<table>${s.owners.map(o => `<tr><td class="mono" title="${esc(o.hex)}">${esc(o.npub)}</td><td>${o.messages == null ? '' : `${o.messages} waiting`}</td></tr>`).join('')}</table>`
+    ? `<table>${s.owners.map(o => `<tr><td class="mono" title="${esc(o.hex)}">${me?.pubkey === o.hex ? `<span class="you">${esc(me.address || 'You')}</span>` : ''}${esc(o.npub)}</td><td>${o.messages == null ? '' : `${o.messages} waiting`}</td></tr>`).join('')}</table>`
     : '<p class="muted">No owner keys yet. Until you add one, the relay accepts no mail.</p>';
   if (!loaded) {
     $('owners-input').value = s.owners.map(o => o.npub).join('\n');
@@ -197,6 +220,65 @@ function render(s) {
       <div class="record mono">inbox=${esc(url)},wss://nos.lol</div></li>
     ${s.restartNeeded ? '<li><strong>The relay address changes when Ona restarts.</strong></li>' : ''}`;
 }
+
+// Your name: the Handshake name the key you signed in with goes by. The
+// inbox keeps it; Ona checks its _nostr record names your key.
+function renderName(n) {
+  const was = me?.address;
+  me = n;
+  if (!n.connected) {
+    $('name-now').innerHTML = '<p class="muted">Sign in to <a href="./">the inbox</a> to see the Handshake name your key goes by.</p>';
+    $('name-form').hidden = true;
+  } else {
+    const state = !n.address ? null
+      : n.addressOk === true ? ['ok', '✓ Works'] : n.addressOk === false ? ['bad', '✕ Needs fixing'] : ['wait', 'Not checked yet'];
+    const why = !n.address ? 'Ona sends only from a Handshake name whose <code>_nostr</code> record has your key. Add yours below.'
+      : n.addressOk === true ? 'Its <code>_nostr</code> record has your key, so Ona sends from it.'
+      : n.addressOk === false ? `${esc(n.addressReason || "Its record doesn't name your key.")} Ona won't send from it until that's fixed: fix the record, or change the name below.`
+      : 'Ona checks its record on the next refresh of the inbox.';
+    $('name-now').innerHTML = `<div class="name"><span class="addr">${esc(n.address || 'No name yet')}</span>${state ? `<span class="state ${state[0]}">${state[1]}</span>` : ''}</div>
+      <p>${why}</p><p class="key">Key <span class="mono">${esc(n.npub)}</span></p>`;
+    $('name-label').textContent = n.address ? 'Change it' : 'Your name';
+    $('name-form').hidden = false;
+    // Only when you aren't typing in it
+    const input = $('name-input');
+    if (document.activeElement !== input && (input.value === '' || input.value === (was || ''))) input.value = n.address || '';
+  }
+  if (lastStatus) render(lastStatus);
+}
+
+async function loadName() {
+  const res = await fetch('api/inbox/address', {headers: {'X-Ona': '1'}, cache: 'no-store'});
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || `Error ${res.status}`);
+  renderName(body);
+}
+
+$('name-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const address = $('name-input').value.trim();
+  if (!address && !confirm(`Remove ${me.address || 'your name'}? Ona won't send until you add a name again.`)) return;
+  const msg = $('name-msg');
+  msg.className = 'msg'; msg.textContent = address ? `Checking ${address}…` : 'Removing…';
+  $('name-save').disabled = true;
+  try {
+    const res = await fetch('api/inbox/address?brief', {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json', 'X-Ona': '1'},
+      body: JSON.stringify({address}),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Not saved.');
+    $('name-input').value = body.address || '';
+    renderName(body);
+    msg.className = 'msg ok';
+    msg.textContent = body.address ? `Saved. Ona sends as ${body.address}.` : 'Name removed.';
+  } catch (e) {
+    msg.className = 'msg bad'; msg.textContent = e.message;
+  } finally {
+    $('name-save').disabled = false;
+  }
+});
 
 async function load() {
   const res = await fetch('api/status', {cache: 'no-store'});
@@ -270,7 +352,8 @@ addEventListener('message', e => {
 });
 
 load().catch(e => { $('owners').innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; });
-setInterval(() => load().catch(() => {}), 15000);
+loadName().catch(e => { $('name-now').innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; });
+setInterval(() => { load().catch(() => {}); loadName().catch(() => {}); }, 15000);
 </script>
 </body>
 </html>

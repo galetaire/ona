@@ -119,12 +119,18 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, in.Status())
+	case "GET /api/inbox/address":
+		writeJSON(w, http.StatusOK, in.Name())
 	case "PUT /api/inbox/address":
 		if _, err := in.SetAddress(r.Context(), body.Address); err != nil {
 			fail(err)
 			return
 		}
 		in.StartRefresh(true)
+		if r.URL.Query().Has("brief") {
+			writeJSON(w, http.StatusOK, in.Name())
+			return
+		}
 		writeJSON(w, http.StatusOK, in.Status())
 	case "PUT /api/inbox/signature":
 		if err := in.SetSignature(body.Signature); err != nil {

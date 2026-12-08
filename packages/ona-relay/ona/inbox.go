@@ -732,6 +732,47 @@ type InboxStatus struct {
 	Reactions []Reaction `json:"reactions"`
 }
 
+// selfName is what the last check of your address found, for the key you
+// sign with: nil before a check. The caller holds in.mu.
+func (in *Inbox) selfName(pubkey string) (ok *bool, why, picture string) {
+	if in.selfCheck == nil || in.state.Address == "" {
+		return nil, "", ""
+	}
+	good := in.selfCheck.OK && in.selfCheck.PubKey == pubkey
+	if good {
+		picture = in.selfCheck.Picture
+	}
+	if !in.selfCheck.OK {
+		why = in.selfCheck.Reason
+	} else if !good {
+		why = fmt.Sprintf("%s now names another key (%s).", in.state.Address, shortKey(in.selfCheck.PubKey))
+	}
+	return &good, why, picture
+}
+
+// NameStatus is who you are, without the mail: what the settings page shows
+type NameStatus struct {
+	Connected  bool   `json:"connected"`
+	PubKey     string `json:"pubkey,omitempty"`
+	Npub       string `json:"npub,omitempty"`
+	Address    string `json:"address,omitempty"`
+	AddressOK  *bool  `json:"addressOk,omitempty"`
+	AddressWhy string `json:"addressReason,omitempty"`
+}
+
+// Name is the key you sign with and the name it goes by
+func (in *Inbox) Name() NameStatus {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.signer == nil {
+		return NameStatus{}
+	}
+	s := NameStatus{Connected: true, PubKey: in.signer.PublicKey(), Address: in.state.Address}
+	s.Npub, _ = nip19.EncodePublicKey(s.PubKey)
+	s.AddressOK, s.AddressWhy, _ = in.selfName(s.PubKey)
+	return s
+}
+
 func (in *Inbox) Status() InboxStatus {
 	in.mu.Lock()
 	defer in.mu.Unlock()
@@ -784,18 +825,7 @@ func (in *Inbox) Status() InboxStatus {
 			}
 		}
 	}
-	if in.selfCheck != nil && in.state.Address != "" {
-		ok := in.selfCheck.OK && in.selfCheck.PubKey == s.PubKey
-		if ok {
-			s.Picture = in.selfCheck.Picture
-		}
-		s.AddressOK = &ok
-		if !in.selfCheck.OK {
-			s.AddressWhy = in.selfCheck.Reason
-		} else if !ok {
-			s.AddressWhy = fmt.Sprintf("%s now names another key (%s).", in.state.Address, shortKey(in.selfCheck.PubKey))
-		}
-	}
+	s.AddressOK, s.AddressWhy, s.Picture = in.selfName(s.PubKey)
 	for id, m := range in.messages {
 		mark := in.state.Marks[id]
 		if mark.Folder == "deleted" {

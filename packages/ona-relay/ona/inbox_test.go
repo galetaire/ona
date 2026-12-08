@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -408,7 +409,28 @@ func TestInbox(t *testing.T) {
 	if s := in.Status(); s.Connected {
 		t.Fatal("connected before any signer")
 	}
+	// The settings page asks who you are, without the mail
+	nameAPI := func(method, path, body string) (int, map[string]any) {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("X-Ona", "1")
+		rec := httptest.NewRecorder()
+		in.ServeAPI(rec, req)
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		return rec.Code, out
+	}
+	if _, n := nameAPI("GET", "/api/inbox/address", ""); n["connected"] != false || n["address"] != nil {
+		t.Fatalf("name before any signer: %v", n)
+	}
 	in.UseSigner(mySigner)
+	if _, n := nameAPI("GET", "/api/inbox/address", ""); n["connected"] != true || n["pubkey"] != me.pk || n["address"] != nil || n["addressOk"] != nil {
+		t.Fatalf("name with no address: %v", n)
+	}
+	if code, n := nameAPI("PUT", "/api/inbox/address?brief", `{"address":"friend@test"}`); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(n["error"]), "names the key") {
+		t.Fatalf("someone else's address from settings: %d %v", code, n)
+	}
 
 	// My address must name my key
 	if _, err := in.SetAddress(ctx, "friend@test"); err == nil || !strings.Contains(err.Error(), "names the key") {
@@ -417,8 +439,11 @@ func TestInbox(t *testing.T) {
 	if _, err := in.SetAddress(ctx, "unsigned"); err == nil || !strings.Contains(err.Error(), "DNSSEC") {
 		t.Fatalf("an unvalidated address: %v", err)
 	}
-	if _, err := in.SetAddress(ctx, "mine"); err != nil {
-		t.Fatal(err)
+	if code, n := nameAPI("PUT", "/api/inbox/address?brief", `{"address":"mine"}`); code != http.StatusOK || n["address"] != "mine" || n["addressOk"] != true || n["messages"] != nil {
+		t.Fatalf("my address from settings: %d %v", code, n)
+	}
+	if npub, _ := nip19.EncodePublicKey(me.pk); fmt.Sprint(nameAPI("GET", "/api/inbox/address", "")) != fmt.Sprint(200, map[string]any{"connected": true, "pubkey": me.pk, "npub": npub, "address": "mine", "addressOk": true}) {
+		t.Fatal("the name after setting it")
 	}
 
 	// The friend writes to me, once to each of my inbox relays

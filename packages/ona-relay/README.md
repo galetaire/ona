@@ -295,7 +295,10 @@ The relay listens on two ports:
   TLS as `wss://ona.<your name>`.
 - **3000, the inbox and the setup page** (`ONA_ADMIN_LISTEN`). The setup page
   (`/setup`, "Settings" in the inbox) has the owner keys, the relay's address,
-  proof of work, and how many messages wait for each owner. Its menu has
+  proof of work, how many messages wait for each owner, and your name: the
+  Handshake address of the key you signed in with, whether its `_nostr`
+  record still names that key, and a field to change it (`GET` and
+  `PUT /api/inbox/address?brief`, which answer without the mail). Its menu has
   Back to inbox, then Signature, Picture, Relay and Health check (the
   address check), which open as tabs; Signature and Picture are the inbox
   page's own editors in a frame. On Umbrel it's
