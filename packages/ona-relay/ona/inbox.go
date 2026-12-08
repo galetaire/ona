@@ -674,12 +674,12 @@ func fetchWraps(ctx context.Context, url string, signer Signer, filter nostr.Fil
 		return nil, err
 	}
 	defer conn.Close()
-	// Inbox relays send their challenge on connect; sign in before asking
-	if err := conn.SignIn(ctx, signer, 1500*time.Millisecond); err != nil {
-		return nil, fmt.Errorf("signing in: %w", err)
-	}
+	// Ona's relays ask for a sign-in when you read (their challenge came on
+	// connect); public ones mostly don't, so nothing waits for one up front.
+	// A relay that sent a challenge and answered with nothing may keep wraps
+	// for signed-in readers only, so it's asked again signed in.
 	events, err := conn.Query(ctx, filter)
-	if isAuthRequired(err) {
+	if isAuthRequired(err) || (err == nil && len(events) == 0 && conn.Challenged()) {
 		if err := conn.SignIn(ctx, signer, 3*time.Second); err != nil {
 			return nil, fmt.Errorf("signing in: %w", err)
 		}
@@ -1043,14 +1043,43 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 	if count > maxRecipients {
 		return SendResult{}, fmt.Errorf("that's %d recipients: Ona sends to at most %d at once", count, maxRecipients)
 	}
-	address, err := in.ownName(ctx, me)
+	// Your name and everyone's are looked up at once
+	type target struct {
+		role, text string
+		r          recipient
+		err        error
+	}
+	var targets []target
+	for _, f := range fields {
+		for _, t := range splitTargets(f.text) {
+			targets = append(targets, target{role: f.role, text: t})
+		}
+	}
+	var address string
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		address, err = in.ownName(ctx, me)
+	}()
+	for i := range targets {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			targets[i].r, targets[i].err = in.findRecipient(ctx, targets[i].text)
+		}()
+	}
+	wg.Wait()
 	if err != nil {
 		return SendResult{}, err
 	}
 	var recipients []recipient
 	for _, f := range fields {
-		for _, t := range splitTargets(f.text) {
-			r, err := in.findRecipient(ctx, t)
+		for _, t := range targets {
+			if t.role != f.role {
+				continue
+			}
+			r, err := t.r, t.err
 			if err != nil {
 				return SendResult{}, err
 			}
@@ -1119,9 +1148,15 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		return SendResult{}, err
 	}
 	if result.Delivered && req.Draft != "" {
-		if err := in.DeleteDraft(ctx, req.Draft); err != nil {
-			log.Printf("Deleting the draft of a sent message: %v", err)
-		}
+		// Gone from the list now; blanked on the relays after the answer
+		in.forgetDraft(req.Draft)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayWait)
+			defer cancel()
+			if err := in.DeleteDraft(ctx, req.Draft); err != nil {
+				log.Printf("Deleting the draft of a sent message: %v", err)
+			}
+		}()
 	}
 	return result, nil
 }
@@ -1162,10 +1197,13 @@ func (in *Inbox) deliver(ctx context.Context, signer Signer, recipients []recipi
 
 	for _, r := range recipients {
 		pow := 0
-		for _, relay := range r.inbox {
-			if !in.isOwnRelay(relay) {
-				pow = max(pow, relayMinPow(ctx, relay))
+		for _, bits := range parallel(r.inbox, func(relay string) int {
+			if in.isOwnRelay(relay) {
+				return 0
 			}
+			return knownMinPow(ctx, relay)
+		}) {
+			pow = max(pow, bits)
 		}
 		if pow > maxPowBits {
 			pow = maxPowBits
@@ -1287,13 +1325,66 @@ func publishTo(ctx context.Context, url string, signer Signer, events ...nostr.E
 
 // relayMinPow: the proof of work a relay asks for in its NIP-11 document (0 if none or unknown)
 func relayMinPow(ctx context.Context, url string) int {
+	bits, _ := fetchMinPow(ctx, url)
+	return bits
+}
+
+func fetchMinPow(ctx context.Context, url string) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	info, err := fetchInfo(ctx, url)
 	if err != nil || info.Limitation == nil {
-		return 0
+		return 0, err
 	}
-	return info.Limitation.MinPowDifficulty
+	return info.Limitation.MinPowDifficulty, nil
+}
+
+// knownMinPow: relayMinPow, kept for powFor, so sending doesn't wait for
+// each relay's document every time; an unreachable relay is asked again
+// sooner.
+func knownMinPow(ctx context.Context, url string) int {
+	powMu.Lock()
+	known, ok := powKnown[url]
+	powMu.Unlock()
+	if ok && time.Now().Before(known.until) {
+		return known.bits
+	}
+	bits, err := fetchMinPow(ctx, url)
+	keep := powFor
+	if err != nil {
+		keep = powFor / 12
+	}
+	powMu.Lock()
+	powKnown[url] = powNote{bits, time.Now().Add(keep)}
+	powMu.Unlock()
+	return bits
+}
+
+const powFor = time.Hour
+
+type powNote struct {
+	bits  int
+	until time.Time
+}
+
+var (
+	powMu    sync.Mutex
+	powKnown = map[string]powNote{}
+)
+
+// parallel: f of each item, all at once, in order.
+func parallel[T, R any](items []T, f func(T) R) []R {
+	out := make([]R, len(items))
+	var wg sync.WaitGroup
+	for i, item := range items {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			out[i] = f(item)
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 // addWork adds a NIP-13 nonce to an unsigned event that wrapKey will sign.

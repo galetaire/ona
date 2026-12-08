@@ -194,6 +194,13 @@ func (c *RelayConn) waitOK(ctx context.Context, verb string, ev nostr.Event) err
 	}
 }
 
+// Challenged: has the relay sent a NIP-42 challenge yet?
+func (c *RelayConn) Challenged() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.chal != ""
+}
+
 // SignIn answers the relay's NIP-42 challenge as signer, waiting up to wait
 // for one to arrive. A relay that sends none is left alone (nil).
 func (c *RelayConn) SignIn(ctx context.Context, signer Signer, wait time.Duration) error {

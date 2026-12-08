@@ -295,24 +295,41 @@ func (b *Bunker) Call(ctx context.Context, method string, params ...string) (str
 		conns = append(conns, c)
 	}
 	b.mu.Unlock()
+	sent := make(chan error, len(conns))
 	for _, c := range conns {
-		go c.Publish(ctx, ev)
+		go func() { sent <- c.Publish(ctx, ev) }()
 	}
 
-	select {
-	case resp := <-ch:
-		if resp.Error != "" {
-			if notConnected(resp.Error) {
-				b.forgotten.Store(true)
+	// If every relay turns the request down (rate-limited, say), no answer
+	// can come: say why now rather than when the wait runs out
+	var refused []string
+	for left := len(conns); ; {
+		select {
+		case resp := <-ch:
+			if resp.Error != "" {
+				if notConnected(resp.Error) {
+					b.forgotten.Store(true)
+				}
+				return "", fmt.Errorf("the signer says: %s", resp.Error)
 			}
-			return "", fmt.Errorf("the signer says: %s", resp.Error)
+			if method != "ping" {
+				b.forgotten.Store(false)
+			}
+			return resp.Result, nil
+		case err := <-sent:
+			if left--; left == 0 {
+				sent = nil
+			}
+			var no RelayError
+			if errors.As(err, &no) {
+				refused = append(refused, err.Error())
+				if len(refused) == len(conns) {
+					return "", fmt.Errorf("the signer's relays didn't pass on the request: %s", strings.Join(refused, "; "))
+				}
+			}
+		case <-ctx.Done():
+			return "", fmt.Errorf("the signer didn't answer %s in time", method)
 		}
-		if method != "ping" {
-			b.forgotten.Store(false)
-		}
-		return resp.Result, nil
-	case <-ctx.Done():
-		return "", fmt.Errorf("the signer didn't answer %s in time", method)
 	}
 }
 

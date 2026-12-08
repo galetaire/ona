@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 )
@@ -142,13 +143,84 @@ func replaceKey(ev *nostr.Event) (string, bool) {
 }
 
 func (h *PublicHome) ReplaceEvent(ctx context.Context, ev *nostr.Event) error {
-	names, errs := h.each(func(r Home) error { return r.ReplaceEvent(ctx, ev) })
-	return anyOK("Saving", names, errs)
+	return h.write(ctx, "Saving", func(ctx context.Context, r Home) error { return r.ReplaceEvent(ctx, ev) })
 }
 
 func (h *PublicHome) Deliver(ctx context.Context, wrap *nostr.Event) error {
-	names, errs := h.each(func(r Home) error { return r.Deliver(ctx, wrap) })
-	return anyOK("Keeping a copy", names, errs)
+	return h.write(ctx, "Keeping a copy", func(ctx context.Context, r Home) error { return r.Deliver(ctx, wrap) })
+}
+
+// writeGrace: how long the other relays get once one has taken a write.
+const writeGrace = 300 * time.Millisecond
+
+// write runs f on every relay at once and returns once one has taken it and
+// the others have had writeGrace, so a slow relay doesn't hold up saving or
+// sending. The rest finish on their own (within relayWait), their failures
+// only logged, as when one fails in time: the next write tries again.
+func (h *PublicHome) write(ctx context.Context, what string, f func(context.Context, Home) error) error {
+	var homes []Home
+	var names []string
+	if h.local != nil {
+		homes, names = append(homes, h.local), append(names, "this relay")
+	}
+	for _, r := range h.relays {
+		homes, names = append(homes, r), append(names, r.URL)
+	}
+	if len(homes) == 0 {
+		return anyOK(what, nil, nil)
+	}
+	type result struct {
+		i   int
+		err error
+	}
+	done := make(chan result, len(homes))
+	// Not ended with the request: what's still going carries on after it
+	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayWait)
+	for i, r := range homes {
+		go func() { done <- result{i, f(bg, r)} }()
+	}
+	errs := make([]error, len(homes))
+	got := 0
+	var grace <-chan time.Time
+	for got < len(homes) {
+		select {
+		case r := <-done:
+			got++
+			errs[r.i] = r.err
+			if r.err == nil && grace == nil {
+				grace = time.After(writeGrace)
+			}
+			continue
+		case <-grace:
+		case <-ctx.Done():
+		}
+		break
+	}
+	if got == len(homes) {
+		cancel()
+		return anyOK(what, names, errs)
+	}
+	go func(left int) {
+		defer cancel()
+		for ; left > 0; left-- {
+			if r := <-done; r.err != nil {
+				log.Printf("%s: %s: %v", what, names[r.i], r.err)
+			}
+		}
+	}(len(homes) - got)
+	if grace == nil {
+		return ctx.Err() // the request ended before any relay took it
+	}
+	var why []string
+	for i, err := range errs {
+		if err != nil {
+			why = append(why, names[i]+": "+err.Error())
+		}
+	}
+	if len(why) > 0 {
+		log.Printf("%s: %s", what, strings.Join(why, "; "))
+	}
+	return nil
 }
 
 // DeleteEvent deletes only from the local relay: a gift wrap is signed by a

@@ -38,7 +38,7 @@ func Build(relayURL string, rules *Rules, serve func(w http.ResponseWriter, r *h
 
 	relay.RejectConnection = append(relay.RejectConnection, policies.ConnectionRateLimiter(1, time.Minute, 30))
 	relay.RejectEvent = append(relay.RejectEvent,
-		policies.EventIPRateLimiter(10, time.Minute, 60),
+		eventRateLimits(rules),
 		// Wraps carry random times up to two days back (NIP-59), so only the future is checked
 		policies.PreventTimestampsInTheFuture(30*time.Minute),
 		rules.RejectEvent,
@@ -58,6 +58,26 @@ func Build(relayURL string, rules *Rules, serve func(w http.ResponseWriter, r *h
 		w.Write([]byte("Ona inbox: a Nostr relay for private messages (NIP-17). Connect with a Nostr client.\n"))
 	})
 	return relay
+}
+
+// eventRateLimits: events are limited by address, and everything that
+// comes through a proxy (the Umbrel's, Castell's) shares one, so the limits
+// tell apart who writes. What an owner signed (drafts, app data, Clau's
+// answers) only an owner could have sent, so it isn't limited; requests to
+// an owner's signer get a roomier limit than strangers' mail, since writing
+// a message asks Clau twice for each draft saved.
+func eventRateLimits(rules *Rules) func(context.Context, *nostr.Event) (bool, string) {
+	strangers := policies.EventIPRateLimiter(10, time.Minute, 60)
+	signer := policies.EventIPRateLimiter(120, time.Minute, 300)
+	return func(ctx context.Context, ev *nostr.Event) (bool, string) {
+		switch {
+		case rules.IsOwner(ev.PubKey):
+			return false, ""
+		case ev.Kind == kindNostrConnect:
+			return signer(ctx, ev)
+		}
+		return strangers(ctx, ev)
+	}
 }
 
 // AttachStore keeps the relay's events in db (Badger in production, memory in tests).

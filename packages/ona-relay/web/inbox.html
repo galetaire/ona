@@ -3733,18 +3733,28 @@ function openPicture() {
 function keepDraft(d) { S.drafts = [d, ...(S.drafts || []).filter(x => x.id !== d.id)]; render(); }
 function forgetDraft(id) { S.drafts = (S.drafts || []).filter(x => x.id !== id); render(); }
 function draftSaver(id, show) {
-  let timer = null, pending = null, running = null;
+  let timer = null, pending = null, running = null, discarded = false;
   const s = {
     get id() { return id; },
     // d: what's written now; saved shortly, or deleted if it's all empty
-    changed(d) { pending = d; clearTimeout(timer); timer = setTimeout(s.flush, 2000); },
+    changed(d) { if (discarded) return; pending = d; clearTimeout(timer); timer = setTimeout(s.flush, 2000); },
     flush() { clearTimeout(timer); if (pending && !running) running = run(); return running || Promise.resolve(); },
     // Stops saving (before sending or discarding); resolves with the id
     async hold() { clearTimeout(timer); pending = null; while (running) await running; return id; },
+    // Off the list at once; a save still on its way is deleted when it lands
     async discard() {
-      const was = await s.hold();
+      discarded = true;
+      clearTimeout(timer);
+      pending = null;
+      if (id) forgetDraft(id);
+      // A new draft has no id until its first save answers
+      if (!id && running) await s.hold();
+      const was = id;
       id = '';
-      if (was) { try { await api('POST', 'api/inbox/drafts/delete', {draft: was}); } catch (e) {} forgetDraft(was); }
+      if (!was) return;
+      forgetDraft(was);
+      try { await api('POST', 'api/inbox/drafts/delete', {draft: was}); }
+      catch (e) { toast(`Couldn't delete the draft: ${e.message}`); }
     },
   };
   async function run() {
@@ -3758,11 +3768,12 @@ function draftSaver(id, show) {
         } else {
           show('Saving…', s);
           const saved = await api('POST', 'api/inbox/drafts', {...d, draft: id});
+          if (discarded) { if (!id) id = saved.id; break; }
           id = saved.id;
           keepDraft(saved);
           show('Draft saved', s);
         }
-      } catch (e) { show(`Couldn't save the draft: ${e.message}`, s); }
+      } catch (e) { if (!discarded) show(`Couldn't save the draft: ${e.message}`, s); }
     }
     running = null;
   }
@@ -4228,8 +4239,9 @@ function buildApp() {
   };
   $('compose-form').onsubmit = async e => {
     e.preventDefault();
+    if ($('c-send').disabled) return;
     if (composeFiles.busy) { $('c-result').textContent = 'Wait for the attachments to finish uploading.'; return; }
-    const draft = await composeSaver.hold();
+    const draft = await holding(composeSaver, $('c-send'), $('c-result'));
     const r = await send({...composeNow(), draft}, $('c-send'), $('c-result'));
     if (r) {
       if (draft) forgetDraft(draft);
@@ -4579,8 +4591,9 @@ function renderReading(all) {
     };
     $('reply').onsubmit = async e => {
       e.preventDefault();
+      if ($('reply-send').disabled) return;
       if (replyFiles.busy) { $('reply-result').textContent = 'Wait for the attachments to finish uploading.'; return; }
-      const draft = await replySaver.hold();
+      const draft = await holding(replySaver, $('reply-send'), $('reply-result'));
       const r = await send({...replyNow(), draft}, $('reply-send'), $('reply-result'));
       if (r) {
         if (draft) forgetDraft(draft);
@@ -4892,6 +4905,15 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => {
 });
 
 // Sends; returns the result when at least one recipient's relay took it
+// Waits for a draft save still on its way, with Send off meanwhile, so a
+// second tap doesn't send it twice; resolves with the draft's id
+async function holding(saver, button, out) {
+  button.disabled = true;
+  const slow = setTimeout(() => { out.textContent = 'Finishing saving the draft…'; }, 300);
+  try { return await saver.hold(); }
+  finally { clearTimeout(slow); button.disabled = false; }
+}
+
 async function send(body, button, out) {
   if (!withoutSig(body.text).trim() && !body.files?.length) { out.innerHTML = '<span class="bad">Write something or attach a file first.</span>'; return null; }
   if (!S.address) { out.innerHTML = '<span class="bad">Add your address first: Ona sends only from your Handshake name.</span>'; return null; }

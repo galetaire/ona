@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.50"
+version: "0.2.51"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,9 +33,10 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  The usual public relays are now relay.primal.net, nos.lol and
-  relay.snort.social. If you never chose your own in Settings, Ona moves to
-  them by itself.
+  Faster drafts and sending: saving no longer waits for the slowest public
+  relay or for a sign-in no relay asked for, your own requests to Clau are
+  no longer slowed by the relay's limit for strangers, and Send can't send
+  the same message twice. Discard takes the draft off the list at once.
 
 dependencies: []
 path: ""

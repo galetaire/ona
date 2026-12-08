@@ -31,11 +31,13 @@ func NewRelayHome(url string, signer func() Signer) *RelayHome {
 
 var errNoSigner = errors.New("connect Clau first")
 
-// connection: the open connection, or a new one, signed in.
-func (h *RelayHome) connection(ctx context.Context, fresh bool) (*RelayConn, error) {
+// connection: the open connection, or a new one. It signs in only once the
+// relay asks (do): public relays never do, and waiting for a challenge that
+// never comes cost every new connection three seconds.
+func (h *RelayHome) connection(ctx context.Context, fresh bool) (*RelayConn, Signer, error) {
 	signer := h.signer()
 	if signer == nil {
-		return nil, errNoSigner
+		return nil, nil, errNoSigner
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -44,7 +46,7 @@ func (h *RelayHome) connection(ctx context.Context, fresh bool) (*RelayConn, err
 		case <-c.Done():
 		default:
 			if !fresh && h.as == signer.PublicKey() {
-				return c, nil
+				return c, signer, nil
 			}
 		}
 		c.Close()
@@ -52,35 +54,41 @@ func (h *RelayHome) connection(ctx context.Context, fresh bool) (*RelayConn, err
 	}
 	c, err := DialRelay(ctx, h.URL)
 	if err != nil {
-		return nil, err
-	}
-	if err := c.SignIn(ctx, signer, 3*time.Second); err != nil {
-		c.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	h.conn, h.as = c, signer.PublicKey()
-	return c, nil
+	return c, signer, nil
 }
 
-// do runs f on the connection, once more on a new one if the old one failed.
+// do runs f on the connection: signed in first if the relay asks for it,
+// and once more on a new connection if the old one had failed.
 func (h *RelayHome) do(ctx context.Context, f func(*RelayConn) error) error {
 	ctx, cancel := context.WithTimeout(ctx, relayWait)
 	defer cancel()
-	c, err := h.connection(ctx, false)
-	if err != nil {
+	// try says whether a new connection is worth a second go
+	try := func(fresh bool) (bool, error) {
+		c, signer, err := h.connection(ctx, fresh)
+		if err != nil {
+			return false, err
+		}
+		err = f(c)
+		if isAuthRequired(err) {
+			// The relay sent its challenge on connect, so it's here by now
+			if err := c.SignIn(ctx, signer, 3*time.Second); err != nil {
+				return false, err
+			}
+			err = f(c)
+		}
+		var refused RelayError
+		// The relay said no: asking again won't change that
+		return err != nil && !errors.As(err, &refused), err
+	}
+	again, err := try(false)
+	if !again || ctx.Err() != nil {
 		return err
 	}
-	if err = f(c); err == nil {
-		return nil
-	}
-	var refused RelayError
-	if errors.As(err, &refused) && !isAuthRequired(err) {
-		return err // the relay said no: asking again won't change that
-	}
-	if c, err = h.connection(ctx, true); err != nil {
-		return err
-	}
-	return f(c)
+	_, err = try(true)
+	return err
 }
 
 func (h *RelayHome) QueryEvents(ctx context.Context, filter nostr.Filter) (chan *nostr.Event, error) {

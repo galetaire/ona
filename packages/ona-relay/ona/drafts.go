@@ -156,11 +156,20 @@ func (in *Inbox) SaveDraft(ctx context.Context, d Draft) (Draft, error) {
 	}
 	d.UpdatedAt = int64(at)
 	in.mu.Lock()
-	if in.signer == signer {
+	// Unless it was deleted (or saved again) while this one was on its way
+	if in.signer == signer && in.draftAt[d.ID] == at {
 		in.drafts[d.ID], in.draftEvent[d.ID] = d, ev.ID
 	}
 	in.mu.Unlock()
 	return d, nil
+}
+
+// forgetDraft takes a draft off the list at once, before it's blanked on
+// the relays (DeleteDraft), so the list doesn't show it meanwhile.
+func (in *Inbox) forgetDraft(id string) {
+	in.mu.Lock()
+	delete(in.drafts, id)
+	in.mu.Unlock()
 }
 
 // DeleteDraft blanks the draft (NIP-37's way to delete one).
@@ -175,12 +184,13 @@ func (in *Inbox) DeleteDraft(ctx context.Context, id string) error {
 	if signer == nil {
 		return errors.New("connect Clau first")
 	}
+	in.forgetDraft(id)
 	ev, err := in.draftWrap(ctx, signer, id, "", at)
 	if err != nil {
 		return err
 	}
 	in.mu.Lock()
-	if in.signer == signer {
+	if in.signer == signer && in.draftAt[id] == at {
 		delete(in.drafts, id)
 		in.draftEvent[id] = ev.ID
 	}
