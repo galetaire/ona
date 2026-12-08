@@ -4,6 +4,9 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -13,6 +16,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
@@ -183,6 +187,13 @@ class MainActivity : Activity() {
      * engine run in this WebView: anything else opens outside (Client).
      */
     private inner class Secret {
+        /**
+         * Shows your secret key in Settings, after the phone's unlock: the
+         * page gets it through onaKeyShown, and never asks the engine itself.
+         */
+        @JavascriptInterface
+        fun reveal() = main.post { revealKey() }
+
         /** Out of screenshots, screen recordings and the recent apps while it's shown */
         @JavascriptInterface
         fun protect(on: Boolean) = main.post {
@@ -202,6 +213,55 @@ class MainActivity : Activity() {
             copiedSecret = text
             main.postDelayed({ clearSecret() }, 60_000)
         }
+    }
+
+    /**
+     * Asks for the phone's unlock (fingerprint, face, or its PIN, pattern or
+     * password), then for the key, with the token only this code holds. A
+     * phone with no screen lock can't show it.
+     */
+    private fun revealKey() {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard == null || !keyguard.isDeviceSecure) {
+            keyShown(null, "Set a screen lock first (a PIN, pattern or password, in Android's settings): Ona shows your secret key only after you unlock.")
+            return
+        }
+        val prompt = BiometricPrompt.Builder(this)
+            .setTitle("Show your secret key")
+            .setSubtitle("Anyone who sees it can read your mail and write as you.")
+        if (Build.VERSION.SDK_INT >= 30) {
+            prompt.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        } else {
+            @Suppress("DEPRECATION")
+            prompt.setDeviceCredentialAllowed(true)
+        }
+        prompt.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                val r = engine ?: return keyShown(null, "Ona's engine isn't running.")
+                thread(name = "show-key") {
+                    val (nsec, error) = try {
+                        val (code, body) = Engine.call(r, "POST", "/api/phone/key/show", native = true)
+                        val json = JSONObject(body)
+                        if (code == 200) json.optString("nsec") to null else null to json.optString("error", "Ona couldn't show the key.")
+                    } catch (e: Exception) {
+                        null to "Ona couldn't show the key: ${e.message}"
+                    }
+                    main.post { keyShown(nsec, error) }
+                }
+            }
+
+            override fun onAuthenticationError(code: Int, message: CharSequence) {
+                // Cancelled: nothing to say
+                val cancelled = code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+                keyShown(null, if (cancelled) "" else message.toString())
+            }
+        })
+    }
+
+    /** Hands the page the key (kept out of screenshots first), or why not. */
+    private fun keyShown(nsec: String?, error: String?) {
+        if (!nsec.isNullOrEmpty()) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        web.evaluateJavascript("window.onaKeyShown && onaKeyShown(${JSONObject.quote(nsec ?: "")}, ${JSONObject.quote(error ?: "")})", null)
     }
 
     /**

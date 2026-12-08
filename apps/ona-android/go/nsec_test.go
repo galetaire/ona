@@ -217,12 +217,18 @@ func TestNewKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(e.close)
+	native := []string{"X-Ona-Native", strings.Repeat("ab", 32)}
+	e.nativeToken = native[1]
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
-	call := func(path, body string) (int, map[string]string) {
+	// headers: extra name, value pairs
+	call := func(path, body string, headers ...string) (int, map[string]string) {
 		req, _ := http.NewRequest("POST", server.URL+path, strings.NewReader(body))
 		req.Header.Set("X-Ona-Token", token)
 		req.Header.Set("X-Ona", "1")
+		for i := 0; i+1 < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -264,7 +270,7 @@ func TestNewKeys(t *testing.T) {
 	if e.current().Signer() != nil {
 		t.Fatal("making keys signed in")
 	}
-	if code, _ := call("/api/phone/key/show", ""); code == 200 {
+	if code, _ := call("/api/phone/key/show", "", native...); code == 200 {
 		t.Fatal("a key was shown with none kept")
 	}
 
@@ -275,13 +281,26 @@ func TestNewKeys(t *testing.T) {
 	if s := e.status(); !s.Connected || s.Signer != "key" {
 		t.Fatalf("after using the new key: %+v", s)
 	}
-	if code, out := call("/api/phone/key/show", ""); code != 200 || out["nsec"] != nsec {
+	// Only the app's own code, after the phone's unlock, can show it: the
+	// page's token isn't enough, nor a wrong or empty native token
+	for _, h := range [][]string{nil, {"X-Ona-Native", ""}, {"X-Ona-Native", strings.Repeat("0", 64)}, {"X-Ona-Native", token}} {
+		if code, out := call("/api/phone/key/show", "", h...); code != http.StatusForbidden || out["nsec"] != "" || !strings.Contains(out["error"], "screen lock") {
+			t.Fatalf("shown without the app's unlock (%v): %d", h, code)
+		}
+	}
+	if code, out := call("/api/phone/key/show", "", native...); code != 200 || out["nsec"] != nsec {
 		t.Fatalf("showing the key: %d", code)
 	}
+	// With no native token at all (an older app), never
+	e.nativeToken = ""
+	if code, _ := call("/api/phone/key/show", "", "X-Ona-Native", ""); code == 200 {
+		t.Fatal("shown with no native token set")
+	}
+	e.nativeToken = native[1]
 	if code, _ := call("/api/phone/disconnect", ""); code != 200 {
 		t.Fatal("forgetting the key failed")
 	}
-	if code, _ := call("/api/phone/key/show", ""); code == 200 {
+	if code, _ := call("/api/phone/key/show", "", native...); code == 200 {
 		t.Fatal("a forgotten key was shown")
 	}
 }

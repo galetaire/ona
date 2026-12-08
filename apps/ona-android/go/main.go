@@ -34,6 +34,8 @@ type startup struct {
 	Token string `json:"token"`
 	// 32 bytes, hex: the opened-mail cache's key, kept by the Android Keystore
 	CacheKey string `json:"cacheKey"`
+	// Known only to the app's own code: showing your secret key needs it
+	NativeToken string `json:"nativeToken,omitempty"`
 	// Debug builds only: sign with this key instead of Clau
 	TestKey string `json:"testKey,omitempty"`
 }
@@ -81,6 +83,9 @@ func main() {
 	e, err := newEngine(*dataDir, lookup, cacheKey, cfg.Token, bridge)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if len(cfg.NativeToken) >= 32 && cfg.NativeToken != cfg.Token {
+		e.nativeToken = cfg.NativeToken
 	}
 	if cfg.TestKey != "" {
 		if err := e.useTestKey(cfg.TestKey); err != nil {

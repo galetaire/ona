@@ -26,7 +26,12 @@ import kotlin.concurrent.thread
  * engine: it runs while either uses it.
  */
 object Engine {
-    class Running(val process: Process, val base: String, val token: String)
+    /**
+     * token is the page's too; nativeToken stays in this app's code, and the
+     * engine shows your secret key only to a request carrying it (sent after
+     * the phone's unlock, MainActivity).
+     */
+    class Running(val process: Process, val base: String, val token: String, val nativeToken: String)
 
     private const val TAG = "onad"
     private val lock = Any()
@@ -64,6 +69,7 @@ object Engine {
         watchNetwork(context, dns)
 
         val token = randomHex(32)
+        val nativeToken = randomHex(32)
         // stdout carries the address, then a signer app's requests; stderr is the log
         val process = ProcessBuilder(
             program.path,
@@ -75,7 +81,7 @@ object Engine {
             environment()["SSL_CERT_DIR"] = "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts"
         }.start()
 
-        val startup = StringBuilder("{\"token\":\"$token\",\"cacheKey\":\"${Keys.cacheKey(context).toHex()}\"")
+        val startup = StringBuilder("{\"token\":\"$token\",\"nativeToken\":\"$nativeToken\",\"cacheKey\":\"${Keys.cacheKey(context).toHex()}\"")
         if (BuildConfig.DEBUG) {
             // Debug builds only: a throwaway key in the app's files, for testing without Clau
             File(context.filesDir, "test-key.txt").takeIf { it.exists() }?.readText()?.trim()?.let {
@@ -116,7 +122,7 @@ object Engine {
             process.destroy()
             throw IOException("Ona's engine didn't start")
         }
-        return Running(process, address, token)
+        return Running(process, address, token, nativeToken)
     }
 
     /** A line for onad's stdin: a signer app's answer. */
@@ -163,14 +169,18 @@ object Engine {
         if (addr is Inet6Address) "[$ip]:53" else "$ip:53"
     }.joinToString(",")
 
-    /** Calls the engine's API; returns the status code and the body. */
-    fun call(r: Running, method: String, path: String, body: String? = null, timeoutMs: Int = 60_000): Pair<Int, String> {
+    /**
+     * Calls the engine's API; returns the status code and the body. native
+     * adds the app's own token: only after the phone's unlock.
+     */
+    fun call(r: Running, method: String, path: String, body: String? = null, timeoutMs: Int = 60_000, native: Boolean = false): Pair<Int, String> {
         val conn = URL(r.base + path).openConnection() as HttpURLConnection
         conn.requestMethod = method
         conn.connectTimeout = 5_000
         conn.readTimeout = timeoutMs
         conn.setRequestProperty("X-Ona-Token", r.token)
         conn.setRequestProperty("X-Ona", "1")
+        if (native) conn.setRequestProperty("X-Ona-Native", r.nativeToken)
         if (body != null) {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")

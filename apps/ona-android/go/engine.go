@@ -61,6 +61,10 @@ type engine struct {
 	lookup   ona.LookupTXT
 	cacheKey []byte
 	token    string
+	// Held only by the app's own code, never by the page: showing your
+	// secret key needs it, and the app sends it only after the phone's
+	// unlock (fingerprint, face, PIN, pattern or password). "" shows nothing.
+	nativeToken string
 	// Replaceable in tests
 	isOnaRelay func(ctx context.Context, url string) bool
 
@@ -288,6 +292,12 @@ func (e *engine) authorized(r *http.Request) bool {
 	return subtle.ConstantTimeCompare([]byte(got), []byte(e.token)) == 1
 }
 
+// unlocked: the request comes from the app's own code, after the phone's unlock.
+func (e *engine) unlocked(r *http.Request) bool {
+	got := r.Header.Get("X-Ona-Native")
+	return e.nativeToken != "" && got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(e.nativeToken)) == 1
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store") // secret keys pass through here
@@ -508,6 +518,11 @@ func (e *engine) servePhone(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"nsec": nsec, "npub": npub})
 	case "POST /api/phone/key/show":
+		// Not for the page: the app asks, once the phone is unlocked
+		if !e.unlocked(r) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Showing your secret key needs the phone's screen lock: tap Show your secret key in Ona's Settings."})
+			return
+		}
 		nsec, err := e.shownKey()
 		if err != nil {
 			fail(err)

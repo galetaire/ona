@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Fingerprint or face, before Settings shows your secret key -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- The network's DNS servers, for the engine's own lookups -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- New mail -->

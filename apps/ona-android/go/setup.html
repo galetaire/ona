@@ -236,10 +236,16 @@ $('nameForm').onsubmit = async ev => {
 // Android keeps it out of screenshots and the recent apps.
 const secretShown = on => { try { window.OnaSecret?.protect(on); } catch (e) {} };
 function hideKey() { $('shownKey').hidden = true; $('shownNsec').textContent = ''; secretShown(false); }
-$('showKey').onclick = async () => {
-  if (!confirm('Show your secret key? Anyone who sees it can read your mail and write as you.')) return;
-  try { const { nsec } = await api('POST', 'api/phone/key/show'); $('shownNsec').textContent = nsec; $('shownKey').hidden = false; secretShown(true); say('clauMsg', ''); }
-  catch (e) { say('clauMsg', e.message, true); }
+// Only the app can ask for it, after the phone's unlock (fingerprint, face,
+// or its PIN, pattern or password); it answers through onaKeyShown.
+$('showKey').onclick = () => {
+  if (!window.OnaSecret?.reveal) { say('clauMsg', "Showing your secret key needs the Ona app and the phone's screen lock.", true); return; }
+  say('clauMsg', 'Unlock to show your secret key…');
+  window.OnaSecret.reveal();
+};
+window.onaKeyShown = (nsec, error) => {
+  if (!nsec) { say('clauMsg', error, !!error); return; }
+  $('shownNsec').textContent = nsec; $('shownKey').hidden = false; secretShown(true); say('clauMsg', '');
 };
 $('hideKey').onclick = hideKey;
 $('copyKey').onclick = async () => {
