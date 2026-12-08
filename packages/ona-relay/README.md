@@ -221,7 +221,7 @@ Clau step. Then:
   `nip05` tag inside the sealed message, so Ona on the other side can name
   you. When mail comes from a key without a name, Ona takes the address in
   their message, or else the `nip05` in their profile (kind 0, NIP-05) found
-  on `ona.ProfileRelays` (nos.lol, relay.damus.io, relay.primal.net), and
+  on `ona.ProfileRelays` (relay.primal.net, nos.lol, relay.snort.social), and
   names them only if that address's `_nostr` record, checked with DNSSEC,
   names the same key: the check you'd do by hand. Until then their mail
   waits in Unverified. Every name is checked again each day; one that stops
@@ -315,8 +315,8 @@ The relay listens on two ports:
 this relay, reached from outside through Castell (port forwarding needed),
 or public relays (none needed). With public relays (`usePublic`,
 `publicRelays` and `fileServers` in `settings.json`; empty lists mean
-nos.lol, relay.damus.io and relay.primal.net, and blossom.primal.net and
-nostr.download), the inbox's home is `ona/publichome.go`, shared with the
+relay.primal.net, nos.lol and relay.snort.social, and blossom.primal.net
+and nostr.download), the inbox's home is `ona/publichome.go`, shared with the
 phone: drafts, the synced state and copies of what you send are written to
 every public relay and to this one, and read back from all of them, with the
 newest of each draft and piece of state winning. A public relay that fails is

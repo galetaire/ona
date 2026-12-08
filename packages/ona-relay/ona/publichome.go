@@ -22,10 +22,11 @@ import (
 // The relays and Blossom servers used when you give none. nos.lol and
 // relay.primal.net take gift wraps, drafts and app data from anyone, and the
 // file servers take encrypted files (checked in December 2026).
-// relay.damus.io, which replaced bitcoiner.social in app 0.1.35, wasn't
-// written to then: its NIP-11 shows strfry with no auth or payment.
+// relay.snort.social replaced relay.damus.io in 0.2.50 at the user's choice;
+// its NIP-11 shows memlay, an in-memory relay without NIP-42, so what it
+// holds is gone when it restarts and the other two keep the lasting copies.
 var (
-	DefaultPublicRelays = []string{"wss://nos.lol", "wss://relay.damus.io", "wss://relay.primal.net"}
+	DefaultPublicRelays = []string{"wss://relay.primal.net", "wss://nos.lol", "wss://relay.snort.social"}
 	DefaultFileServers  = []string{"https://blossom.primal.net", "https://nostr.download"}
 )
 

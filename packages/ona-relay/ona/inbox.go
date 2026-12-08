@@ -30,7 +30,7 @@ import (
 )
 
 // Where to look for a key's kind 10050 inbox list when nothing else says
-var defaultRelays = []string{"wss://nos.lol", "wss://relay.damus.io", "wss://relay.primal.net"}
+var defaultRelays = []string{"wss://relay.primal.net", "wss://nos.lol", "wss://relay.snort.social"}
 
 const (
 	unwrapWorkers = 4

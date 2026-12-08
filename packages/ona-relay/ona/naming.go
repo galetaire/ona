@@ -32,7 +32,7 @@ import (
 // ProfileRelays: where senders' profiles (kind 0) are looked for. Asking
 // tells these relays whose profile Ona wants, as asking them for a kind
 // 10050 list already does. Empty = profiles aren't looked up.
-var ProfileRelays = []string{"wss://nos.lol", "wss://relay.damus.io", "wss://relay.primal.net"}
+var ProfileRelays = []string{"wss://relay.primal.net", "wss://nos.lol", "wss://relay.snort.social"}
 
 const (
 	addressTag  = "nip05"

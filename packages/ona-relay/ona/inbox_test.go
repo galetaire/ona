@@ -458,11 +458,12 @@ func TestInbox(t *testing.T) {
 	me, friend, stranger := newKey(), newKey(), newKey()
 	mySigner, friendSigner := signerFor(t, me), signerFor(t, friend)
 
-	here := startOna(t, 0, me.pk)              // this Umbrel's relay
-	myOther := startOna(t, 0, me.pk)           // my second inbox relay (like nos.lol)
-	friendsRelay := startOna(t, 8, friend.pk)  // asks for 8 bits of work
+	here := startOna(t, 0, me.pk)             // this Umbrel's relay
+	myOther := startOna(t, 0, me.pk)          // my second inbox relay (like nos.lol)
+	friendsRelay := startOna(t, 8, friend.pk) // asks for 8 bits of work
+	usual := defaultRelays
 	defaultRelays = []string{friendsRelay.url} // where kind 10050 lists are looked up
-	t.Cleanup(func() { defaultRelays = []string{"wss://nos.lol", "wss://relay.damus.io", "wss://relay.primal.net"} })
+	t.Cleanup(func() { defaultRelays = usual })
 
 	lookup := mapLookup(map[string][]string{
 		"_nostr.mine":        {"v=nostr1;pk=" + me.pk + ";inbox=" + here.url + "," + myOther.url},
