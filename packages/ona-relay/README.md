@@ -12,7 +12,12 @@ Ona on the Umbrel, phase 3 in the [design doc](../../docs/ona-design.md):
 
 The app's page (`/`). Connect Clau once with a bunker link from Clau's Nostr
 page; Ona keeps the session in `signer.json` (a client key Clau approved,
-never your key) and reconnects after a restart. Then:
+never your key) and reconnects after a restart. If Clau forgets Ona (its key
+entered again, or Ona removed from its apps), Clau answers "This app isn’t
+connected to Clau"; Ona notes it (`signerForgotten` in the inbox's status,
+cleared by any later answer), the inbox shows **Connect Clau again**, which
+takes a new link without signing out first, and the health check fails its
+Clau step. Then:
 
 - **Reading.** Messages for your key come from this relay's store, and from
   your other inbox relays, the `inbox=` list of your address's record (such as

@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.48"
+version: "0.2.49"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,10 +33,9 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Public relays, without Castell or port forwarding: in Settings, Relay,
-  choose where senders deliver. With public relays, mail waits there, Ona
-  keeps your drafts and synced state on them as well as on the Umbrel, and
-  the files you send go to public file servers.
+  Connect Clau again: when Clau no longer knows Ona (its key was entered
+  again, or Ona was removed from its apps), the inbox says so and offers a
+  new link, without signing out first. The health check says it too.
 
 dependencies: []
 path: ""

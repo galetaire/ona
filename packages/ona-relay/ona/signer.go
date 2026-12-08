@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -146,6 +147,9 @@ type Bunker struct {
 	onAuth                     func(url string)
 	prefix                     string
 	seq                        atomic.Uint64
+	// The signer answered that it doesn't know this app (any more): Clau
+	// forgets its apps when its key is entered again or the app is removed
+	forgotten atomic.Bool
 
 	mu      sync.Mutex
 	conns   map[string]*RelayConn
@@ -298,13 +302,28 @@ func (b *Bunker) Call(ctx context.Context, method string, params ...string) (str
 	select {
 	case resp := <-ch:
 		if resp.Error != "" {
+			if notConnected(resp.Error) {
+				b.forgotten.Store(true)
+			}
 			return "", fmt.Errorf("the signer says: %s", resp.Error)
+		}
+		if method != "ping" {
+			b.forgotten.Store(false)
 		}
 		return resp.Result, nil
 	case <-ctx.Done():
 		return "", fmt.Errorf("the signer didn't answer %s in time", method)
 	}
 }
+
+// notConnected: does the signer's error say it doesn't know this app? Clau
+// says "This app isn’t connected to Clau. Connect it again with a new link."
+var notConnectedRe = regexp.MustCompile(`(?i)\b(isn['’]?t|not|no longer) connected\b|\bunknown (app|client)\b`)
+
+func notConnected(msg string) bool { return notConnectedRe.MatchString(msg) }
+
+// Forgotten: has the signer said it doesn't know this app any more?
+func (b *Bunker) Forgotten() bool { return b.forgotten.Load() }
 
 // BunkerSigner is a Signer backed by a Bunker, for one user key.
 type BunkerSigner struct {
@@ -313,6 +332,9 @@ type BunkerSigner struct {
 }
 
 func (s *BunkerSigner) PublicKey() string { return s.user }
+
+// Forgotten: Clau (or another signer) no longer knows Ona: connect it again.
+func (s *BunkerSigner) Forgotten() bool { return s.bunker.Forgotten() }
 
 func callCtx(ctx context.Context) (context.Context, context.CancelFunc) {
 	if _, has := ctx.Deadline(); has {

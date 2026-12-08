@@ -120,6 +120,8 @@ func (in *Inbox) check(ctx context.Context, phone string) (rep CheckReport) {
 	switch {
 	case testKey:
 		add("warn", "Signing key", fmt.Sprintf("Signing as %s with the test key in ONA_NSEC, not Clau.", npub))
+	case signerForgotten(signer):
+		add("fail", "Clau", "Clau no longer knows Ona (its key was entered again, or Ona was removed from its apps), so nothing opens or sends: in the inbox, choose Connect Clau again and paste a new bunker link.")
 	case phone != "":
 		add("ok", "Signing", fmt.Sprintf("Ona signs as %s with %s.", npub, phone))
 	default:

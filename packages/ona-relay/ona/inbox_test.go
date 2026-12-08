@@ -177,7 +177,7 @@ func startFakeClau(t *testing.T, relayURL string, user key, secret string) *fake
 				continue
 			}
 			if !known {
-				reply("", "unknown app: connect first")
+				reply("", "This app isn’t connected to Clau. Connect it again with a new link.")
 				continue
 			}
 			p := func(i int) string {
@@ -212,6 +212,82 @@ func (f *fakeClau) approve(client string) {
 	f.mu.Lock()
 	f.approved[client] = true
 	f.mu.Unlock()
+}
+
+// forgetAll: Clau forgets its apps, as when its key is entered again.
+func (f *fakeClau) forgetAll() {
+	f.mu.Lock()
+	f.approved = map[string]bool{}
+	f.mu.Unlock()
+}
+
+// Clau forgets Ona: the inbox, the health check and the error say so, and
+// a new link puts it right without signing out.
+func TestBunkerForgotten(t *testing.T) {
+	ctx := context.Background()
+	user := newKey()
+	relayURL := startRelay(t, user.pk)
+	clau := startFakeClau(t, relayURL, user, "s3cret")
+	link := "bunker://" + user.pk + "?relay=" + relayURL + "&secret=s3cret"
+	signer, err := ConnectBunker(ctx, t.TempDir(), link, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	here := startOna(t, 0, user.pk)
+	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.home(), here.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.UseSigner(signer)
+	sign := func() error {
+		ev := nostr.Event{Kind: 1, CreatedAt: nostr.Now(), Tags: nostr.Tags{}, Content: "hi"}
+		return signer.Sign(ctx, &ev)
+	}
+	if err := sign(); err != nil || in.Status().SignerForgotten || signerForgotten(signer) {
+		t.Fatalf("connected: %v %v", err, in.Status().SignerForgotten)
+	}
+
+	clau.forgetAll()
+	if err := sign(); err == nil || !strings.Contains(err.Error(), "isn’t connected to Clau") {
+		t.Fatalf("after Clau forgot Ona: %v", err)
+	}
+	if !in.Status().SignerForgotten {
+		t.Fatalf("the inbox doesn't say Clau forgot Ona (signer: %v)", signerForgotten(signer))
+	}
+	var clauCheck string
+	for _, c := range in.Check(ctx).Steps {
+		if c.Title == "Clau" {
+			clauCheck = c.Status + ": " + c.Detail
+		}
+	}
+	if !strings.HasPrefix(clauCheck, "fail: Clau no longer knows Ona") {
+		t.Errorf("health check: %q", clauCheck)
+	}
+
+	// A new link: a new client key, which Clau approves; the flag is the old one's
+	fresh, err := ConnectBunker(ctx, t.TempDir(), link, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.UseSigner(fresh)
+	if in.Status().SignerForgotten {
+		t.Fatal("still forgotten after a new link")
+	}
+	ev := nostr.Event{Kind: 1, CreatedAt: nostr.Now(), Tags: nostr.Tags{}, Content: "again"}
+	if err := fresh.Sign(ctx, &ev); err != nil {
+		t.Fatal(err)
+	}
+
+	// Only the signer's own words count
+	for msg, want := range map[string]bool{
+		"This app isn’t connected to Clau. Connect it again with a new link.": true,
+		"This app isn't connected": true, "not connected": true, "unknown app: connect first": true,
+		"invalid secret": false, "user denied": false, "Can’t sign this event: no kind.": false, "connected": false,
+	} {
+		if notConnected(msg) != want {
+			t.Errorf("notConnected(%q) = %v", msg, !want)
+		}
+	}
 }
 
 func errText(err error) string {

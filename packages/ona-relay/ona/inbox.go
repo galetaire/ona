@@ -307,6 +307,12 @@ func (in *Inbox) Signer() Signer {
 	return nil
 }
 
+// signerForgotten: has the signer said it doesn't know Ona any more?
+func signerForgotten(s Signer) bool {
+	f, ok := s.(interface{ Forgotten() bool })
+	return ok && f.Forgotten()
+}
+
 // signerBox lets an atomic.Value hold a nil signer too.
 type signerBox struct{ Signer }
 
@@ -685,21 +691,24 @@ func fetchWraps(ctx context.Context, url string, signer Signer, filter nostr.Fil
 // ---------- status ----------
 
 type InboxStatus struct {
-	Connected  bool            `json:"connected"`
-	PubKey     string          `json:"pubkey,omitempty"`
-	Npub       string          `json:"npub,omitempty"`
-	IsOwner    bool            `json:"isOwner"`
-	Connecting bool            `json:"connecting"`
-	AuthURL    string          `json:"authUrl,omitempty"`
-	ConnectErr string          `json:"connectError,omitempty"`
-	TestKey    bool            `json:"testKey,omitempty"`
-	Marks      map[string]Mark `json:"marks"`
-	Drafts     []Draft         `json:"drafts"`
-	Address    string          `json:"address"`
-	Signature  string          `json:"signature"`
-	AddressOK  *bool           `json:"addressOk,omitempty"`
-	AddressWhy string          `json:"addressReason,omitempty"`
-	Refreshing bool            `json:"refreshing"`
+	Connected  bool   `json:"connected"`
+	PubKey     string `json:"pubkey,omitempty"`
+	Npub       string `json:"npub,omitempty"`
+	IsOwner    bool   `json:"isOwner"`
+	Connecting bool   `json:"connecting"`
+	AuthURL    string `json:"authUrl,omitempty"`
+	ConnectErr string `json:"connectError,omitempty"`
+	TestKey    bool   `json:"testKey,omitempty"`
+	// The signer answered that it doesn't know Ona any more (Clau forgot
+	// it): nothing opens or sends until it's connected again
+	SignerForgotten bool            `json:"signerForgotten,omitempty"`
+	Marks           map[string]Mark `json:"marks"`
+	Drafts          []Draft         `json:"drafts"`
+	Address         string          `json:"address"`
+	Signature       string          `json:"signature"`
+	AddressOK       *bool           `json:"addressOk,omitempty"`
+	AddressWhy      string          `json:"addressReason,omitempty"`
+	Refreshing      bool            `json:"refreshing"`
 	// What the refresh is doing: "handshake" (waiting for the Handshake
 	// chain), "home", "address", "relays", "opening", "senders" (checking
 	// the names of who wrote) or "finishing" (custom emoji, the synced state)
@@ -794,6 +803,7 @@ func (in *Inbox) Status() InboxStatus {
 	var senders map[string]bool // whose custom emoji show
 	if in.signer != nil {
 		s.Connected, s.PubKey, s.TestKey = true, in.signer.PublicKey(), in.testKey
+		s.SignerForgotten = signerForgotten(in.signer)
 		s.Npub, _ = nip19.EncodePublicKey(s.PubKey)
 		s.IsOwner = in.home.IsOwner(s.PubKey)
 		s.Known = in.knownSenders(s.PubKey)

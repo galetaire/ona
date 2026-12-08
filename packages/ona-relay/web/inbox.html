@@ -4010,7 +4010,9 @@ function when(ts, full) {
 // ---------- screens ----------
 function render() {
   if (EMBED && !S.connected) { $('root').innerHTML = '<p class="empty">Sign in to your inbox first: <a href="./" target="_top">open the inbox</a>.</p>'; built = ''; return; }
-  if (!S.connected) return renderWelcome();
+  // Connecting Clau again: back to the inbox once the new link has worked
+  if (V.reconnect && V.reconnectSent && !S.connecting && !S.connectError && S.connected && !S.signerForgotten) V.reconnect = V.reconnectSent = false;
+  if (!S.connected || V.reconnect) return renderWelcome();
   if (built !== 'app') buildApp();
   if (!S.refreshing) V.looked = true;
   // A folder deleted on another device: its mail is in Archive
@@ -4095,20 +4097,22 @@ function renderWelcome() {
   const status = S.connecting
     ? `Waiting for Clau…${/^https:\/\//.test(S.authUrl || '') ? ` Clau asks you to approve this: <a href="${esc(S.authUrl)}" target="_blank" rel="noopener">open the approval page</a>.` : ''}`
     : S.connectError ? `<span class="bad">${esc(S.connectError)}</span>` : '';
-  const key = `welcome:${S.connecting}:${status}`;
+  const again = S.connected && V.reconnect;
+  const key = `welcome:${again}:${S.connecting}:${status}`;
   if (built === key) return;
   const draft = $('link')?.value || '';
   built = key;
   $('root').innerHTML = `<div class="welcome"><div class="card">
     <img src="ona.svg" alt="">
-    <h1>Connect Clau</h1>
-    <p>Ona reads and writes your mail with the key in Clau, which never leaves it. Connect them once:</p>
+    <h1>${again ? 'Connect Clau again' : 'Connect Clau'}</h1>
+    ${again ? `<p>Clau no longer knows Ona: its key was entered again, or Ona was removed from its apps. Your mail is safe on your relay. Connect them again with a new link, for the same key:</p>`
+      : `<p>Ona reads and writes your mail with the key in Clau, which never leaves it. Connect them once:</p>`}
     <ol>
       <li>In Clau, open the <strong>Nostr</strong> page and make a <strong>bunker link</strong>. It asks for your passkey.</li>
       <li>Paste the link below. It works once, within 10 minutes.</li>
     </ol>
     <form id="connect"><input id="link" placeholder="bunker://…" autocomplete="off" spellcheck="false" aria-label="Bunker link" ${S.connecting ? 'disabled' : ''}>
-      <div class="row"><span class="result" id="connect-msg">${status}</span><button class="act" ${S.connecting ? 'disabled' : ''}>Connect</button></div></form>
+      <div class="row"><span class="result" id="connect-msg">${status}</span>${again ? `<button class="plain" id="reconnect-back" type="button">Back to your inbox</button>` : ''}<button class="act" ${S.connecting ? 'disabled' : ''}>Connect</button></div></form>
     ${ANDROID ? `<div class="other"><h2>Or Amber, on this phone</h2>
       <p>A signer app such as Amber keeps your key on this phone instead. Ona asks it to approve; tell it to remember, and it answers without asking.</p>
       <div class="row"><span class="result" id="amber-msg"></span><button class="plain" id="amber" type="button">Use Amber</button></div></div>
@@ -4124,23 +4128,24 @@ function renderWelcome() {
   if (ANDROID) $('amber').onclick = async () => {
     $('amber').disabled = true;
     $('amber-msg').textContent = 'Approve in Amber…';
-    try { await api('POST', 'api/phone/amber'); S = await api('GET', 'api/inbox'); built = ''; render(); }
+    try { await api('POST', 'api/phone/amber'); S = await api('GET', 'api/inbox'); V.reconnect = false; built = ''; render(); }
     catch (err) { $('amber-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('amber').disabled = false; }
   };
   if (ANDROID) $('new-key').onclick = async () => {
     $('new-key').disabled = true;
-    try { newKeys = await api('POST', 'api/phone/key/new'); built = ''; render(); }
+    try { newKeys = await api('POST', 'api/phone/key/new'); V.reconnect = false; built = ''; render(); }
     catch (err) { $('new-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('new-key').disabled = false; }
   };
   if (ANDROID) $('key-form').onsubmit = async e => {
     e.preventDefault();
     $('key-use').disabled = true;
-    try { await api('POST', 'api/phone/key', {nsec: $('nsec').value}); $('nsec').value = ''; S = await api('GET', 'api/inbox'); built = ''; render(); }
+    try { await api('POST', 'api/phone/key', {nsec: $('nsec').value}); $('nsec').value = ''; S = await api('GET', 'api/inbox'); V.reconnect = false; built = ''; render(); }
     catch (err) { $('key-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('key-use').disabled = false; }
   };
+  if (again) $('reconnect-back').onclick = () => { V.reconnect = V.reconnectSent = false; built = ''; render(); };
   $('connect').onsubmit = async e => {
     e.preventDefault();
-    try { S = await api('POST', 'api/inbox/connect', {link: $('link').value}); $('link').value = ''; render(); }
+    try { S = await api('POST', 'api/inbox/connect', {link: $('link').value}); $('link').value = ''; V.reconnectSent = V.reconnect; render(); }
     catch (err) { $('connect-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
   };
 }
@@ -4383,6 +4388,7 @@ function renderList(all) {
 
   const notes = [];
   if (S.testKey) notes.push(`Signing with the test key in ONA_NSEC, not Clau. Use it for testing only.`);
+  if (S.signerForgotten) notes.push(`Clau no longer knows Ona, so new mail can't be opened and nothing can be sent. <a href="#" data-do="reconnect">Connect Clau again</a>`);
   if (!S.isOwner) notes.push(`Mail to your key isn't kept here yet: add <b>${esc(shortNpub(S.pubkey))}</b> as an owner in <a href="setup">Settings</a>.`);
   if (!S.address) notes.push(`<a href="#" data-do="address">Add your address</a> (such as hola@galetaire): Ona sends only from a Handshake name whose record has your key.`);
   if (S.addressOk === false) notes.push(`${esc(S.address)}: ${esc(S.addressReason)} Ona won't send from it until that's fixed. <a href="#" data-do="address">Change it</a>`);
@@ -4391,6 +4397,7 @@ function renderList(all) {
   if ($('notices').innerHTML !== nhtml) {
     $('notices').innerHTML = nhtml;
     for (const a of $('notices').querySelectorAll('[data-do="address"]')) a.onclick = e => { e.preventDefault(); askAddress(); };
+    for (const a of $('notices').querySelectorAll('[data-do="reconnect"]')) a.onclick = e => { e.preventDefault(); V.reconnect = true; V.reconnectSent = false; built = ''; render(); };
   }
 
   const rows = listed(all);
