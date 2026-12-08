@@ -32,7 +32,7 @@ The plan and its reasons are in [docs/ona-android.md](../../docs/ona-android.md)
   all of that on public relays, encrypted to you: written to every one, read
   from all of them, with the newest of each draft and piece of state winning.
   Files go to the first public Blossom server that takes them. The usual ones
-  are nos.lol, bitcoiner.social and relay.primal.net, and blossom.primal.net
+  are nos.lol, relay.damus.io and relay.primal.net, and blossom.primal.net
   and nostr.download. Public relays may drop old events, so your own relay is
   safer.
 - **Opened mail is cached,** AES-GCM encrypted with a random key that the

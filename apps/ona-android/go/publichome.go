@@ -17,11 +17,13 @@ import (
 	"github.com/galetaire/ona/packages/ona-relay/ona"
 )
 
-// The relays and Blossom servers used when you give none. They take gift
-// wraps, drafts and app data from anyone, and the file servers take
-// encrypted files (checked in December 2026).
+// The relays and Blossom servers used when you give none. nos.lol and
+// relay.primal.net take gift wraps, drafts and app data from anyone, and the
+// file servers take encrypted files (checked in December 2026).
+// relay.damus.io, which replaced bitcoiner.social in app 0.1.35, wasn't
+// written to then: its NIP-11 shows strfry with no auth or payment.
 var (
-	defaultPublicRelays = []string{"wss://nos.lol", "wss://bitcoiner.social", "wss://relay.primal.net"}
+	defaultPublicRelays = []string{"wss://nos.lol", "wss://relay.damus.io", "wss://relay.primal.net"}
 	defaultFileServers  = []string{"https://blossom.primal.net", "https://nostr.download"}
 )
 
