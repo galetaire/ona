@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.44"
+version: "0.2.45"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,9 +33,10 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Settings' menu is flat: Back to inbox, then Signature, Picture, a new
-  Relay (the relay's settings and how to publish it) and Health check, each
-  opening in place.
+  Cc and Bcc, as in email: Cc'd people are seen by everyone, Bcc'd people
+  by nobody else, and Reply and Reply all are apart (replying to all when
+  you were Bcc'd warns first). The writer also picks the message's font and
+  text size, which Ona shows on the other side.
 
 dependencies: []
 path: ""

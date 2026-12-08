@@ -7,7 +7,8 @@ package ona
 //
 // The state is a set of entries ("m:<id>" is a message's marks, "c:<key>"
 // a contact, "a:" accepted, "b:" blocked, "f:" forgotten, "folder:" and
-// "box:" your folders in Archive, "address" your address), each with
+// "box:" your folders in Archive, "bcc:" who you Bcc'd on a message,
+// "address" your address), each with
 // the time it last changed. Merging takes, entry by entry, the newer change,
 // deletions included; so two devices that change different things at once
 // both keep their changes.
@@ -132,6 +133,9 @@ func flatten(s inboxState) map[string]string {
 	for k, v := range s.Folders {
 		put("folder:"+k, v)
 	}
+	for k, v := range s.Bcc {
+		put("bcc:"+k, v)
+	}
 	for id, m := range s.Marks {
 		flags := 0
 		if m.Read {
@@ -155,7 +159,7 @@ func flatten(s inboxState) map[string]string {
 // kept as they are, for the devices that do.
 func unflatten(flat map[string]string, changed map[string]int64) inboxState {
 	s := inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{},
-		Blocked: map[string]int64{}, Forgotten: map[string]int64{}, Folders: map[string]string{}, Changed: changed}
+		Blocked: map[string]int64{}, Forgotten: map[string]int64{}, Folders: map[string]string{}, Bcc: map[string][]string{}, Changed: changed}
 	boxes := map[string]string{}
 	for k, v := range flat {
 		kind, key, _ := strings.Cut(k, ":")
@@ -179,6 +183,16 @@ func unflatten(flat map[string]string, changed map[string]int64) inboxState {
 			var id string
 			if ok = sha256RE.MatchString(key) && json.Unmarshal([]byte(v), &id) == nil && folderIDRE.MatchString(id); ok {
 				boxes[key] = id
+			}
+		case "bcc":
+			var keys []string
+			if ok = sha256RE.MatchString(key) && json.Unmarshal([]byte(v), &keys) == nil && len(keys) > 0 && len(keys) <= maxRecipients; ok {
+				for _, k := range keys {
+					ok = ok && hexKeyRE.MatchString(k)
+				}
+				if ok {
+					s.Bcc[key] = keys
+				}
 			}
 		case "a", "b", "f":
 			var at int64

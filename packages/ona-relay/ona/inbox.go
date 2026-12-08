@@ -50,6 +50,13 @@ type Message struct {
 	Content   string   `json:"content"`
 	CreatedAt int64    `json:"createdAt"`
 	ReplyTo   string   `json:"replyTo,omitempty"`
+	// Of To, those marked Cc'd; and on your own messages, who you Bcc'd
+	// (from your state). cc.go
+	Cc  []string `json:"cc,omitempty"`
+	Bcc []string `json:"bcc,omitempty"`
+	// Its font and text size ("" for Ona's own and the usual)
+	Font     string `json:"font,omitempty"`
+	FontSize string `json:"fontSize,omitempty"`
 	// A file message (kind 15): what the page sees of it, and how to open it
 	File *Attachment `json:"file,omitempty"`
 	file *fileMeta
@@ -80,6 +87,17 @@ func messageFrom(rumor nostr.Event) Message {
 		case "p":
 			if hexKeyRE.MatchString(tag[1]) && !contains(m.To, tag[1]) {
 				m.To = append(m.To, tag[1])
+				if len(tag) >= 4 && tag[3] == ccMarker {
+					m.Cc = append(m.Cc, tag[1])
+				}
+			}
+		case fontTag:
+			if messageFonts[tag[1]] {
+				m.Font = tag[1]
+			}
+		case fontSizeTag:
+			if messageFontSizes[tag[1]] {
+				m.FontSize = tag[1]
 			}
 		case "subject":
 			m.Subject = tag[1]
@@ -112,6 +130,8 @@ type inboxState struct {
 	Forgotten map[string]int64 `json:"forgotten,omitempty"`
 	// Your folders inside Archive: id -> name (folders.go)
 	Folders map[string]string `json:"folders,omitempty"`
+	// Message you sent -> who you Bcc'd on it (cc.go)
+	Bcc map[string][]string `json:"bcc,omitempty"`
 	// When each entry last changed, deletions included (state.go)
 	Changed map[string]int64 `json:"changed,omitempty"`
 	// Entries from a newer Ona on another device, kept for it
@@ -782,6 +802,9 @@ func (in *Inbox) Status() InboxStatus {
 			continue
 		}
 		m.Emoji = in.readyPictures(m.emoji, m.From, senders)
+		if m.From == s.PubKey {
+			m.Bcc = in.state.Bcc[id]
+		}
 		s.Messages = append(s.Messages, m)
 		if mark != (Mark{}) {
 			s.Marks[id] = mark
@@ -799,10 +822,16 @@ func (in *Inbox) Status() InboxStatus {
 // ---------- sending ----------
 
 type SendRequest struct {
-	To      string `json:"to"`
+	To string `json:"to"`
+	// Recipients everyone sees, marked Cc'd, and ones nobody else sees (cc.go)
+	Cc      string `json:"cc"`
+	Bcc     string `json:"bcc"`
 	Subject string `json:"subject"`
-	Text    string `json:"text"`
-	ReplyTo string `json:"replyTo"`
+	// The message's font and text size: "" or a name cc.go knows
+	Font     string `json:"font"`
+	FontSize string `json:"fontSize"`
+	Text     string `json:"text"`
+	ReplyTo  string `json:"replyTo"`
 	// The draft this was written in, deleted once it's sent
 	Draft string `json:"draft"`
 	// Attachments, by the ids Upload gave them
@@ -831,6 +860,8 @@ type SendResult struct {
 type recipient struct {
 	label, pubkey, source, address string
 	inbox                          []string
+	// "", "cc" or "bcc"
+	role string
 }
 
 // splitTargets: addresses, npubs or hex keys, separated by commas or spaces
@@ -957,33 +988,57 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 	if strings.TrimSpace(req.Text) == "" && len(files) == 0 {
 		return SendResult{}, errors.New("the message is empty")
 	}
-	targets := splitTargets(req.To)
-	if len(targets) == 0 {
+	if err := checkStyle(req.Font, req.FontSize); err != nil {
+		return SendResult{}, err
+	}
+	// To, then Cc, then Bcc: someone in two of them is kept in the first
+	fields := []struct{ role, text string }{{"", req.To}, {"cc", req.Cc}, {"bcc", req.Bcc}}
+	count := 0
+	for _, f := range fields {
+		count += len(splitTargets(f.text))
+	}
+	if count == 0 {
 		return SendResult{}, errors.New("who to? Give an address such as hola@galetaire")
+	}
+	if count > maxRecipients {
+		return SendResult{}, fmt.Errorf("that's %d recipients: Ona sends to at most %d at once", count, maxRecipients)
 	}
 	address, err := in.ownName(ctx, me)
 	if err != nil {
 		return SendResult{}, err
 	}
 	var recipients []recipient
-	for _, t := range targets {
-		r, err := in.findRecipient(ctx, t)
-		if err != nil {
-			return SendResult{}, err
-		}
-		if len(r.inbox) == 0 {
-			return SendResult{}, fmt.Errorf("%s has no inbox relays (no inbox= in its record, and no kind 10050 list found), so there's nowhere to deliver", r.label)
-		}
-		if r.pubkey != me && !containsRecipient(recipients, r.pubkey) {
-			recipients = append(recipients, r)
+	for _, f := range fields {
+		for _, t := range splitTargets(f.text) {
+			r, err := in.findRecipient(ctx, t)
+			if err != nil {
+				return SendResult{}, err
+			}
+			if len(r.inbox) == 0 {
+				return SendResult{}, fmt.Errorf("%s has no inbox relays (no inbox= in its record, and no kind 10050 list found), so there's nowhere to deliver", r.label)
+			}
+			// You get your own copy anyway
+			if r.pubkey != me && !containsRecipient(recipients, r.pubkey) {
+				r.role = f.role
+				if f.role == "bcc" {
+					r.label += " (Bcc)"
+				}
+				recipients = append(recipients, r)
+			}
 		}
 	}
 	if len(recipients) == 0 {
 		return SendResult{}, errors.New("that's only you: add someone else")
 	}
-	to := make([]Recipient, len(recipients))
-	for i, r := range recipients {
-		to[i] = Recipient{PubKey: r.pubkey, Relay: r.inbox[0]}
+	// Bcc'd people are left out of the message itself
+	var to []Recipient
+	var bcc []string
+	for _, r := range recipients {
+		if r.role == "bcc" {
+			bcc = append(bcc, r.pubkey)
+		} else {
+			to = append(to, Recipient{PubKey: r.pubkey, Relay: r.inbox[0], Cc: r.role == "cc"})
+		}
 	}
 	// The text (kind 14), then a kind 15 per file answering it, so apps
 	// that show them apart still keep them together
@@ -995,7 +1050,7 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 		rumor := NewRumor(me, to, req.Text, subject, req.ReplyTo)
 		rumor.CreatedAt = at
 		rumor.ID = rumor.GetID()
-		rumor = withAddress(rumor, address)
+		rumor = withAddress(withStyle(rumor, req.Font, req.FontSize), address)
 		rumors, parent = append(rumors, rumor), rumor.ID
 	}
 	for _, f := range files {
@@ -1004,6 +1059,20 @@ func (in *Inbox) Send(ctx context.Context, req SendRequest) (SendResult, error) 
 			parent = rumor.ID // the next files answer the first
 		}
 		rumors = append(rumors, rumor)
+	}
+	if len(bcc) > 0 {
+		// Kept before it's sent, so your copy never shows without it
+		in.mu.Lock()
+		if in.state.Bcc == nil {
+			in.state.Bcc = map[string][]string{}
+		}
+		for _, rumor := range rumors {
+			in.state.Bcc[rumor.ID] = bcc
+		}
+		if err := in.saveState(); err != nil {
+			log.Printf("Keeping who was Bcc'd: %v", err)
+		}
+		in.mu.Unlock()
 	}
 	result, err := in.deliver(ctx, signer, recipients, rumors)
 	if err != nil {

@@ -256,6 +256,12 @@ function themeToggle(button) {
   .suggest .sub { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .field label { color: var(--muted); font-size: 14px; min-width: 52px; }
   .field input { flex: 1; border: 0; background: transparent; outline: none; padding: 2px 0; }
+  .field[hidden] { display: none; }
+  /* Cc and Bcc, opened from the To line */
+  .cc-open { display: flex; gap: 10px; flex: none; }
+  .cc-open .link { color: var(--muted); font-size: 14px; text-decoration: none; }
+  .cc-open .link:hover { color: var(--ink); text-decoration: underline; }
+  .cc-open .link[hidden] { display: none; }
   .compose textarea { border: 0; background: transparent; resize: none; outline: none; padding: 14px 16px; flex: 1; min-height: 220px; line-height: 1.6; }
   .compose .row { margin: 0; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
   .hint { color: var(--muted); font-size: 12.5px; padding: 6px 16px; border-bottom: 1px solid var(--line); }
@@ -328,6 +334,9 @@ function themeToggle(button) {
   .fmt .g { display: block; width: 18px; height: 18px; font: 15px/18px Georgia, "Times New Roman", serif; text-align: center; }
   .fmt .g sup { font-size: 9px; line-height: 0; }
   .fmt .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex: none; }
+  /* The message's font and text size */
+  .fmt-sel { flex: none; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 13.5px var(--font); padding: 5px 4px; cursor: pointer; max-width: 10em; field-sizing: content; }
+  .fmt-sel:hover, .fmt-sel:focus-visible { background: var(--select); }
   .replybox .fmt { margin: 0 -8px 8px; padding: 0 0 6px; }
   /* The formatting shown while writing; the Markdown, when asked for */
   .rich { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
@@ -367,6 +376,14 @@ function themeToggle(button) {
   .md .sig { color: var(--muted); font-size: 14px; margin: 1em 0 .75em; }
   .md .sig::before { content: ''; display: block; width: min(46ch, 100%); margin-bottom: .6em; border-top: 1px dashed var(--line); }
   .md .sig a { color: inherit; }
+  /* A message's font and size (cc.go's names); Ona's own font is the default */
+  .md.mf-arial { font-family: Arial, Helvetica, "Liberation Sans", sans-serif; }
+  .md.mf-georgia { font-family: Georgia, "Noto Serif", serif; }
+  .md.mf-times { font-family: "Times New Roman", Times, "Liberation Serif", serif; }
+  .md.mf-verdana { font-family: Verdana, Tahoma, "DejaVu Sans", sans-serif; }
+  .md.mf-courier { font-family: "Courier New", Courier, "Liberation Mono", monospace; }
+  .md.ms-small { font-size: 13px; } .md.ms-large { font-size: 18px; } .md.ms-huge { font-size: 23px; }
+  .replybox .warn { color: var(--bad); }
   .emoji-pop { position: fixed; z-index: 40; width: 320px; max-width: calc(100vw - 16px); background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(23, 44, 81, .22); padding: 8px 6px 6px; }
   .emoji-pop .search { display: flex; align-items: center; gap: 8px; margin: 0 2px 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--muted); }
   .emoji-pop .search:focus-within { border-color: var(--orange); }
@@ -595,6 +612,31 @@ const known = hex => S.contacts?.[hex];
 const nameOf = hex => hex === S.pubkey ? 'Me' : known(hex) || shortNpub(hex);
 // Where a reply goes: the address (looked up again, with DNSSEC), else the npub
 const targetOf = hex => known(hex) || toNpub(hex);
+// A message for you without your key in it: you were Bcc'd
+const bccMe = m => m.from !== S.pubkey && !m.to.includes(S.pubkey);
+// "to Ana, Bo · cc Carla · bcc Dani": Bcc only on your own, or "bcc me"
+function whoLine(m) {
+  const cc = m.cc || [], nm = p => p === S.pubkey ? 'me' : nameOf(p);
+  const to = m.to.filter(p => p !== m.from && !cc.includes(p)).map(nm);
+  const parts = [];
+  if (to.length) parts.push(`to ${to.join(', ')}`);
+  if (cc.length) parts.push(`cc ${cc.map(nm).join(', ')}`);
+  if (m.bcc?.length) parts.push(`bcc ${m.bcc.map(nm).join(', ')}`);
+  if (bccMe(m)) parts.push('bcc me');
+  return parts.join(' · ') || 'to me';
+}
+// Who a reply goes to. It answers the newest message from someone else (the
+// newest of yours if there's none): Reply, its sender (or, on yours, who it
+// was to); Reply all, everyone it names but you, Cc'd people in Cc. Never
+// whoever was Bcc'd.
+function replyBase(t) { return t.messages.filter(m => m.from !== S.pubkey).at(-1) || t.last; }
+function replyPeople(t, all) {
+  const m = replyBase(t), cc = (m.cc || []).filter(p => p !== S.pubkey);
+  let to = m.from === S.pubkey ? m.to.filter(p => p !== S.pubkey && !cc.includes(p)) : [m.from];
+  if (all && m.from !== S.pubkey) to = [...to, ...m.to.filter(p => p !== S.pubkey && p !== m.from && !cc.includes(p))];
+  if (!to.length) to = [m.from];
+  return {to, cc: all ? cc.filter(p => !to.includes(p)) : [], bccd: all && bccMe(m)};
+}
 // A colour for each first letter, so the same letter always looks the same
 const AV_COLOURS = { A: 0, B: 2, C: 1, D: 4, E: 5, F: 3, G: 2, H: 0, I: 1, J: 5, K: 4, L: 3, M: 1,
   N: 2, O: 0, P: 4, Q: 3, R: 5, S: 1, T: 2, U: 0, V: 4, W: 3, X: 5, Y: 1, Z: 2 };
@@ -1097,8 +1139,20 @@ const FMT = [
   ['emoji', 'Emoji'], ['sign', 'Signature'], ['source', 'Show the Markdown'],
 ];
 const GLYPHS = {bold: '<b>B</b>', italic: '<i>I</i>', strike: '<s>S</s>', sup: 'x<sup>2</sup>'};
-function fmtBar(withSign = true) {
-  return `<div class="fmt" role="toolbar" aria-label="Formatting">${FMT.filter(f => withSign || f[0] !== 'sign').map(f => f === '|' ? '<span class="sep"></span>' :
+// A message's font and text size: names the server knows (cc.go), "" for
+// Ona's own font and the usual size
+const FONTS = [['', 'Default'], ['arial', 'Arial'], ['georgia', 'Georgia'], ['times', 'Times New Roman'], ['verdana', 'Verdana'], ['courier', 'Courier New']];
+const SIZES = [['small', 'Small'], ['', 'Normal'], ['large', 'Large'], ['huge', 'Huge']];
+const lookClass = (font, size) => `${font ? ` mf-${font}` : ''}${size ? ` ms-${size}` : ''}`;
+// Sets the font and size of a message being written (its box from wireFmt)
+function setLook(ta, font = '', size = '') {
+  ta.look = {font, size};
+  if (ta.rich) ta.rich.className = `rich md${lookClass(font, size)}`;
+  for (const sel of ta.lookBar?.querySelectorAll('[data-look]') || []) sel.value = sel.dataset.look === 'font' ? font : size;
+}
+function fmtBar(withSign = true, look = withSign) {
+  const pick = (kind, label, list) => `<select class="fmt-sel" data-look="${kind}" aria-label="${label}" title="${label}">${list.map(([v, name]) => `<option value="${v}"${v === '' ? ' selected' : ''}>${name}</option>`).join('')}</select>`;
+  return `<div class="fmt" role="toolbar" aria-label="Formatting">${look ? `${pick('font', 'Font', FONTS)}${pick('size', 'Text size', SIZES)}<span class="sep"></span>` : ''}${FMT.filter(f => withSign || f[0] !== 'sign').map(f => f === '|' ? '<span class="sep"></span>' :
     `<button type="button" class="icon-btn" data-fmt="${f[0]}" title="${f[1]}${f[2] ? ` (${f[2]})` : ''}" aria-label="${f[1]}"${f[0] === 'source' ? ' aria-pressed="false"' : ''}>${
       GLYPHS[f[0]] ? `<span class="g">${GLYPHS[f[0]]}</span>` : icon('f-' + f[0])}</button>`).join('')}</div>`;
 }
@@ -1470,6 +1524,17 @@ function wireFmt(bar, ta) {
   if (ta.placeholder) ed.dataset.placeholder = ta.placeholder;
   ta.after(ed);
   ta.classList.add('src');
+  ta.rich = ed;
+  ta.lookBar = bar;
+  setLook(ta);
+  bar.onchange = e => {
+    const sel = e.target.closest('[data-look]');
+    if (!sel) return;
+    const look = {...ta.look, [sel.dataset.look]: sel.value};
+    setLook(ta, look.font, look.size);
+    ta.dispatchEvent(new Event('input', {bubbles: true}));
+    ta.focus();
+  };
   const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
   let writing = false;
   const draw = () => {
@@ -3687,7 +3752,7 @@ function draftSaver(id, show) {
       const d = pending;
       pending = null;
       try {
-        if (!d.to.trim() && !d.subject.trim() && !withoutSig(d.text).trim() && !d.files?.length) {
+        if (!d.to.trim() && !d.cc?.trim() && !d.bcc?.trim() && !d.subject.trim() && !withoutSig(d.text).trim() && !d.files?.length) {
           if (id) { const gone = id; id = ''; await api('POST', 'api/inbox/drafts/delete', {draft: gone}); forgetDraft(gone); }
           show('', s);
         } else {
@@ -3725,16 +3790,32 @@ async function openDraft(id) {
   composeSaver = draftSaver(d.id, showCompose);
   V.composeReplyTo = d.replyTo || '';
   $('c-to').value = d.to;
+  $('c-cc').value = d.cc || '';
+  $('c-bcc').value = d.bcc || '';
+  $('c-cc-row').hidden = $('c-bcc-row').hidden = true;
+  showCcLinks();
   $('c-subject').value = d.subject || '';
   $('c-text').value = d.text;
+  setLook($('c-text'), d.font || '', d.fontSize || '');
   composeFiles.set(d.files);
   openCompose();
 }
-const composeNow = () => ({to: $('c-to').value, subject: $('c-subject').value, text: $('c-text').value, replyTo: V.composeReplyTo, files: composeFiles.ids()});
+const composeNow = () => ({to: $('c-to').value, cc: $('c-cc').value, bcc: $('c-bcc').value, subject: $('c-subject').value, text: $('c-text').value,
+  font: $('c-text').look.font, fontSize: $('c-text').look.size, replyTo: V.composeReplyTo, files: composeFiles.ids()});
+// Cc and Bcc show when they have someone or were opened; their links otherwise
+function showCcLinks() {
+  for (const f of ['cc', 'bcc']) {
+    if ($(`c-${f}`).value.trim()) $(`c-${f}-row`).hidden = false;
+    $(`c-${f}-open`).hidden = !$(`c-${f}-row`).hidden;
+  }
+}
 function clearCompose() {
   composeSaver = draftSaver('', showCompose);
   V.composeReplyTo = '';
-  $('c-to').value = $('c-subject').value = $('c-text').value = '';
+  $('c-to').value = $('c-cc').value = $('c-bcc').value = $('c-subject').value = $('c-text').value = '';
+  $('c-cc-row').hidden = $('c-bcc-row').hidden = true;
+  showCcLinks();
+  setLook($('c-text'));
   $('c-saved').textContent = $('c-result').textContent = '';
   composeFiles.set([]);
 }
@@ -3860,10 +3941,12 @@ async function unblock(keys) {
 function forward(m, list) {
   composeSaver.flush();
   clearCompose();
-  const to = m.to.filter(p => p !== m.from).map(p => p === S.pubkey ? 'me' : nameOf(p)).join(', ') || 'me';
+  const nm = p => p === S.pubkey ? 'me' : nameOf(p);
+  const to = m.to.filter(p => p !== m.from && !(m.cc || []).includes(p)).map(nm).join(', ') || 'me';
+  const cc = (m.cc || []).map(nm).join(', ');
   const subject = bareSubject(m.subject) || threads().find(t => t.messages.includes(m))?.subject || '';
   $('c-subject').value = subject ? `Fwd: ${subject}` : '';
-  $('c-text').value = `\n\n---------- Forwarded message ----------\nFrom: ${m.from === S.pubkey ? (S.address || 'me') : targetOf(m.from)}\nDate: ${when(m.createdAt, true)}\nSubject: ${subject || '(no subject)'}\nTo: ${to}\n\n${m.content}`;
+  $('c-text').value = `\n\n---------- Forwarded message ----------\nFrom: ${m.from === S.pubkey ? (S.address || 'me') : targetOf(m.from)}\nDate: ${when(m.createdAt, true)}\nSubject: ${subject || '(no subject)'}\nTo: ${to}${cc ? `\nCc: ${cc}` : ''}\n\n${m.content}`;
   composeFiles.forward(filesOf(m, list));
   openCompose();
   $('c-to').focus();
@@ -4101,7 +4184,9 @@ function buildApp() {
     <h2>New message</h2>
     <div class="notice" id="c-gate" hidden>Ona sends only from your Handshake name. <a href="#" data-do="address">Add your address</a> to send; until then, what you write is kept as a draft.</div>
     <form id="compose-form">
-      <div class="field"><label for="c-to">To</label><input id="c-to" autocomplete="off" spellcheck="false" placeholder="hola@galetaire"></div>
+      <div class="field"><label for="c-to">To</label><input id="c-to" autocomplete="off" spellcheck="false" placeholder="hola@galetaire"><span class="cc-open"><button type="button" class="link" id="c-cc-open" title="Add people everyone sees">Cc</button><button type="button" class="link" id="c-bcc-open" title="Add people nobody else sees">Bcc</button></span></div>
+      <div class="field" id="c-cc-row" hidden><label for="c-cc">Cc</label><input id="c-cc" autocomplete="off" spellcheck="false"></div>
+      <div class="field" id="c-bcc-row" hidden><label for="c-bcc" title="Nobody else sees who's here">Bcc</label><input id="c-bcc" autocomplete="off" spellcheck="false"></div>
       <div class="hint">Handshake addresses, separated by commas.</div>
       <div class="field"><label for="c-subject">Subject</label><input id="c-subject" autocomplete="off"></div>
       ${fmtBar()}<textarea id="c-text" aria-label="Message"></textarea>
@@ -4120,10 +4205,11 @@ function buildApp() {
   $('q').onkeydown = e => { if (e.key === 'Escape') { $('q').value = ''; setQuery(''); } };
   themeToggle($('theme'));
   $('write').onclick = () => openCompose();
-  for (const id of ['c-to', 'c-subject', 'c-text']) $(id).oninput = () => composeSaver.changed(composeNow());
+  for (const id of ['c-to', 'c-cc', 'c-bcc', 'c-subject', 'c-text']) $(id).oninput = () => composeSaver.changed(composeNow());
   wireFmt($('compose').querySelector('.fmt'), $('c-text'));
   composeFiles = attacher($('c-files'), () => composeSaver.changed(composeNow()));
-  suggester($('c-to'));
+  for (const id of ['c-to', 'c-cc', 'c-bcc']) suggester($(id));
+  for (const f of ['cc', 'bcc']) $(`c-${f}-open`).onclick = () => { $(`c-${f}-row`).hidden = false; showCcLinks(); $(`c-${f}`).focus(); };
   wireAttach($('c-attach'), $('c-file'), $('compose'), composeFiles);
   // Going back keeps the draft; the bin deletes it
   $('compose-close').onclick = leaveCompose;
@@ -4414,7 +4500,7 @@ function renderReading(all) {
       <div class="read-head"><h2 id="r-title"></h2></div>
       <div id="r-request"></div>
       <div class="mails" id="mail-top"></div>
-      <div class="replybox"><div class="reply-actions" id="reply-actions"><button class="plain" id="reply-open">${icon('reply')} ${t.people.filter(p => p !== S.pubkey).length > 1 ? 'Reply all' : 'Reply'}</button>
+      <div class="replybox"><div class="reply-actions" id="reply-actions"><button class="plain" id="reply-open" title="Reply (r)">${icon('reply')} Reply</button><button class="plain" id="reply-all" title="Reply all (a)">${icon('reply')} Reply all</button>
         <button class="plain" id="forward-open" title="Forward (f)">${icon('forward')} Forward</button>
         <button class="plain" id="new-topic" title="Write to the same people about something else">${icon('write')} New subject</button></div>
         <form class="card" id="reply" hidden><div class="to" id="reply-to"></div>${fmtBar()}<textarea id="reply-text" aria-label="Reply"></textarea>
@@ -4427,12 +4513,24 @@ function renderReading(all) {
     read.querySelector('.replybox').hidden = V.folder === 'unverified';
     const showForm = on => { $('reply').hidden = !on; $('reply-actions').hidden = on; };
     wireFmt($('reply').querySelector('.fmt'), $('reply-text'));
-    $('reply-open').onclick = () => {
+    // Who it goes to, as addresses, fixed when the reply is opened
+    let who = null;
+    const openReply = all => {
+      const cur = threads().find(x => x.key === t.key) || t;
+      const p = replyPeople(cur, all);
+      who = {to: p.to.map(targetOf).join(', '), cc: p.cc.map(targetOf).join(', '), bccd: p.bccd};
       showForm(true);
       if (!replySaver.id) addSignature($('reply-text'));
       $('reply-text').focus();
       const at = $('reply-text').selectionStart;
       $('reply-text').setSelectionRange(at, at);
+      replyLine();
+    };
+    $('reply-open').onclick = () => openReply(false);
+    $('reply-all').onclick = () => openReply(true);
+    const replyLine = () => {
+      if (!who) return;
+      $('reply-to').innerHTML = `To ${esc(who.to)}${who.cc ? ` · Cc ${esc(who.cc)}` : ''}${who.bccd ? `<br><span class="warn">You were Bcc'd: replying to all lets everyone see that you got this.</span>` : ''}`;
     };
     // A reply drafted before opens again where it was left
     replySaver.flush();
@@ -4440,16 +4538,26 @@ function renderReading(all) {
     replySaver = draftSaver(saved?.id || '', showReply);
     const replyNow = () => {
       const cur = threads().find(x => x.key === t.key);
-      return {to: cur.people.map(targetOf).join(', '), subject: cur.subject ? `Re: ${cur.subject}` : '', text: $('reply-text').value, replyTo: (partOf(cur.last) || cur.last).id, files: replyFiles.ids()};
+      if (!who) { const p = replyPeople(cur, true); who = {to: p.to.map(targetOf).join(', '), cc: p.cc.map(targetOf).join(', '), bccd: p.bccd}; }
+      return {to: who.to, cc: who.cc, subject: cur.subject ? `Re: ${cur.subject}` : '', text: $('reply-text').value,
+        font: $('reply-text').look.font, fontSize: $('reply-text').look.size, replyTo: (partOf(cur.last) || cur.last).id, files: replyFiles.ids()};
     };
     replyFiles = attacher($('reply-files'), () => replySaver.changed(replyNow()));
     wireAttach($('reply-attach'), $('reply-file'), $('reply'), replyFiles);
-    if (saved) { $('reply-text').value = saved.text; replyFiles.set(saved.files); showForm(true); }
+    if (saved) {
+      who = {to: saved.to, cc: saved.cc || '', bccd: false};
+      $('reply-text').value = saved.text;
+      setLook($('reply-text'), saved.font || '', saved.fontSize || '');
+      replyFiles.set(saved.files);
+      showForm(true);
+      replyLine();
+    }
     $('reply-text').oninput = () => replySaver.changed(replyNow());
     $('reply-cancel').onclick = async () => {
       const saver = replySaver;
       showForm(false);
       $('reply-text').value = '';
+      setLook($('reply-text'));
       replyFiles.set([]);
       $('reply-result').innerHTML = '<span class="saved" id="reply-saved" role="status"></span>';
       replySaver = draftSaver('', showReply);
@@ -4472,6 +4580,7 @@ function renderReading(all) {
         replySaver = draftSaver('', showReply);
         showForm(false);
         $('reply-text').value = '';
+        setLook($('reply-text'));
         replyFiles.set([]);
         $('reply-result').innerHTML = '<span class="saved" id="reply-saved" role="status"></span>';
         render();
@@ -4509,7 +4618,9 @@ function renderReading(all) {
       if ($('req-unblock')) $('req-unblock').onclick = () => { const c = current(); if (c) unblock(strangers(c.t).filter(k => S.blocked?.[k])); };
     }
   }
-  $('reply-to').textContent = `To ${t.people.map(nameOf).join(', ')}`;
+  // Reply all when there's more than the one person to answer
+  const everyone = replyPeople(t, true);
+  $('reply-all').hidden = everyone.to.length + everyone.cc.length < 2;
   // Pictures show themselves only from people you know (not Requests, not
   // blocked senders, wherever they are): the rest wait for a click, as in mail
   const auto = strangers(t).every(k => S.known?.[k] && !S.blocked?.[k]);
@@ -4517,7 +4628,6 @@ function renderReading(all) {
   const canReact = V.folder !== 'trash' && V.folder !== 'unverified' && !isRequest(t);
   const cards = mailsOf(list).map((m, i, mails) => {
     const mine = m.from === S.pubkey;
-    const to = m.to.filter(p => p !== m.from).map(p => p === S.pubkey ? 'me' : nameOf(p)).join(', ') || 'me';
     // A reply that renamed the subject stays here, under its new subject
     const own = bareSubject(m.subject);
     const changed = own && own.toLowerCase() !== t.subject.toLowerCase() ? `<div class="new-subject">${esc(own)}</div>` : '';
@@ -4527,8 +4637,8 @@ function renderReading(all) {
     return `<article class="mail${mine ? ' mine' : ''}"><header>${avatar(m.from)}
         <span class="from" title="${esc(toNpub(m.from))}">${esc(mine ? 'Me' : nameOf(m.from))}</span>
         <span class="date">${esc(when(m.createdAt, true))}</span>
-        <span class="to">to ${esc(to)}</span></header>${changed}
-      ${m.content ? `<div class="body md">${withEmoji(md(m.content), m.emoji)}</div>` : ''}${files.length ? `<div class="files">${files.map(x => fileCard(x, auto)).join('')}</div>` : ''}${check}${reactionsOf(m, canReact)}</article>`;
+        <span class="to">${esc(whoLine(m))}</span></header>${changed}
+      ${m.content ? `<div class="body md${lookClass(m.font, m.fontSize)}">${withEmoji(md(m.content), m.emoji)}</div>` : ''}${files.length ? `<div class="files">${files.map(x => fileCard(x, auto)).join('')}</div>` : ''}${check}${reactionsOf(m, canReact)}</article>`;
   });
   // Newest first: the newest on top with the reply under it, then the rest
   const top = cards.at(-1) || '';
@@ -4763,7 +4873,9 @@ document.addEventListener('keydown', e => {
   if (e.key === 'u' || e.key === 'Escape') return run(closeThread);
   if (e.key === 'r' && $('reply-open') && !$('reply-actions').hidden) return run(() => $('reply-open').click());
   const act = actionsFor(c.t, c.list).find(a => a.key === e.key);
-  if (act) run(act.run);
+  if (act) return run(act.run);
+  // a: Reply all (Accept takes it in Requests)
+  if (e.key === 'a' && $('reply-all') && !$('reply-all').hidden && !$('reply-actions').hidden) run(() => $('reply-all').click());
 });
 
 // A phone's keyboard takes half the screen: keep the reply's buttons in view

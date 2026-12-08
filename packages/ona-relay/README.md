@@ -108,6 +108,16 @@ never your key) and reconnects after a restart. Then:
   folders and the rest of the inbox's state, encrypted to you on your relay,
   so the phone and the Umbrel share it. Ona shows a signature greyed under a
   line, other people's too.
+- **Cc and Bcc.** As in email: Cc'd people are recipients everyone sees,
+  marked in the message's `p` tags (`["p", <key>, <relay>, "cc"]`), and
+  Bcc'd people get the same message without being named in it; who you
+  Bcc'd is kept in your synced state, so only you see it. Reply answers the
+  sender and Reply all everyone named; replying to all when you were Bcc'd
+  warns first.
+- **Font and size.** The writer can set a message's font (Arial, Georgia,
+  Times New Roman, Verdana or Courier New, or Ona's own) and text size,
+  carried in its `font` and `font-size` tags: Ona shows them, other apps
+  show the plain text.
 - **Drafts.** New messages and replies save themselves two seconds after you
   stop typing, and are deleted once sent. Each is a NIP-37 draft wrap (kind
   31234): the unsigned message, NIP-44 encrypted to yourself through Clau,

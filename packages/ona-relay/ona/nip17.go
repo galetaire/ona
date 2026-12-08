@@ -30,17 +30,21 @@ func randomPast() nostr.Timestamp {
 type Recipient struct {
 	PubKey string
 	Relay  string // a hint for replies, optional
+	Cc     bool   // marked as Cc'd (cc.go)
 }
 
 // NewRumor is the unsigned kind 14 event.
 func NewRumor(sender string, to []Recipient, text, subject, replyTo string) nostr.Event {
 	tags := nostr.Tags{}
 	for _, r := range to {
-		if r.Relay != "" {
-			tags = append(tags, nostr.Tag{"p", r.PubKey, r.Relay})
-		} else {
-			tags = append(tags, nostr.Tag{"p", r.PubKey})
+		tag := nostr.Tag{"p", r.PubKey}
+		if r.Relay != "" || r.Cc {
+			tag = append(tag, r.Relay)
 		}
+		if r.Cc {
+			tag = append(tag, ccMarker)
+		}
+		tags = append(tags, tag)
 	}
 	if replyTo != "" {
 		tags = append(tags, nostr.Tag{"e", replyTo})

@@ -133,6 +133,7 @@ func (in *Inbox) purgeTrash(ctx context.Context, cutoff time.Time) (int, error) 
 		}
 		delete(in.localWraps, id)
 		delete(in.messages, id)
+		delete(in.state.Bcc, id)
 		n++
 	}
 	var err error

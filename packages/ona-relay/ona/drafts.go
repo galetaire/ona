@@ -31,7 +31,9 @@ const (
 	// The longest draft text, as for a message
 	maxDraftText = 64 * 1024
 	// The raw To line, kept so addresses survive until they're looked up
-	tagDraftTo = "ona-to"
+	tagDraftTo  = "ona-to"
+	tagDraftCc  = "ona-cc"
+	tagDraftBcc = "ona-bcc"
 )
 
 var draftIDRE = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
@@ -39,7 +41,11 @@ var draftIDRE = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
 type Draft struct {
 	ID        string `json:"id"`
 	To        string `json:"to"`
+	Cc        string `json:"cc,omitempty"`
+	Bcc       string `json:"bcc,omitempty"`
 	Subject   string `json:"subject,omitempty"`
+	Font      string `json:"font,omitempty"`
+	FontSize  string `json:"fontSize,omitempty"`
 	Text      string `json:"text"`
 	ReplyTo   string `json:"replyTo,omitempty"`
 	UpdatedAt int64  `json:"updatedAt"`
@@ -49,7 +55,7 @@ type Draft struct {
 }
 
 func (d Draft) empty() bool {
-	return strings.TrimSpace(d.To) == "" && strings.TrimSpace(d.Subject) == "" && strings.TrimSpace(d.Text) == "" && len(d.Files) == 0
+	return strings.TrimSpace(d.To) == "" && strings.TrimSpace(d.Cc) == "" && strings.TrimSpace(d.Bcc) == "" && strings.TrimSpace(d.Subject) == "" && strings.TrimSpace(d.Text) == "" && len(d.Files) == 0
 }
 
 // draftTime: a created_at later than the draft's last one, so the store
@@ -87,6 +93,9 @@ func (in *Inbox) SaveDraft(ctx context.Context, d Draft) (Draft, error) {
 	if d.ReplyTo != "" && !hexKeyRE.MatchString(d.ReplyTo) {
 		return Draft{}, errors.New("replyTo isn't a message id")
 	}
+	if err := checkStyle(d.Font, d.FontSize); err != nil {
+		return Draft{}, err
+	}
 	// Attachments that are still here (an upload lost to a restart is dropped)
 	var files []Attachment
 	in.mu.Lock()
@@ -109,9 +118,17 @@ func (in *Inbox) SaveDraft(ctx context.Context, d Draft) (Draft, error) {
 			msg.Tags = append(msg.Tags, nostr.Tag{"p", key})
 		}
 	}
+	// Cc and Bcc as written; only To's keys are p tags, as in the message
+	if d.Cc != "" {
+		msg.Tags = append(msg.Tags, nostr.Tag{tagDraftCc, d.Cc})
+	}
+	if d.Bcc != "" {
+		msg.Tags = append(msg.Tags, nostr.Tag{tagDraftBcc, d.Bcc})
+	}
 	if s := strings.TrimSpace(d.Subject); s != "" {
 		msg.Tags = append(msg.Tags, nostr.Tag{"subject", s})
 	}
+	msg = withStyle(msg, d.Font, d.FontSize)
 	if d.ReplyTo != "" {
 		msg.Tags = append(msg.Tags, nostr.Tag{"e", d.ReplyTo})
 	}
@@ -262,6 +279,18 @@ func openDraft(ctx context.Context, signer Signer, ev nostr.Event) (Draft, bool)
 		switch tag[0] {
 		case tagDraftTo:
 			d.To = tag[1]
+		case tagDraftCc:
+			d.Cc = tag[1]
+		case tagDraftBcc:
+			d.Bcc = tag[1]
+		case fontTag:
+			if messageFonts[tag[1]] {
+				d.Font = tag[1]
+			}
+		case fontSizeTag:
+			if messageFontSizes[tag[1]] {
+				d.FontSize = tag[1]
+			}
 		case "subject":
 			d.Subject = tag[1]
 		case "e":

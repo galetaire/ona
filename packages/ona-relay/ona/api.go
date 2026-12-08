@@ -206,7 +206,7 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, in.Status())
 	case "POST /api/inbox/drafts":
-		d, err := in.SaveDraft(r.Context(), Draft{ID: body.Draft, To: body.To, Subject: body.Subject, Text: body.Text, ReplyTo: body.ReplyTo, Files: attachments(body.Files)})
+		d, err := in.SaveDraft(r.Context(), Draft{ID: body.Draft, To: body.To, Cc: body.Cc, Bcc: body.Bcc, Subject: body.Subject, Font: body.Font, FontSize: body.FontSize, Text: body.Text, ReplyTo: body.ReplyTo, Files: attachments(body.Files)})
 		if err != nil {
 			fail(err)
 			return
