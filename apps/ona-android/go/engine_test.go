@@ -109,15 +109,19 @@ func TestEngine(t *testing.T) {
 	if code, body, _ := call("GET", "/", "", "Cookie", strings.Split(cookie, ";")[0]); code != 200 || !strings.Contains(body, "<title>Ona</title>") {
 		t.Errorf("the page with the cookie: %d", code)
 	}
-	if code, body, _ := call("GET", "/setup", "", auth...); code != 200 || !strings.Contains(body, "Your relay") {
+	if code, body, _ := call("GET", "/setup", "", auth...); code != 200 || !strings.Contains(body, "Your relay") || !strings.Contains(body, "Your name") {
 		t.Errorf("settings: %d", code)
 	}
 	if code, _, _ := call("GET", "/api/phone", "", "X-Ona-Token", token); code != http.StatusForbidden {
 		t.Errorf("the phone API without X-Ona: %d", code)
 	}
 
-	// Setting your address finds your relay: the Ona one, not the first
-	if code, body, _ := call("PUT", "/api/inbox/address", `{"address":"mine"}`, auth...); code != 200 {
+	// Setting your address finds your relay: the Ona one, not the first.
+	// Settings sets it as the brief answer, without the mail.
+	if _, body, _ := call("GET", "/api/inbox/address", "", auth...); !strings.Contains(body, `"connected":true`) || strings.Contains(body, `"address"`) {
+		t.Fatalf("your name before the address: %s", body)
+	}
+	if code, body, _ := call("PUT", "/api/inbox/address?brief", `{"address":"mine"}`, auth...); code != 200 || !strings.Contains(body, `"address":"mine","addressOk":true`) || strings.Contains(body, `"messages"`) {
 		t.Fatalf("address: %d %s", code, body)
 	}
 	_, body, _ := call("GET", "/api/phone", "", auth...)

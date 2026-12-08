@@ -56,6 +56,14 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
   .links a { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 9px 18px; color: var(--ink); background: var(--sheet); font-weight: 650; text-decoration: none; }
   svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+  /* Your name: the address, whether it works, and a field to change it */
+  .name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 8px; }
+  .name .addr { font-size: 19px; font-weight: 650; overflow-wrap: anywhere; }
+  .state { font-size: 13px; font-weight: 650; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .state.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+  .state.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 13%, transparent); }
+  .state.wait { color: var(--muted); background: color-mix(in srgb, var(--muted) 13%, transparent); }
+  code { font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; }
 </style>
 </head>
 <body>
@@ -71,6 +79,15 @@ document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (m
       <a href="./#signature"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c2.5 0 3.5-7 6-7 2 0 .5 6 3 6 2 0 2-3 4-3 1.5 0 2 2 5 2"/><path d="M3 21h18"/></svg>Signature</a>
       <a href="./#picture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6a7 7 0 0 1 12.4 0"/></svg>Picture</a>
     </div>
+  </section>
+  <section id="namePart" hidden>
+    <h2>Your name</h2>
+    <div id="nameNow"></div>
+    <form id="nameForm">
+      <input id="nameInput" autocapitalize="off" placeholder="Such as hola@galetaire" autocomplete="off" spellcheck="false" aria-label="Your name">
+      <button class="act" id="nameSave" type="submit">Save</button>
+    </form>
+    <div class="msg" id="nameMsg" role="status"></div>
   </section>
   <section id="pubPart" hidden>
     <h2>Your public key</h2>
@@ -179,7 +196,42 @@ function show(s) {
   $('npub').textContent = s.npub || '';
   $('hexKey').textContent = s.pubkey || '';
   if (s.signer !== 'key') hideKey();
+  loadName();
 }
+// Your name: the Handshake name your key goes by. Ona checks, from the
+// chain, that its _nostr record names your key.
+let me = null, filled = ''; // filled: what Ona last put in the field
+function showName(n) {
+  me = n;
+  $('namePart').hidden = !n.connected;
+  if (!n.connected) return;
+  const state = !n.address ? null
+    : n.addressOk === true ? ['ok', '✓ Works'] : n.addressOk === false ? ['bad', '✕ Needs fixing'] : ['wait', 'Not checked yet'];
+  const why = !n.address ? 'Ona sends only from a Handshake name whose <code>_nostr</code> record has your key. Add yours here.'
+    : n.addressOk === true ? 'Its <code>_nostr</code> record has your key, so Ona sends from it. To change it, type another name.'
+    : n.addressOk === false ? `${esc(n.addressReason || "Its record doesn't name your key.")} Ona won't send from it until that's fixed: fix the record, or change the name here.`
+    : 'Ona checks its record on the next refresh of the inbox.';
+  $('nameNow').innerHTML = `<div class="name"><span class="addr">${esc(n.address || 'No name yet')}</span>${state ? `<span class="state ${state[0]}">${state[1]}</span>` : ''}</div><p>${why}</p>`;
+  // Only when you aren't typing in it
+  const input = $('nameInput');
+  if (document.activeElement !== input && input.value === filled) input.value = filled = n.address || '';
+}
+async function loadName() { try { showName(await api('GET', 'api/inbox/address')); } catch (e) { say('nameMsg', e.message, true); } }
+$('nameForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const address = $('nameInput').value.trim();
+  if (!address && !confirm(`Remove ${me?.address || 'your name'}? Ona won't send until you add a name again.`)) return;
+  say('nameMsg', address ? `Checking ${address} on the Handshake chain…` : 'Removing…');
+  $('nameSave').disabled = true;
+  try {
+    const n = await api('PUT', 'api/inbox/address?brief', { address });
+    $('nameInput').value = filled = n.address || '';
+    showName(n);
+    say('nameMsg', n.address ? `Saved. Ona sends as ${n.address}.` : 'Name removed.');
+    load(); // Ona may have found your relay from it
+  } catch (e) { say('nameMsg', e.message, true); }
+  $('nameSave').disabled = false;
+};
 // Your secret key, shown so you can keep a copy. While it's on the screen,
 // Android keeps it out of screenshots and the recent apps.
 const secretShown = on => { try { window.OnaSecret?.protect(on); } catch (e) {} };

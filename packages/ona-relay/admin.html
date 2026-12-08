@@ -198,7 +198,7 @@ themeToggle(document.getElementById('theme'));
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 let loaded = false;
-let me = null, lastStatus = null;
+let me = null, lastStatus = null, filled = ''; // filled: what Ona last put in the name field
 
 function render(s) {
   lastStatus = s;
@@ -224,7 +224,6 @@ function render(s) {
 // Your name: the Handshake name the key you signed in with goes by. The
 // inbox keeps it; Ona checks its _nostr record names your key.
 function renderName(n) {
-  const was = me?.address;
   me = n;
   if (!n.connected) {
     $('name-now').innerHTML = '<p class="muted">Sign in to <a href="./">the inbox</a> to see the Handshake name your key goes by.</p>';
@@ -242,7 +241,7 @@ function renderName(n) {
     $('name-form').hidden = false;
     // Only when you aren't typing in it
     const input = $('name-input');
-    if (document.activeElement !== input && (input.value === '' || input.value === (was || ''))) input.value = n.address || '';
+    if (document.activeElement !== input && input.value === filled) input.value = filled = n.address || '';
   }
   if (lastStatus) render(lastStatus);
 }
@@ -269,7 +268,7 @@ $('name-form').addEventListener('submit', async event => {
     });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || 'Not saved.');
-    $('name-input').value = body.address || '';
+    $('name-input').value = filled = body.address || '';
     renderName(body);
     msg.className = 'msg ok';
     msg.textContent = body.address ? `Saved. Ona sends as ${body.address}.` : 'Name removed.';

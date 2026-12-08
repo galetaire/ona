@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.46"
+version: "0.2.47"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,8 +33,8 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Settings shows your name: the Handshake name the key you signed in with
-  goes by, whether its record still has your key, and a field to change it.
+  Your name in Settings is on Android too. On the Umbrel, the name field
+  now follows a sign-out and a new sign-in without a reload.
 
 dependencies: []
 path: ""
