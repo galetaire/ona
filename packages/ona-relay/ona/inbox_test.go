@@ -1312,7 +1312,11 @@ func TestCheck(t *testing.T) {
 	}
 	r := in.Check(ctx)
 	got := steps(r)
-	if !r.OK || got["Clau"].Status != "ok" || got["Owner key"].Status != "ok" || got["Your address"].Status != "ok" || got["Inbox relays"].Status != "ok" || got[public.url].Status != "ok" {
+	// A key signed with here, as the Umbrel does with your secret key
+	if s := got["Signing"]; s.Status != "ok" || !strings.Contains(s.Detail, "your secret key, kept on this Umbrel") {
+		t.Fatalf("signing: %+v", s)
+	}
+	if !r.OK || got["Owner key"].Status != "ok" || got["Your address"].Status != "ok" || got["Inbox relays"].Status != "ok" || got[public.url].Status != "ok" {
 		t.Fatalf("all set: %+v", r)
 	}
 	// Reached, but on 127.0.0.1: only this network can deliver

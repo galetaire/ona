@@ -4133,7 +4133,11 @@ function renderWelcome() {
         <div class="row"><span class="result" id="key-msg"></span><button class="plain" id="key-use">Use this key</button></div></form></div>
     <div class="other"><h2>New to Nostr? Create your keys</h2>
       <p>Ona makes a key pair on this phone: a public key (npub) that people write to, and a secret key (nsec) that signs as you. Nobody else gets a copy.</p>
-      <div class="row"><span class="result" id="new-msg"></span><button class="plain" id="new-key" type="button">Create your keys</button></div></div>` : ''}
+      <div class="row"><span class="result" id="new-msg"></span><button class="plain" id="new-key" type="button">Create your keys</button></div></div>`
+    : `<div class="other"><h2>Or your secret key</h2>
+      <p>Paste your nsec and Ona keeps it on this Umbrel, in its own data folder. It's the simplest way, but anyone who can read the Umbrel's disk or its backups could use your key; Clau keeps it apart. Signing out in Settings forgets it.</p>
+      <form id="key-form"><input id="nsec" type="password" placeholder="nsec1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Secret key (nsec)">
+        <div class="row"><span class="result" id="key-msg"></span><button class="plain" id="key-use">Use this key</button></div></form></div>`}
   </div></div>`;
   $('link').value = draft;
   if (ANDROID) $('amber').onclick = async () => {
@@ -4147,10 +4151,10 @@ function renderWelcome() {
     try { newKeys = await api('POST', 'api/phone/key/new'); V.reconnect = false; built = ''; render(); }
     catch (err) { $('new-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('new-key').disabled = false; }
   };
-  if (ANDROID) $('key-form').onsubmit = async e => {
+  $('key-form').onsubmit = async e => {
     e.preventDefault();
     $('key-use').disabled = true;
-    try { await api('POST', 'api/phone/key', {nsec: $('nsec').value}); $('nsec').value = ''; S = await api('GET', 'api/inbox'); V.reconnect = false; built = ''; render(); }
+    try { await api('POST', ANDROID ? 'api/phone/key' : 'api/inbox/key', {nsec: $('nsec').value}); $('nsec').value = ''; S = await api('GET', 'api/inbox'); V.reconnect = false; built = ''; render(); }
     catch (err) { $('key-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('key-use').disabled = false; }
   };
   if (again) $('reconnect-back').onclick = () => { V.reconnect = V.reconnectSent = false; built = ''; render(); };

@@ -17,7 +17,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/galetaire/ona/packages/ona-relay/ona"
@@ -31,31 +30,7 @@ type keySigner struct{ ona.Signer }
 func keyPath(dataDir string) string { return filepath.Join(dataDir, "key.bin") }
 
 // parseSecretKey reads an nsec, or 64 hex characters, as a hex secret key.
-func parseSecretKey(value string) (string, error) {
-	value = strings.TrimSpace(value)
-	switch {
-	case value == "":
-		return "", errors.New("paste your secret key (nsec) first")
-	case strings.HasPrefix(value, "npub"):
-		return "", errors.New("that's your public key (npub): Ona needs the secret one, which starts with nsec")
-	case strings.HasPrefix(value, "ncryptsec"):
-		return "", errors.New("that key is encrypted with a password (ncryptsec): paste the nsec itself")
-	case strings.HasPrefix(value, "nsec"):
-		prefix, data, err := nip19.Decode(value)
-		if err != nil || prefix != "nsec" {
-			return "", errors.New("that isn't a valid nsec: check it was copied whole")
-		}
-		value = data.(string)
-	}
-	value = strings.ToLower(value)
-	if !nostr.IsValid32ByteHex(value) {
-		return "", errors.New("a secret key is an nsec, or 64 hex characters")
-	}
-	if _, err := nostr.GetPublicKey(value); err != nil {
-		return "", errors.New("that secret key isn't usable")
-	}
-	return value, nil
-}
+func parseSecretKey(value string) (string, error) { return ona.ParseSecretKey(value) }
 
 func newKeySigner(sk string) (*keySigner, error) {
 	s, err := ona.TestKeySigner(sk) // a local key; sk is checked already

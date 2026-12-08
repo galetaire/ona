@@ -197,3 +197,29 @@ func TestDraftDeletedWhileSaving(t *testing.T) {
 		t.Fatalf("%d drafts listed after discarding", n)
 	}
 }
+
+// Connecting Clau with a new link tells whoever asked (the Umbrel, which
+// then forgets a secret key it kept).
+func TestOnClauConnected(t *testing.T) {
+	user := newKey()
+	relayURL := startRelay(t, user.pk)
+	startFakeClau(t, relayURL, user, "s3cret")
+	here := startOna(t, 0, user.pk)
+	in, err := NewInbox(t.TempDir(), mapLookup(nil), here.home(), here.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := make(chan struct{}, 1)
+	in.OnClauConnected(func() { called <- struct{}{} })
+	if err := in.Connect("bunker://" + user.pk + "?relay=" + relayURL + "&secret=s3cret"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-called:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("not told; status: %+v", in.Status().ConnectErr)
+	}
+	if s := in.Signer(); s == nil || s.PublicKey() != user.pk {
+		t.Fatal("not signing with Clau")
+	}
+}

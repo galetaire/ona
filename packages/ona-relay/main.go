@@ -86,6 +86,10 @@ func main() {
 		inbox.UseTestKey(signer)
 		npub, _ := nip19.EncodePublicKey(signer.PublicKey())
 		log.Printf("Signing with the test key in ONA_NSEC (%s), not Clau. Use it for testing only.", npub)
+	} else if signer, err := loadKey(dataDir); err != nil {
+		log.Printf("The secret key kept here couldn't be used: %v", err)
+	} else if signer != nil {
+		inbox.UseSigner(signer)
 	} else if signer, err := ona.SavedBunker(dataDir, nil); err != nil {
 		log.Printf("The saved Clau session couldn't be used: %v", err)
 	} else if signer != nil {
@@ -101,7 +105,14 @@ func main() {
 		hostPort: env("ONA_HOST_PORT", "4848"),
 		restart:  exitForRestart,
 		inbox:    inbox,
+		dataDir:  dataDir,
 	}
+	// Connecting Clau replaces your secret key: it isn't kept any more
+	inbox.OnClauConnected(func() {
+		if err := forgetKey(dataDir); err != nil {
+			log.Printf("Forgetting the secret key kept here: %v", err)
+		}
+	})
 
 	listen, adminListen := env("ONA_LISTEN", ":4848"), env("ONA_ADMIN_LISTEN", ":3000")
 	url := cur.RelayURL

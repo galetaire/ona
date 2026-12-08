@@ -153,6 +153,13 @@ function themeToggle(button) {
     </form>
   </section>
 
+  <section aria-labelledby="signing-h">
+    <h2 id="signing-h">Signing in</h2>
+    <p id="signing-now" class="muted">Loading…</p>
+    <button type="button" id="sign-out" hidden>Sign out</button>
+    <div class="msg" id="sign-out-msg" role="status"></div>
+  </section>
+
 </div>
 
 <div class="tab" id="tab-signature" hidden>
@@ -402,9 +409,47 @@ addEventListener('message', e => {
   for (const f of document.querySelectorAll('iframe.editor')) if (f.contentWindow === e.source) f.style.height = `${e.data.onaFrame}px`;
 });
 
+// How the inbox signs, and signing out
+let signsWith = null;
+async function loadSigning() {
+  const res = await fetch('api/inbox/signing', {headers: {'X-Ona': '1'}, cache: 'no-store'});
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || `Error ${res.status}`);
+  signsWith = body.with;
+  const who = body.npub ? ` as <span class="mono">${esc(body.npub)}</span>` : '';
+  $('signing-now').innerHTML = {
+    clau: `Ona signs with Clau${who}. Your key stays in Clau.`,
+    key: `Ona signs with your secret key${who}, kept on this Umbrel in Ona's data folder. Signing out forgets it here; keep your own copy.`,
+    test: `Ona signs with the test key in ONA_NSEC${who}. Remove it and restart to sign in otherwise.`,
+  }[body.with] || 'Not signed in: open the inbox to connect Clau or use your secret key.';
+  $('sign-out').hidden = body.with !== 'clau' && body.with !== 'key';
+}
+$('sign-out').addEventListener('click', async () => {
+  const what = signsWith === 'key'
+    ? 'Sign out? Ona forgets your secret key on this Umbrel, so you need your own copy of it (or Clau) to sign in again. Your mail stays on your relay.'
+    : 'Sign out? Ona forgets its link to Clau, so you need a new bunker link (or your secret key) to sign in again. Your mail stays on your relay.';
+  if (!confirm(what)) return;
+  const msg = $('sign-out-msg');
+  msg.className = 'msg'; msg.textContent = 'Signing out…';
+  $('sign-out').disabled = true;
+  try {
+    const res = await fetch('api/inbox/disconnect', {method: 'POST', headers: {'X-Ona': '1', 'Content-Type': 'application/json'}, body: '{}'});
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Not signed out.');
+    msg.className = 'msg ok'; msg.textContent = 'Signed out.';
+    await loadSigning();
+    loadName().catch(() => {});
+  } catch (e) {
+    msg.className = 'msg bad'; msg.textContent = e.message;
+  } finally {
+    $('sign-out').disabled = false;
+  }
+});
+
 load().catch(e => { $('owners').innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; });
 loadName().catch(e => { $('name-now').innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; });
-setInterval(() => { load().catch(() => {}); loadName().catch(() => {}); }, 15000);
+loadSigning().catch(e => { $('signing-now').textContent = e.message; });
+setInterval(() => { load().catch(() => {}); loadName().catch(() => {}); loadSigning().catch(() => {}); }, 15000);
 </script>
 </body>
 </html>

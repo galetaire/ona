@@ -168,50 +168,53 @@ type Inbox struct {
 	// syncs the chain's headers itself when it starts)
 	HandshakeSynced func() bool
 
-	current      atomic.Value // signerBox: the signer, for Signer
-	mu           sync.Mutex
-	signer       Signer
-	testKey      bool // signer is ONA_NSEC, not Clau
-	state        inboxState
-	connecting   bool
-	authURL      string
-	connectErr   string
-	selfCheck    *Resolution
-	messages     map[string]Message      // by rumor id
-	reactions    map[string]Reaction     // by rumor id (reactions.go)
-	withdrawn    map[string][]withdrawal // reaction id -> the rumors taking it back
-	pictures     map[string]picture      // custom emoji, by picture id (emoji.go)
-	pictureTried map[string]time.Time    // picture id -> when fetching it last failed
-	pictureBytes int
-	avatars      map[string]avatarSeen // key -> the picture its record gave (avatars.go)
-	avatarsDirty bool
-	opened       map[string]bool            // wrap ids already opened (or failed)
-	localWraps   map[string][]nostr.Event   // rumor id -> its wraps in this relay's store
-	drafts       map[string]Draft           // by draft id (drafts.go)
-	draftEvent   map[string]string          // draft id -> the event last opened or saved
-	draftAt      map[string]nostr.Timestamp // draft id -> its last created_at
-	uploads      map[string]fileMeta        // files to send, by id (files.go)
-	uploadRemote bool                       // put them on home with Blossom (blossom.go)
-	uploadTo     []string                   // or on these Blossom servers, the first that takes them
-	savedFlat    map[string]string          // the state as last saved, as entries (state.go)
-	shards       map[string]shardKnown      // the synced state on home, by d tag
-	stateAt      map[string]nostr.Timestamp // d tag -> its last created_at
-	stateDirty   bool                       // something to compare with home
-	cacheKey     []byte                     // opened mail kept between runs (cache.go)
-	cache        map[string]nostr.Event     // wrap id -> its message
-	cacheDirty   bool
-	publishing   bool
-	lastExpire   time.Time
-	failed       int
-	refreshing   bool
-	progress     [2]int // done, total
-	stage        string // what a refresh is doing: "home", "address", "relays", "opening", "senders" or "finishing"
-	relaysRead   [2]int // inbox relays read, of how many
-	relayErrors  map[string]string
-	lastLocal    time.Time
-	lastRemote   time.Time
-	refreshDone  chan struct{}
-	checks       map[string]senderCheck // sender -> how their name was last checked (naming.go)
+	current atomic.Value // signerBox: the signer, for Signer
+	mu      sync.Mutex
+	signer  Signer
+	testKey bool // signer is ONA_NSEC, not Clau
+	// Called once Clau is connected with a new link (the Umbrel forgets a
+	// secret key it kept then)
+	clauConnected func()
+	state         inboxState
+	connecting    bool
+	authURL       string
+	connectErr    string
+	selfCheck     *Resolution
+	messages      map[string]Message      // by rumor id
+	reactions     map[string]Reaction     // by rumor id (reactions.go)
+	withdrawn     map[string][]withdrawal // reaction id -> the rumors taking it back
+	pictures      map[string]picture      // custom emoji, by picture id (emoji.go)
+	pictureTried  map[string]time.Time    // picture id -> when fetching it last failed
+	pictureBytes  int
+	avatars       map[string]avatarSeen // key -> the picture its record gave (avatars.go)
+	avatarsDirty  bool
+	opened        map[string]bool            // wrap ids already opened (or failed)
+	localWraps    map[string][]nostr.Event   // rumor id -> its wraps in this relay's store
+	drafts        map[string]Draft           // by draft id (drafts.go)
+	draftEvent    map[string]string          // draft id -> the event last opened or saved
+	draftAt       map[string]nostr.Timestamp // draft id -> its last created_at
+	uploads       map[string]fileMeta        // files to send, by id (files.go)
+	uploadRemote  bool                       // put them on home with Blossom (blossom.go)
+	uploadTo      []string                   // or on these Blossom servers, the first that takes them
+	savedFlat     map[string]string          // the state as last saved, as entries (state.go)
+	shards        map[string]shardKnown      // the synced state on home, by d tag
+	stateAt       map[string]nostr.Timestamp // d tag -> its last created_at
+	stateDirty    bool                       // something to compare with home
+	cacheKey      []byte                     // opened mail kept between runs (cache.go)
+	cache         map[string]nostr.Event     // wrap id -> its message
+	cacheDirty    bool
+	publishing    bool
+	lastExpire    time.Time
+	failed        int
+	refreshing    bool
+	progress      [2]int // done, total
+	stage         string // what a refresh is doing: "home", "address", "relays", "opening", "senders" or "finishing"
+	relaysRead    [2]int // inbox relays read, of how many
+	relayErrors   map[string]string
+	lastLocal     time.Time
+	lastRemote    time.Time
+	refreshDone   chan struct{}
+	checks        map[string]senderCheck // sender -> how their name was last checked (naming.go)
 }
 
 // NewInbox: the inbox kept in dataDir (inbox.json), resolving addresses
@@ -358,11 +361,34 @@ func (in *Inbox) Connect(link string) error {
 		in.mu.Unlock()
 		if err == nil {
 			in.UseSigner(signer)
+			in.mu.Lock()
+			done := in.clauConnected
+			in.mu.Unlock()
+			if done != nil {
+				done()
+			}
 			in.StartRefresh(true)
 		}
 	}()
 	return nil
 }
+
+// OnClauConnected: f runs each time Clau is connected with a new link.
+func (in *Inbox) OnClauConnected(f func()) {
+	in.mu.Lock()
+	in.clauConnected = f
+	in.mu.Unlock()
+}
+
+// UsesTestKey: is Ona signing with the test key in ONA_NSEC?
+func (in *Inbox) UsesTestKey() bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return in.testKey
+}
+
+// ErrTestKey: what changing the signer says while ONA_NSEC is set.
+var ErrTestKey = errTestKey
 
 var errTestKey = errors.New("Ona signs with the test key in ONA_NSEC: remove it and restart to use Clau")
 

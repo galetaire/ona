@@ -17,7 +17,12 @@ entered again, or Ona removed from its apps), Clau answers "This app isn’t
 connected to Clau"; Ona notes it (`signerForgotten` in the inbox's status,
 cleared by any later answer), the inbox shows **Connect Clau again**, which
 takes a new link without signing out first, and the health check fails its
-Clau step. Then:
+Clau step. Or paste your secret key (nsec) instead (`key.go`): Ona keeps it
+in `key.json`, readable only by Ona, and uses it after a restart. It's the
+simplest way, but anyone who can read the Umbrel's disk or its backups could
+use it; Clau keeps the key apart. Whichever you chose last is used: the key
+forgets Clau's session, and connecting Clau forgets the key. **Sign out** in
+Settings forgets both. Then:
 
 - **Reading.** Messages for your key come from this relay's store, and from
   your other inbox relays, the `inbox=` list of your address's record (such as

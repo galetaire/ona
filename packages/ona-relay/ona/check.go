@@ -117,6 +117,12 @@ func (in *Inbox) check(ctx context.Context, phone string) (rep CheckReport) {
 	}
 	me := signer.PublicKey()
 	npub, _ := nip19.EncodePublicKey(me)
+	// On the Umbrel, your secret key kept here rather than Clau
+	_, viaClau := signer.(*BunkerSigner)
+	ownKey := phone == "" && !testKey && !viaClau
+	if ownKey {
+		signs = "Ona"
+	}
 	switch {
 	case testKey:
 		add("warn", "Signing key", fmt.Sprintf("Signing as %s with the test key in ONA_NSEC, not Clau.", npub))
@@ -124,6 +130,8 @@ func (in *Inbox) check(ctx context.Context, phone string) (rep CheckReport) {
 		add("fail", "Clau", "Clau no longer knows Ona (its key was entered again, or Ona was removed from its apps), so nothing opens or sends: in the inbox, choose Connect Clau again and paste a new bunker link.")
 	case phone != "":
 		add("ok", "Signing", fmt.Sprintf("Ona signs as %s with %s.", npub, phone))
+	case ownKey:
+		add("ok", "Signing", fmt.Sprintf("Ona signs as %s with your secret key, kept on this Umbrel.", npub))
 	default:
 		add("ok", "Clau", fmt.Sprintf("Connected; Clau signs as %s.", npub))
 	}

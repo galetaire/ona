@@ -9,6 +9,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -46,6 +47,8 @@ type Admin struct {
 	restart func()
 	// The inbox; nil serves only the setup page
 	inbox *ona.Inbox
+	// Where your secret key is kept, if you sign with one (key.go)
+	dataDir string
 }
 
 type ownerView struct {
@@ -112,6 +115,9 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
+		if a.signing(w, r) {
+			return
+		}
 		a.inbox.ServeAPI(w, r)
 		return
 	}
@@ -171,6 +177,60 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// signing answers what's about the key you sign with: your secret key kept
+// here (key.go), signing out, and how the inbox signs now. It says whether
+// it answered; the rest is the inbox's (ona.ServeAPI).
+func (a *Admin) signing(w http.ResponseWriter, r *http.Request) bool {
+	route := r.Method + " " + r.URL.Path
+	switch route {
+	case "POST /api/inbox/key", "POST /api/inbox/disconnect", "GET /api/inbox/signing":
+	default:
+		return false
+	}
+	if r.Method != http.MethodGet && r.Header.Get("X-Ona") != "1" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Missing X-Ona header."})
+		return true
+	}
+	fail := func(err error) { writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()}) }
+	switch route {
+	case "POST /api/inbox/key":
+		var body struct {
+			Nsec string `json:"nsec"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+			fail(errors.New("Couldn't read the request."))
+			return true
+		}
+		if err := a.useKey(body.Nsec); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, http.StatusOK, a.inbox.Status())
+	case "POST /api/inbox/disconnect":
+		// Signing out forgets the key kept here too
+		if a.inbox.UsesTestKey() {
+			fail(ona.ErrTestKey)
+			return true
+		}
+		if err := forgetKey(a.dataDir); err != nil {
+			fail(err)
+			return true
+		}
+		if err := a.inbox.Disconnect(); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, http.StatusOK, a.inbox.Status())
+	case "GET /api/inbox/signing":
+		view := map[string]string{"with": a.signsWith()}
+		if s := a.inbox.Signer(); s != nil {
+			view["npub"], _ = nip19.EncodePublicKey(s.PublicKey())
+		}
+		writeJSON(w, http.StatusOK, view)
+	}
+	return true
 }
 
 // listItems: what's typed in a list box, one per line or separated by commas.
