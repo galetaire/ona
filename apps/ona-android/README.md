@@ -27,7 +27,7 @@ The plan and its reasons are in [docs/ona-android.md](../../docs/ona-android.md)
   your other devices, the mail you send and your files are kept there. Ona
   finds it among the inbox relays your address lists (the first whose NIP-11
   says it's Ona), or you give it in Settings.
-- **Or public relays, without a relay of your own** (`go/publichome.go`).
+- **Or public relays, without a relay of your own** (`ona/publichome.go` in packages/ona-relay).
   Until Ona finds your relay, or when you choose them in Settings, it keeps
   all of that on public relays, encrypted to you: written to every one, read
   from all of them, with the newest of each draft and piece of state winning.
@@ -122,7 +122,7 @@ adb shell cmd jobscheduler run -f io.github.galetaire.ona 1
 - `go/engine.go`: the inbox with your relay or public relays as its home, the
   token, and the phone's own API (`/api/phone`). `go/engine_test.go` tests
   it, public relays included, against relays it starts itself.
-- `go/publichome.go`: public relays as the inbox's home.
+- `packages/ona-relay/ona/publichome.go`: public relays as the inbox's home, shared with the Umbrel.
 - `go/nip55.go`: a signer app such as Amber, asked through the app.
 - `go/nsec.go`: your secret key, sealed on the phone, and which way of
   signing is used.

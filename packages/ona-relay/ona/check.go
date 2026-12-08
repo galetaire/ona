@@ -244,6 +244,13 @@ func checkRelay(ctx context.Context, relay string, signer Signer) CheckStep {
 // one-time token. ownListed is nil when the record couldn't be read.
 func (in *Inbox) checkOwnRelay(ctx context.Context, add func(status, title, detail string), ownListed *bool) {
 	const title = "This relay from outside"
+	in.mu.Lock()
+	public := in.uploadRemote && len(in.uploadTo) > 0
+	in.mu.Unlock()
+	if in.ownURL == "" && public {
+		add("ok", title, "Not needed: Ona uses public relays (Settings, Relay). Senders deliver to the relays your record lists, and the files you send go to public file servers.")
+		return
+	}
 	if in.ownURL == "" {
 		add("warn", title, "The relay address isn't set (below), so people outside can't deliver here, and you can't send files.")
 		return

@@ -94,6 +94,16 @@ function themeToggle(button) {
   .checks b { overflow-wrap: anywhere; }
   .checks .detail { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
   .checks .sum { display: block; font-weight: 650; border: 0; }
+  /* Where senders deliver: this relay or public relays */
+  fieldset { border: 0; padding: 0; margin: 0 0 4px; }
+  legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+  .choice { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: start; font-weight: 400; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .choice + .choice { margin-top: 8px; }
+  .choice:has(input:checked) { border-color: var(--sky); background: var(--select); }
+  .choice input { width: auto; margin: 3px 0 0; accent-color: var(--orange); }
+  .choice b { font-weight: 650; }
+  .choice .hint { grid-column: 2; margin: 0; }
+  [hidden] { display: none !important; }
   /* Your name: the address, whether it works, and the key it names */
   .name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
   .name .addr { font-size: 20px; font-weight: 650; overflow-wrap: anywhere; }
@@ -157,19 +167,36 @@ function themeToggle(button) {
 
 <div class="tab" id="tab-relay" hidden>
   <h1>Relay</h1>
-  <p class="lead">Whose mail this relay keeps, the address senders reach it at, and how to put it on the internet.</p>
+  <p class="lead">Where senders deliver your mail, whose mail this relay keeps, and how to set it up.</p>
   <section aria-labelledby="settings-h">
     <h2 id="settings-h">Relay settings</h2>
     <form id="form">
+      <fieldset>
+        <legend>Where senders deliver</legend>
+        <label class="choice"><input type="radio" name="where" value="own" id="where-own"><b>This relay, from outside</b>
+          <span class="hint">Senders reach this Umbrel through Castell, at the address below, and the files you send are fetched from it. Needs a VPS (recommended) or port forwarding on your router (not recommended).</span></label>
+        <label class="choice"><input type="radio" name="where" value="public" id="where-public"><b>Public relays</b>
+          <span class="hint">No Castell or port forwarding. Mail waits on public relays until Ona picks it up, Ona keeps everything there as well as here, encrypted to you, and the files you send go to public file servers. Your phone can share the same relays.</span></label>
+      </fieldset>
+      <div id="public-part">
+        <label for="relays-input">Public relays
+          <span class="hint">One per line. Empty means the usual ones, shown in grey.</span></label>
+        <textarea id="relays-input" spellcheck="false" autocomplete="off"></textarea>
+        <label for="servers-input">File servers
+          <span class="hint">Blossom servers for the files you send, one per line; the first that takes a file keeps it. Empty means the usual ones.</span></label>
+        <textarea id="servers-input" spellcheck="false" autocomplete="off"></textarea>
+      </div>
       <label for="owners-input">Owner keys
         <span class="hint">The npub of each identity whose mail this relay keeps, one per line. Never an nsec.</span></label>
       <textarea id="owners-input" spellcheck="false" autocomplete="off" placeholder="npub1…"></textarea>
+      <div id="own-part">
       <label for="url-input">Relay address
         <span class="hint">The address Castell serves this relay at, such as <code>wss://ona.galetaire</code>. Sign-ins must name it. Changing it restarts the relay.</span></label>
       <input id="url-input" spellcheck="false" autocomplete="off" placeholder="wss://ona.galetaire">
       <label for="pow-input">Proof of work
         <span class="hint">Leading zero bits a sender must compute for each message (NIP-13). 0 means none; 16 slows bulk senders without bothering people.</span></label>
       <input id="pow-input" type="number" min="0" max="32" value="0">
+      </div>
       <button type="submit" id="save">Save</button>
       <div class="msg" id="msg" role="status"></div>
     </form>
@@ -209,7 +236,23 @@ function render(s) {
     $('owners-input').value = s.owners.map(o => o.npub).join('\n');
     $('url-input').value = s.relayUrl;
     $('pow-input').value = s.minPow;
+    $(s.usePublic ? 'where-public' : 'where-own').checked = true;
+    $('relays-input').value = s.defaultPublic ? '' : s.publicRelays.join('\n');
+    $('servers-input').value = s.defaultPublic ? '' : s.fileServers.join('\n');
+    $('relays-input').placeholder = s.usualRelays.join('\n');
+    $('servers-input').placeholder = s.usualServers.join('\n');
+    $('relays-input').rows = $('servers-input').rows = 3;
+    showWhere();
     loaded = true;
+  }
+  const restart = s.restartNeeded ? `<li><strong>${s.usePublic === s.runningPublic ? 'The new settings apply' : s.usePublic ? 'Public relays are used' : 'This relay is used again'} when Ona restarts.</strong></li>` : '';
+  $('publish-h').textContent = s.usePublic ? 'Your record' : 'Publishing it';
+  if (s.usePublic) {
+    $('steps').innerHTML = `
+    <li>In each owner's <code>_nostr</code> record, list the public relays as inbox relays, so senders deliver there:
+      <div class="record mono">inbox=${esc(s.publicRelays.join(','))}</div></li>
+    <li>Castell and port forwarding aren't needed for mail. If the record still lists this relay's address and nothing reaches it from outside, take it out.</li>${restart}`;
+    return;
   }
   const host = s.relayUrl ? s.relayUrl.replace(/^wss?:\/\//, '') : 'ona.<your name>';
   const url = s.relayUrl || 'wss://ona.<your name>';
@@ -218,8 +261,16 @@ function render(s) {
     <li>Make port 443 of your network reach Castell, so senders outside it can deliver (port forwarding on your router).</li>
     <li>In each owner's <code>_nostr</code> record, list this relay next to one public relay, for senders that can't resolve Handshake names:
       <div class="record mono">inbox=${esc(url)},wss://nos.lol</div></li>
-    ${s.restartNeeded ? '<li><strong>The relay address changes when Ona restarts.</strong></li>' : ''}`;
+    ${restart}`;
 }
+
+// Only the fields that apply to the choice
+function showWhere() {
+  const pub = $('where-public').checked;
+  $('public-part').hidden = !pub;
+  $('own-part').hidden = pub;
+}
+for (const r of document.querySelectorAll('input[name=where]')) r.onchange = showWhere;
 
 // Your name: the Handshake name the key you signed in with goes by. The
 // inbox keeps it; Ona checks its _nostr record names your key.
@@ -294,14 +345,15 @@ $('form').addEventListener('submit', async event => {
     const res = await fetch('api/settings', {
       method: 'PUT',
       headers: {'Content-Type': 'application/json', 'X-Ona': '1'},
-      body: JSON.stringify({owners: $('owners-input').value, relayUrl: $('url-input').value, minPow: Number($('pow-input').value) || 0}),
+      body: JSON.stringify({owners: $('owners-input').value, relayUrl: $('url-input').value, minPow: Number($('pow-input').value) || 0,
+        usePublic: $('where-public').checked, publicRelays: $('relays-input').value, fileServers: $('servers-input').value}),
     });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || 'Not saved.');
     loaded = false;
     render(body);
     msg.className = 'msg ok';
-    msg.textContent = body.restartNeeded ? 'Saved. The relay is restarting with its new address; this page reloads in a few seconds.' : 'Saved.';
+    msg.textContent = body.restartNeeded ? 'Saved. Ona is restarting to apply it; this page reloads in a few seconds.' : 'Saved.';
     if (body.restartNeeded) setTimeout(() => location.reload(), 6000);
   } catch (e) {
     msg.className = 'msg bad'; msg.textContent = e.message;

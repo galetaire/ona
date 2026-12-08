@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -145,6 +146,57 @@ func TestAdminRestartsForANewAddress(t *testing.T) {
 	}
 	if n := f.restarts.Load(); n != 1 {
 		t.Fatalf("restarts: %d, want 1", n)
+	}
+}
+
+// Public relays instead of this relay reached from outside: saved, shown
+// with the defaults, and applied by a restart only when the home changes
+func TestAdminPublicRelays(t *testing.T) {
+	f := newAdmin(t, true)
+	f.admin.running = Settings{UsePublic: true}
+	hdr := map[string]string{"X-Ona": "1"}
+	save := func(body string) (int, map[string]any) {
+		t.Helper()
+		return f.do("PUT", "/api/settings", `{"owners": "", "relayUrl": "", "minPow": 0, `+body+`}`, hdr)
+	}
+	strs := func(v any) string { return fmt.Sprint(v) }
+
+	// As it runs: the usual lists, no restart
+	code, out := save(`"usePublic": true, "publicRelays": "", "fileServers": ""`)
+	if code != http.StatusOK || out["usePublic"] != true || out["defaultPublic"] != true || out["restartNeeded"] != false ||
+		strs(out["publicRelays"]) != strs(out["usualRelays"]) || strs(out["fileServers"]) != strs(out["usualServers"]) {
+		t.Fatalf("the usual public relays: %d %v", code, out)
+	}
+	// Lists of your own, one per line or with commas: a restart
+	code, out = save(`"usePublic": true, "publicRelays": "wss://a.example/\nwss://b.example, wss://a.example", "fileServers": "https://files.example"`)
+	if code != http.StatusOK || out["restartNeeded"] != true || out["defaultPublic"] != false ||
+		strs(out["publicRelays"]) != "[wss://a.example wss://b.example]" || strs(out["fileServers"]) != "[https://files.example]" {
+		t.Fatalf("your own lists: %d %v", code, out)
+	}
+	for tries := 0; f.restarts.Load() == 0 && tries < 30; tries++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := f.restarts.Load(); n != 1 {
+		t.Fatalf("restarts: %d, want 1", n)
+	}
+	// Kept in settings.json
+	reopened, err := OpenSettings(filepath.Dir(f.admin.settings.path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := reopened.Get(); !s.UsePublic || strs(s.PublicRelays) != "[wss://a.example wss://b.example]" || strs(s.FileServers) != "[https://files.example]" {
+		t.Fatalf("settings.json: %+v", s)
+	}
+	// A wrong address is refused, and nothing changes
+	if code, out := save(`"usePublic": true, "publicRelays": "https://nos.lol"`); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out["error"]), "relay's address") {
+		t.Fatalf("an https relay: %d %v", code, out)
+	}
+	// Back to this relay: its lists don't matter
+	if _, out := save(`"usePublic": false`); out["usePublic"] != false || out["runningPublic"] != true || out["restartNeeded"] != true {
+		t.Fatalf("back to this relay: %v", out)
+	}
+	if !(Settings{RelayURL: "wss://x"}).sameHome(Settings{RelayURL: "wss://x", PublicRelays: []string{"wss://other"}}) {
+		t.Error("public lists matter only in public mode")
 	}
 }
 

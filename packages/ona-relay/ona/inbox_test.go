@@ -1286,6 +1286,11 @@ func TestCheck(t *testing.T) {
 	if s := steps(none.Check(ctx))["This relay from outside"]; s.Status != "warn" || !strings.Contains(s.Detail, "isn't set") {
 		t.Fatalf("no relay address: %+v", s)
 	}
+	// Public relays instead (Settings, Relay): this relay isn't needed from outside
+	none.UploadTo("https://files.example")
+	if s := steps(none.Check(ctx))["This relay from outside"]; s.Status != "ok" || !strings.Contains(s.Detail, "Not needed") {
+		t.Fatalf("public relays: %+v", s)
+	}
 	// A key that isn't an owner
 	stranger := open(here.url)
 	stranger.UseSigner(signerFor(t, other))

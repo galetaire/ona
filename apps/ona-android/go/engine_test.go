@@ -36,9 +36,9 @@ func startRelay(t *testing.T, owner string) (string, relay.Home) {
 // useDefaults points the public relays and file servers used by default at
 // local ones, so tests never reach the real ones.
 func useDefaults(t *testing.T, relays, servers []string) {
-	oldRelays, oldServers := defaultPublicRelays, defaultFileServers
-	defaultPublicRelays, defaultFileServers = relays, servers
-	t.Cleanup(func() { defaultPublicRelays, defaultFileServers = oldRelays, oldServers })
+	oldRelays, oldServers := ona.DefaultPublicRelays, ona.DefaultFileServers
+	ona.DefaultPublicRelays, ona.DefaultFileServers = relays, servers
+	t.Cleanup(func() { ona.DefaultPublicRelays, ona.DefaultFileServers = oldRelays, oldServers })
 }
 
 func TestEngine(t *testing.T) {
@@ -376,7 +376,7 @@ func TestPublicHome(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ph := newPublicHome([]string{r1, r2}, func() ona.Signer { return signer })
+	ph := ona.NewPublicHome(nil, []string{r1, r2}, func() ona.Signer { return signer })
 	defer ph.Close()
 	ch, err := ph.QueryEvents(ctx, nostr.Filter{Kinds: []int{30078}, Authors: []string{me}, Tags: nostr.TagMap{"d": {"ona/test"}}})
 	if err != nil {

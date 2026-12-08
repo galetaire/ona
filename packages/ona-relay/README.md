@@ -306,6 +306,21 @@ The relay listens on two ports:
   connections routed by Umbrel (its gateway, its app proxy, or loopback), and
   saving needs an `X-Ona: 1` header that another site's page can't send.
 
+**Public relays instead.** The Relay tab chooses where senders deliver:
+this relay, reached from outside through Castell (port forwarding needed),
+or public relays (none needed). With public relays (`usePublic`,
+`publicRelays` and `fileServers` in `settings.json`; empty lists mean
+nos.lol, relay.damus.io and relay.primal.net, and blossom.primal.net and
+nostr.download), the inbox's home is `ona/publichome.go`, shared with the
+phone: drafts, the synced state and copies of what you send are written to
+every public relay and to this one, and read back from all of them, with the
+newest of each draft and piece of state winning. A public relay that fails is
+only logged while this one works. Mail is read from this relay and from every
+inbox relay your record lists. The files you send go to the first public
+Blossom server that takes them, encrypted. Changing it restarts Ona. The
+Relay tab then shows the `inbox=` list for your record, and the health check
+says this relay isn't needed from outside.
+
 Settings live in `<ONA_DATA>/settings.json`, written by the setup page. Until
 that file exists, they come from the environment:
 

@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
@@ -33,13 +34,15 @@ type Admin struct {
 	settings *SettingsStore
 	rules    *relay.Rules
 	source   *SourceCheck
-	// The address sign-in events are checked against, fixed at start (main.go)
-	runningURL string
+	// The settings Ona started with (main.go): the address sign-in events are
+	// checked against, and the inbox's home
+	running Settings
 	// Counts stored gift wraps for a key; nil when the store can't count
 	count func(ctx context.Context, filter nostr.Filter) (int64, error)
 	// The host port Castell forwards to, shown in the instructions
 	hostPort string
-	// Called after a change that needs a restart (the relay address)
+	// Called after a change that needs a restart (the relay address, or
+	// public relays)
 	restart func()
 	// The inbox; nil serves only the setup page
 	inbox *ona.Inbox
@@ -58,12 +61,23 @@ type statusView struct {
 	MinPow        int         `json:"minPow"`
 	HostPort      string      `json:"hostPort"`
 	RestartNeeded bool        `json:"restartNeeded"`
+	// Public relays (settings.go): the lists in use, the defaults when
+	// DefaultPublic, and the usual ones, for the page to offer
+	UsePublic     bool     `json:"usePublic"`
+	PublicRelays  []string `json:"publicRelays"`
+	FileServers   []string `json:"fileServers"`
+	DefaultPublic bool     `json:"defaultPublic"`
+	UsualRelays   []string `json:"usualRelays"`
+	UsualServers  []string `json:"usualServers"`
+	RunningPublic bool     `json:"runningPublic"`
 }
 
 func (a *Admin) status(ctx context.Context) statusView {
 	s := a.settings.Get()
-	view := statusView{Owners: []ownerView{}, RelayURL: s.RelayURL, RunningURL: a.runningURL, MinPow: s.MinPow, HostPort: a.hostPort,
-		RestartNeeded: s.RelayURL != a.runningURL}
+	view := statusView{Owners: []ownerView{}, RelayURL: s.RelayURL, RunningURL: a.running.RelayURL, MinPow: s.MinPow, HostPort: a.hostPort,
+		RestartNeeded: !s.sameHome(a.running), UsePublic: s.UsePublic, PublicRelays: s.publicRelays(), FileServers: s.fileServers(),
+		DefaultPublic: len(s.PublicRelays) == 0 && len(s.FileServers) == 0, UsualRelays: ona.DefaultPublicRelays, UsualServers: ona.DefaultFileServers,
+		RunningPublic: a.running.UsePublic}
 	for _, hex := range s.Owners {
 		npub, _ := nip19.EncodePublicKey(hex)
 		o := ownerView{Hex: hex, Npub: npub}
@@ -121,9 +135,12 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var body struct {
-			Owners   string `json:"owners"`
-			RelayURL string `json:"relayUrl"`
-			MinPow   int    `json:"minPow"`
+			Owners       string `json:"owners"`
+			RelayURL     string `json:"relayUrl"`
+			MinPow       int    `json:"minPow"`
+			UsePublic    bool   `json:"usePublic"`
+			PublicRelays string `json:"publicRelays"`
+			FileServers  string `json:"fileServers"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Couldn't read the form."})
@@ -134,7 +151,8 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		saved, err := a.settings.Save(Settings{Owners: owners, RelayURL: body.RelayURL, MinPow: body.MinPow})
+		saved, err := a.settings.Save(Settings{Owners: owners, RelayURL: body.RelayURL, MinPow: body.MinPow,
+			UsePublic: body.UsePublic, PublicRelays: listItems(body.PublicRelays), FileServers: listItems(body.FileServers)})
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
@@ -144,7 +162,7 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		view := a.status(r.Context())
 		writeJSON(w, http.StatusOK, view)
 		if view.RestartNeeded && a.restart != nil {
-			log.Printf("The relay address changed to %q: restarting to apply it", saved.RelayURL)
+			log.Printf("The relay address or public relays changed: restarting to apply them")
 			go func() {
 				time.Sleep(500 * time.Millisecond)
 				a.restart()
@@ -153,6 +171,11 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// listItems: what's typed in a list box, one per line or separated by commas.
+func listItems(text string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
 }
 
 // exitForRestart: Docker's restart policy (on-failure) starts the relay again.

@@ -12,6 +12,8 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
+
+	"github.com/galetaire/ona/packages/ona-relay/ona"
 )
 
 // Settings are what the setup page changes, kept in <data>/settings.json.
@@ -20,6 +22,37 @@ type Settings struct {
 	Owners   []string `json:"owners"`   // hex public keys
 	RelayURL string   `json:"relayUrl"` // wss://ona.<name>; "" = not set yet
 	MinPow   int      `json:"minPow"`
+	// Public relays instead of this relay reached from outside: mail
+	// arrives on them, the inbox keeps everything on them as well as here,
+	// and the files you send go to public Blossom servers. Empty lists mean
+	// the defaults (ona.DefaultPublicRelays, ona.DefaultFileServers).
+	UsePublic    bool     `json:"usePublic,omitempty"`
+	PublicRelays []string `json:"publicRelays,omitempty"`
+	FileServers  []string `json:"fileServers,omitempty"`
+}
+
+// Relays and file servers used in public mode: the ones given, else the defaults.
+func (s Settings) publicRelays() []string {
+	if len(s.PublicRelays) > 0 {
+		return s.PublicRelays
+	}
+	return ona.DefaultPublicRelays
+}
+
+func (s Settings) fileServers() []string {
+	if len(s.FileServers) > 0 {
+		return s.FileServers
+	}
+	return ona.DefaultFileServers
+}
+
+// sameHome: would the inbox run the same way? (otherwise Ona restarts)
+func (s Settings) sameHome(o Settings) bool {
+	if s.RelayURL != o.RelayURL || s.UsePublic != o.UsePublic {
+		return false
+	}
+	return !s.UsePublic || (strings.Join(s.publicRelays(), " ") == strings.Join(o.publicRelays(), " ") &&
+		strings.Join(s.fileServers(), " ") == strings.Join(o.fileServers(), " "))
 }
 
 // ParseOwners: npubs or 64-hex keys, separated by commas, spaces or lines.
@@ -77,6 +110,9 @@ func (s Settings) validate() (Settings, error) {
 	if s.Owners == nil {
 		s.Owners = []string{}
 	}
+	if s.PublicRelays, s.FileServers, err = ona.CleanPublicLists(s.PublicRelays, s.FileServers); err != nil {
+		return s, err
+	}
 	return s, nil
 }
 
@@ -127,6 +163,8 @@ func (s *SettingsStore) Get() Settings {
 	defer s.mu.Unlock()
 	cur := s.cur
 	cur.Owners = append([]string{}, s.cur.Owners...)
+	cur.PublicRelays = append([]string(nil), s.cur.PublicRelays...)
+	cur.FileServers = append([]string(nil), s.cur.FileServers...)
 	return cur
 }
 

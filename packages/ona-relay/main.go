@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/fiatjaf/eventstore/badger"
 	"github.com/nbd-wtf/go-nostr/nip19"
@@ -58,9 +59,20 @@ func main() {
 	if err != nil {
 		log.Fatalf("ONA_RESOLVER: %v", err)
 	}
-	inbox, err := ona.NewInbox(dataDir, lookup, relay.Home{Store: db, Relay: server, Rules: rules}, cur.RelayURL)
+	// The inbox's home: this relay, or public relays with this one among them
+	var inbox *ona.Inbox
+	var home ona.Home = relay.Home{Store: db, Relay: server, Rules: rules}
+	ownURL := cur.RelayURL
+	if cur.UsePublic {
+		home = ona.NewPublicHome(home, cur.publicRelays(), func() ona.Signer { return inbox.Signer() })
+		ownURL = ""
+	}
+	inbox, err = ona.NewInbox(dataDir, lookup, home, ownURL)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if cur.UsePublic {
+		inbox.UploadTo(cur.fileServers()...)
 	}
 	// Relays and files of Handshake names: addresses and DANE through Dit
 	ona.Net = ona.Network{LookupIP: ona.LookupIPThrough(resolverAddr), VerifyTLS: ona.DANEThrough(resolverAddr)}
@@ -81,14 +93,14 @@ func main() {
 	}
 
 	admin := &Admin{
-		settings:   settings,
-		rules:      rules,
-		source:     NewSourceCheck(),
-		runningURL: cur.RelayURL,
-		count:      db.CountEvents,
-		hostPort:   env("ONA_HOST_PORT", "4848"),
-		restart:    exitForRestart,
-		inbox:      inbox,
+		settings: settings,
+		rules:    rules,
+		source:   NewSourceCheck(),
+		running:  cur,
+		count:    db.CountEvents,
+		hostPort: env("ONA_HOST_PORT", "4848"),
+		restart:  exitForRestart,
+		inbox:    inbox,
 	}
 
 	listen, adminListen := env("ONA_LISTEN", ":4848"), env("ONA_ADMIN_LISTEN", ":3000")
@@ -98,6 +110,9 @@ func main() {
 	}
 	log.Printf("Ona inbox relay on %s (address %s) for %d owner key(s), proof of work %d; inbox and setup page on %s",
 		listen, url, len(cur.Owners), cur.MinPow, adminListen)
+	if cur.UsePublic {
+		log.Printf("Using public relays (%s) and file servers (%s)", strings.Join(cur.publicRelays(), ", "), strings.Join(cur.fileServers(), ", "))
+	}
 	go func() { log.Fatal(http.ListenAndServe(adminListen, admin)) }()
 	log.Fatal(http.ListenAndServe(listen, server))
 }

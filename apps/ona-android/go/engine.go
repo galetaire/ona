@@ -37,7 +37,7 @@ type phoneSettings struct {
 	// Public relays chosen in Settings: Ona doesn't look for your relay
 	UsePublic bool `json:"usePublic,omitempty"`
 	// Without a relay: where your mail is kept and your files go (empty =
-	// the defaults, publichome.go)
+	// the defaults, ona/publichome.go)
 	PublicRelays []string `json:"publicRelays,omitempty"`
 	FileServers  []string `json:"fileServers,omitempty"`
 }
@@ -46,14 +46,14 @@ func (s phoneSettings) publicRelays() []string {
 	if len(s.PublicRelays) > 0 {
 		return s.PublicRelays
 	}
-	return defaultPublicRelays
+	return ona.DefaultPublicRelays
 }
 
 func (s phoneSettings) fileServers() []string {
 	if len(s.FileServers) > 0 {
 		return s.FileServers
 	}
-	return defaultFileServers
+	return ona.DefaultFileServers
 }
 
 type engine struct {
@@ -100,7 +100,7 @@ func (e *engine) open(s phoneSettings) error {
 	if s.Relay != "" {
 		home = ona.NewRelayHome(s.Relay, signer)
 	} else {
-		home = newPublicHome(s.publicRelays(), signer)
+		home = ona.NewPublicHome(nil, s.publicRelays(), signer)
 	}
 	in, err := ona.NewInbox(e.dataDir, e.lookup, home, s.Relay)
 	if err != nil {
@@ -241,27 +241,11 @@ func (e *engine) usePublic(relays, servers []string) error {
 	e.mu.Lock()
 	s = e.settings
 	e.mu.Unlock()
-	s.Relay, s.UsePublic, s.PublicRelays, s.FileServers = "", true, nil, nil
-	for _, r := range relays {
-		if r = strings.TrimSpace(r); r == "" {
-			continue
-		}
-		u, ok := cleanURL(r, "wss", "ws")
-		if !ok {
-			return errors.New(r + " isn't a relay's address: they start with wss://, such as wss://nos.lol")
-		}
-		s.PublicRelays = append(s.PublicRelays, u)
+	relays, servers, err := ona.CleanPublicLists(relays, servers)
+	if err != nil {
+		return err
 	}
-	for _, f := range servers {
-		if f = strings.TrimSpace(f); f == "" {
-			continue
-		}
-		u, ok := cleanURL(f, "https", "http")
-		if !ok {
-			return errors.New(f + " isn't a file server's address: they start with https://, such as https://blossom.primal.net")
-		}
-		s.FileServers = append(s.FileServers, u)
-	}
+	s.Relay, s.UsePublic, s.PublicRelays, s.FileServers = "", true, relays, servers
 	return e.apply(s)
 }
 
