@@ -159,7 +159,7 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
   - **The Microsoft Store:** it signs what it distributes; free for individual developers. Store review and the MSIX packaging are the cost.
   - **A code-signing certificate** from a certificate authority, kept on a token or in the CA's cloud signing service; Certum offers one for open-source developers at a low price. Its reputation with SmartScreen builds over downloads.
   - Microsoft's **Artifact Signing** (formerly Trusted Signing) is the cheap cloud option, but it appears closed to new individuals outside the US and Canada as of 2026.
-  - For a first beta: unsigned, with the SHA-256 published beside each release.
+  - For a first beta: unsigned, with the SHA-256 published beside each release. **Chosen (9 December 2026)** for the first beta: the release notes say what SmartScreen's warning looks like and how to check the SHA-256 before running it. A certificate or the Store can come later.
 - **Updates:** Ona checks GitHub Releases for a newer version and shows it in Settings; downloading and installing is one click. The release's manifest is signed with a key built into the app, so a compromised download host can't push an update. **winget** (`winget install Ona`) once releases are signed.
 
 ## Testing
@@ -186,7 +186,7 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
    - Links out of Ona (in mail, Clau's approval page) open in your browser or mail app, never inside the window: the page hands them to the app, which opens only `http`, `https` and `mailto` links, rebuilt by Go's parser first. Taken forward from phase 5, since the window has no Back.
    - Also tested: links refused for other schemes (`file:`, `javascript:`, a Windows path), the saved place (moved, maximised, restored, reopened), a second copy giving way to the first, and in the browser, a mail link handed to the app rather than opened.
    - What's left is a week of use.
-5. **The desktop around it: built (9 December 2026), a notification with the window closed to see.** Tray, notifications, start with Windows, one copy, links and files. Done when mail arrives as a toast with the window closed.
+5. **The desktop around it: done (9 December 2026).** Tray, notifications, start with Windows, one copy, links and files. Done when mail arrives as a toast with the window closed.
    - Ona's icon is in the tray, with Open Ona, Write, Check for mail and Quit Ona; a click brings the window back. Closing the window hides it while Settings' "Keep Ona in the tray when you close its window" is on (the default); off, closing quits.
    - Settings has "On this computer" (Windows only): keep in the tray, notify you of new mail, show who wrote and the subject, start Ona when you sign in to Windows. The app's choices are kept in `desktop.json`; starting with Windows is the per-user Run key's value alone (`"Ona.exe" -tray`, with `-data` when it isn't the usual folder), so Settings shows what Windows will do.
    - New mail as Windows notifications, by the phone's rule: one per sender for mail that isn't yours, from a blocked key, read or filed; "Request from" when nobody you know wrote; the first check only sets the mark. With "show who wrote" off it's one "New mail" saying how many. A click opens the newest message's conversation (from Settings too). While Ona runs, in the tray too, it ticks the inbox every 10 s.
@@ -194,7 +194,8 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
    - Files are saved with Windows' Save dialog: the app opens the file through the engine and writes it where you choose, with the sender's name made into one Windows takes (no folders, no reserved names or characters).
    - The window, the tray and Windows' notifications show Ona's wave, drawn from `ona.svg` (`icons/`).
    - Tested: Go tests for the notification rule, the Settings route (and that the page alone can change it), Save (a made-up id refused, the engine's error passed on, a file written, a cancelled dialog), safe file names, the Run key (on a test key of its own, deleted after) and Windows' launch arguments. In the window (offline): closing to the tray, the tray icon bringing it back, the switches, and closing with the tray off quitting Ona.
-   - A notification with the window closed (offline, `-notify`, where pal writes again 45 s after start): Windows' log says each was delivered to Ona, and its history holds them with the right text ("Request from pal", the subject). They weren't seen on screen, even with Do Not Disturb off: Windows accepts them but doesn't show Ona in the notification centre or in Settings' list of apps, though the registration (`HKCU\Software\Classes\AppUserModelId\Ona`, its activator's CLSID) is the one Microsoft documents for apps without an installer. A guess: the first notification went out while the icon file Windows was told of didn't exist yet, and Windows kept "Ona" as broken. Ona now writes its icon there itself, since the `.exe` has none yet. Next, for later: a notification from a fresh app ID registered the same way; if it shows, Ona takes a fuller ID (`io.github.galetaire.Ona`) with its icon there from the first; if not, a Start menu shortcut carrying the ID, which the installer makes in phase 6. Before a real install, the test registration (pointing at a test build) should be deleted, as go-toast never overwrites it. Still to see: one on screen, and its click opening the conversation.
+   - A notification with the window closed (offline, `-notify`, where pal writes again 45 s after start): Windows delivered each to Ona, and the notification centre lists them under Ona ("Request from pal", the subject). At first it didn't: Wails tells Windows an icon file it fills from the `.exe`'s icon, which Ona's `.exe` has none of yet, so Ona writes its wave there itself; the centre listed Ona once the file was there. With Do Not Disturb on, Windows shows no banner, only the centre. A click brings the running Ona's window back on that message's conversation (tried with Ona in the tray: "Lunch on Friday?" opened pal's conversation). Still to see: a click when Ona isn't running, which starts it.
+   - Before a real install, the test registration should be deleted (`HKCU\Software\Classes\AppUserModelId\Ona` and go-toast's activator `CLSID`, which point at a test build): go-toast never overwrites them.
    - Not yet seen either: the tray's menu (a right-click), the Run key for real, and the Save dialog with a real file (the offline relay serves no files). The `.exe` has no icon of its own yet; that comes with the installer in phase 6.
 6. **Release.** Installer, signing, update check, CI, the first release on GitHub, then winget. Done when a clean Windows 11 installs it from the release without warnings you can't explain.
 7. **Later.** The Store (MSIX); macOS and Linux from the same shell (Wails builds both; Keychain and the Secret Service in place of DPAPI); several names in one inbox.
@@ -213,6 +214,9 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
 
 ## Open questions for you
 
-- **Signing:** the Store, a Certum certificate, or unsigned for the first beta?
-- **Closing the window:** keep running in the tray (mail arrives at once), or quit (mail is read on the next start)?
 - **Windows on ARM** (Surface and other Snapdragon laptops): in the first release, or later?
+
+Decided:
+
+- **Signing:** unsigned for the first beta, with each file's SHA-256 published beside it (9 December 2026).
+- **Closing the window:** it keeps Ona in the tray, with a Settings switch to quit instead (phase 5).
