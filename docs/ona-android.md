@@ -160,7 +160,7 @@ Things that were difficulties in the earlier plan and no longer are:
      - The relay takes kind 30078 only from owners, with `d` starting `ona/`, and shows it only to its author, signed in.
    - **Blossom uploads** (`ona/blossom.go`): `PUT /upload` with a kind 24242 authorization signed by an owner key, its `x` tag matching the file. The file joins `files/sent` and is served at `/<sha256>`. `UploadBlob` is the client, and `Inbox.UploadToRelay` makes the inbox send its files that way.
    - Tests: two inboxes with one key and one relay converge, including changes made on both at once and a trash emptied on one; uploads are refused to strangers and to expired, tampered or mismatched authorizations.
-4. **App 0.1: built (4 December 2026), not yet released.** In `apps/ona-android`.
+4. **App 0.1: built (4 December 2026); first released as 0.1.44 on GitHub (9 December 2026), not yet on Zapstore.** In `apps/ona-android`.
    - **The engine, `onad`** (`apps/ona-android/go`): Ona's inbox and ShakePortal's `hns`, built as a static Linux program and shipped in the APK as `libonad.so`. The app starts it as a child process; it serves the inbox page, the same `web.Inbox` as the Umbrel's, on the loopback, to whoever has the token the app made.
    - **Your relay is the inbox's home** (`ona/relayhome.go`): drafts, marks and the synced state are kept there, mail you send is stored there, and files go there by Blossom. The phone finds it among the inbox relays your address lists (the first one whose NIP-11 says it's Ona), or you give it in Settings.
    - **Opened mail is cached** (`ona/cache.go`), AES-GCM encrypted with a random key the Android Keystore wraps, so Clau opens each message once.
@@ -254,7 +254,12 @@ Things that were difficulties in the earlier plan and no longer are:
      - A new key has no Handshake name and no kind 10050 list, so mail can reach it only once a `_nostr` record names it.
    - **The inbox's top bar on long lists (Ona 0.2.17, app 0.1.5):** with many messages the list's row grew to the whole list's height, squeezing the bar of buttons and scrolling the page. The row is now `minmax(0, 1fr)`, so the list scrolls inside it, in every folder, on the phone and on the Umbrel.
    - **The repository renamed (Ona 0.2.14, app 0.1.2):** `galetaire/ones` became `galetaire/ona`, and the Go modules with it. An Ona relay is recognised by the software its NIP-11 document names, so the app accepts the new address and the old one, which relays from before 0.2.14 still give.
-   - **Still to do before a release:** signing in with Clau on a real phone (the passkey can't be tried on the emulator), a release keystore, and the Zapstore and GitHub Releases steps, like ShakePortal's.
+   - **The first release (app 0.1.44, 9 December 2026):** on GitHub as `android-v0.1.44`, the APK `Ona-0.1.44-arm64-v8a.apk`.
+     - Signing in with Clau tried on a real phone first, with a debug build: it connected at once, with the fix that sends a waiting request to each relay as it connects (Clau doesn't hear on `relay.primal.net`, often the first one up; see `docs/ona-desktop.md`).
+     - **The release key:** `C:\Users\Ismae\.ona-release\ona-android-release.p12` (PKCS12, alias `ona`, RSA 4096, 10,000 days, "CN=Ona, O=galetaire"), certificate SHA-256 `854e4fb5fce0aecabd5cab0e9f80f70abd584778454b311248b29558b3f586d5`. Its random password is in `keystore.properties` (git-ignored; a copy, `ona-android-keystore.properties`, sits next to the key). Every later version must be signed with it: losing it means no updates without uninstalling. Signature v2, as ShakePortal's.
+     - A release can't install over a debug build (different keys): uninstall first, which clears the phone's Ona.
+     - Checked on the emulator with a copy carrying x86_64 too, signed the same way: the engine starts and the welcome page shows.
+   - **Still to do:** the Zapstore listing (`zapstore.yaml`, the claim by hand), like ShakePortal's.
 5. **Files and sharing.** Attachments both ways, plus the share sheet.
 6. **Choices.** "Stay connected" notifications, Requests, People, search.
 7. **Maybe one app.** ShakePortal's portal inside Ona, or Ona inside ShakePortal.
