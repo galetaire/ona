@@ -22,7 +22,7 @@ The spike is in `apps/ona-desktop`: a Wails v3.1.0 window (WebView2) showing Ona
 **The key finding:** the Windows app needs no new engine and no port: the phone's engine, the shared page and a Go window are enough, in one 19 MB file. Wails v3 has been final since 1 November 2026 (v3.1.0), with a tray, notifications and one running copy built in.
 
 What the spike also showed:
-- **Settings is a 404:** the page links to a settings page the desktop doesn't have yet (phase 4).
+- **Settings was a 404:** the page linked to a settings page the desktop didn't have yet. Fixed in phase 3.
 - **No way back:** the window has no Back, so a page that fails leaves you stuck. The desktop page must handle every link itself and open outside links in the browser (phase 5).
 
 ## The short version
@@ -134,7 +134,7 @@ What the plan was:
 ## Keys and secrets on Windows
 
 - **DPAPI** (`CryptProtectData`, per user) seals the opened-mail cache key and your nsec, as the Keystore does on the phone. A copy of Ona's files on another PC, or another Windows user, can't open them. It doesn't stop a program running as you; nothing on a desktop does, which the page says as the phone's does.
-- **Show your secret key** asks Windows Hello (face, fingerprint or PIN) first, through Windows' `UserConsentVerifier`; where Hello isn't set up, the Windows password prompt. Like the phone, the page alone can't ask for the key: only the shell can, after the check.
+- **Show your secret key** asks Windows Hello (face, fingerprint or PIN) first, through Windows' `UserConsentVerifier` (its interface for desktop apps, so the prompt sits over Ona's window). Where Hello isn't set up, Ona says how to set it up (a PIN is enough), as the phone asks for a screen lock; the Windows password prompt as a fallback is left for later. Like the phone, the page alone can't ask for the key: only the shell can, after the check. While the key is on the screen the window is kept out of screenshots, recordings and screen sharing; a copied key stays out of the clipboard history (Win+V) and the cloud clipboard, and is cleared a minute later.
 - **Clau** works as it does on the phone: a bunker link, and Ona is one more app in Clau. With the PC away from home, Clau must be reachable from outside, as for the phone.
 - **Create your keys** works as on the phone.
 
@@ -175,7 +175,13 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
 1. **Spike: done (9 December 2026),** see the results at the top.
 2. **The shared engine: done (9 December 2026),** see *The engine, shared*. It ships with the next Android release, unchanged for its users.
 3. **One settings page: done (9 December 2026).** `admin.html` and the phone's `setup.html` are one file, `web/settings.html`, with three flavours. Checked element by element against the old pages: the Umbrel's five tabs (light, dark, narrow) and the phone's page (light, dark) are the same, apart from "phone" now being a word the desktop changes to "computer". Its buttons were tried on a stand-in server, the phone's page on the emulator, and the desktop's in the spike's window with the real engine (the address check included).
-4. **The Windows MVP.** The window, the inbox, Settings (Relay, Signing in with Clau or nsec, Health check, Handshake), DPAPI, Show your secret key behind Windows Hello. Done when you use it for a week instead of the Umbrel's page.
+4. **The Windows MVP: built (9 December 2026), in use next.** The window, the inbox, Settings (Relay, Signing in with Clau or nsec, Health check, Handshake), DPAPI, Show your secret key behind Windows Hello. Done when you use it for a week instead of the Umbrel's page.
+   - `apps/ona-desktop` is now the app, not a spike: it keeps its files in `%LOCALAPPDATA%\Ona`, syncs Handshake headers and proves names itself, and runs one copy per data folder (opening it again brings the window forward). `-offline` keeps the spike's world of its own for trying it.
+   - The cache key (and so the opened-mail cache and your secret key) is sealed with DPAPI in `cachekey.dpapi`; a folder sealed by another account or PC is refused rather than started over.
+   - Windows Hello is called through WinRT's COM interfaces directly (Go has no WinRT bindings), polling the prompt's result.
+   - The page's welcome screen offers Clau, your secret key and Create your keys, saying "this computer"; the engine says "computer" too.
+   - Tested: Go tests for the shell's routes (Hello verified, cancelled and not set up; the page can't reach the key itself), DPAPI (sealed, reopened, a damaged seal refused) and the WinRT interface ID; the offline self-test with the DPAPI key; the window on the offline world, up to Windows Hello's prompt over it.
+   - Still to do in this phase: Settings' Handshake sync state, the window remembering its size, and a week of use.
 5. **The desktop around it.** Tray, notifications, start with Windows, one copy, links and files. Done when mail arrives as a toast with the window closed.
 6. **Release.** Installer, signing, update check, CI, the first release on GitHub, then winget. Done when a clean Windows 11 installs it from the release without warnings you can't explain.
 7. **Later.** The Store (MSIX); macOS and Linux from the same shell (Wails builds both; Keychain and the Secret Service in place of DPAPI); several names in one inbox.

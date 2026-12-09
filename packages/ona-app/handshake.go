@@ -7,6 +7,7 @@ package onaapp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -16,6 +17,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -37,8 +39,13 @@ func readTLDs(file string) (map[string]bool, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return parseTLDs(f, file)
+}
+
+// parseTLDs: IANA's list, one TLD a line, # for comments
+func parseTLDs(r io.Reader, file string) (map[string]bool, error) {
 	tlds := map[string]bool{}
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		if l := strings.ToLower(strings.TrimSpace(sc.Text())); l != "" && !strings.HasPrefix(l, "#") {
 			tlds[l] = true
@@ -62,6 +69,20 @@ func StartHandshake(ctx context.Context, dir, tldFile string) (ona.LookupTXT, er
 	if err != nil {
 		return nil, err
 	}
+	return startHandshake(ctx, dir, tlds)
+}
+
+// StartHandshakeTLDs is StartHandshake with IANA's list itself, as an app
+// that builds it in has it.
+func StartHandshakeTLDs(ctx context.Context, dir string, list []byte) (ona.LookupTXT, error) {
+	tlds, err := parseTLDs(bytes.NewReader(list), "the TLD list")
+	if err != nil {
+		return nil, err
+	}
+	return startHandshake(ctx, dir, tlds)
+}
+
+func startHandshake(ctx context.Context, dir string, tlds map[string]bool) (ona.LookupTXT, error) {
 	isICANN := func(name string) bool { return tlds[hns.TopLevel(name)] }
 	r, err := hns.New(hns.Config{DataDir: dir, IsICANN: isICANN, TrustSaved: true,
 		Logf: func(f string, a ...any) { log.Printf("hns: "+f, a...) }})

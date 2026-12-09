@@ -1,119 +1,169 @@
-// Spike: Ona for Windows (docs/ona-desktop.md, phase 1). A Wails v3 window
-// (WebView2) showing Ona's inbox page, its API answered by the app's engine
+// Ona for Windows (docs/ona-desktop.md): a Wails v3 window (WebView2)
+// showing Ona's inbox page, its API answered by the app's engine
 // (packages/ona-app, the same as the phone's) in the same process: no port
-// is opened for the page.
+// is opened for the page. The cache key is sealed with DPAPI, Handshake
+// names are proven here (ShakePortal's hns), and your secret key is shown
+// only after Windows Hello.
 //
-// To stay off the real network, it runs in a world of its own by default
-// (-offline): a relay on 127.0.0.1, two throwaway keys and two made-up
-// Handshake names, "me" and "pal", resolved from a map. -selftest sends
-// between them without a window and prints the times; -hns syncs Handshake
-// headers from peers (reading the chain, no name looked up).
+// -offline runs it in a world of its own instead, to try it without the
+// real network: a relay on 127.0.0.1, two throwaway keys and two made-up
+// Handshake names, "me" and "pal". -selftest sends between them without a
+// window and prints the times.
 package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
 	"flag"
 	"fmt"
+	"io"
 	"log"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"golang.org/x/sys/windows"
 
 	onaapp "github.com/galetaire/ona/packages/ona-app"
 )
 
+// IANA's TLD list: names under these are the ordinary DNS's, the rest
+// Handshake's. The Android app's build refreshes its copy; this is the same
+// list.
+//
+//go:embed icann-tlds.txt
+var icannTLDs []byte
+
 var started = time.Now()
 
 func main() {
-	log.SetFlags(0)
-	dataDir := flag.String("data", filepath.Join(os.Getenv("LOCALAPPDATA"), "Ona-spike"), "where the spike keeps its files")
-	selftest := flag.Bool("selftest", false, "send between the two test names without a window, print the times, and quit")
-	hnsSync := flag.Bool("hns", false, "sync Handshake headers from peers, print how long it took, and quit")
-	tlds := flag.String("tlds", filepath.Join("..", "ona-android", "app", "src", "main", "assets", "icann-tlds.txt"), "IANA's TLD list")
+	home := filepath.Join(os.Getenv("LOCALAPPDATA"), "Ona")
+	dataDir := flag.String("data", home, "where Ona keeps your mail, its keys and the Handshake headers")
+	offline := flag.Bool("offline", false, "a world of its own: a relay on 127.0.0.1 and two made-up names, nothing on the real network")
+	selftest := flag.Bool("selftest", false, "with -offline: send between the two test names without a window, print the times, and quit")
 	flag.Parse()
-
-	if *hnsSync {
-		syncHandshake(*dataDir, *tlds)
-		return
+	if *offline && *dataDir == home {
+		*dataDir += "-offline"
 	}
+	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
+		fail(err)
+	}
+	startLog(*dataDir)
 
-	w, err := newWorld(*dataDir)
+	// One copy at a time for a data folder: opening Ona again brings its
+	// window forward (Wails ends the second copy here)
+	var window *application.WebviewWindow
+	sh := &shell{token: randomHex(32), native: randomHex(32)}
+	folder := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(*dataDir))))
+	app := application.New(application.Options{
+		Name:   "Ona",
+		Assets: application.AssetOptions{Handler: sh, DisableLogging: true},
+		Windows: application.WindowsOptions{
+			WebviewUserDataPath: filepath.Join(*dataDir, "webview"),
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "io.github.galetaire.ona." + hex.EncodeToString(folder[:8]),
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				if window != nil {
+					window.Restore()
+					window.Show()
+					window.Focus()
+				}
+			},
+		},
+	})
+
+	key, err := cacheKey(*dataDir)
 	if err != nil {
-		log.Fatal(err)
+		fail(err)
 	}
-	defer w.Close()
-	log.Printf("world ready in %v: relay %s", since(), w.relayURL)
-
-	if *selftest {
-		if err := w.selftest(context.Background()); err != nil {
-			log.Fatal(err)
+	cfg := onaapp.Config{DataDir: *dataDir, CacheKey: key, Token: sh.token, NativeToken: sh.native, App: "desktop", Head: []byte(pageHead)}
+	if *offline {
+		w, err := newWorld(*dataDir, cfg)
+		if err != nil {
+			fail(err)
 		}
-		return
+		defer w.Close()
+		log.Printf("world ready in %v: relay %s", since(), w.relayURL)
+		if *selftest {
+			if err := w.selftest(context.Background()); err != nil {
+				fail(err)
+			}
+			return
+		}
+		if err := w.palWrites(context.Background(), "Hello from pal", "Ona on Windows: this came from pal, through the relay on 127.0.0.1."); err != nil {
+			log.Printf("pal couldn't write: %v", err)
+		}
+		sh.engine = w.engine
+	} else {
+		ctx, stop := context.WithCancel(context.Background())
+		defer stop()
+		hdir := filepath.Join(*dataDir, "hns")
+		os.MkdirAll(hdir, 0o700)
+		if cfg.Lookup, err = onaapp.StartHandshakeTLDs(ctx, hdir, icannTLDs); err != nil {
+			fail(err)
+		}
+		if sh.engine, err = onaapp.New(cfg); err != nil {
+			fail(err)
+		}
+		defer sh.engine.Close()
 	}
-	// Some mail waiting, from pal
-	if err := w.palWrites(context.Background(), "Hello from the spike", "Ona on Windows: this came from pal, through the relay on 127.0.0.1."); err != nil {
-		log.Printf("pal couldn't write: %v", err)
+	sh.engine.Inbox().StartRefresh(true)
+
+	title := "Ona"
+	if *offline {
+		title = "Ona (offline test)"
 	}
-	w.me.StartRefresh(true)
-	showWindow(w)
+	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:  title,
+		Width:  1280,
+		Height: 820,
+		// The engine's token, once: the page keeps it as a cookie
+		URL: "/?t=" + sh.token,
+	})
+	sh.sys = windowSystem{
+		hwnd:     func() uintptr { return uintptr(window.NativeWindow()) },
+		onWindow: application.InvokeSyncWithError,
+	}
+	log.Printf("window opening at %v", since())
+	if err := app.Run(); err != nil {
+		fail(err)
+	}
 }
 
 func since() time.Duration { return time.Since(started).Round(time.Millisecond) }
 
-// handler: the engine, for the window's asset server. It notes when the
-// page first asks for the inbox, and logs the API's slow answers and
-// changes.
-func handler(e http.Handler) http.Handler {
-	var first atomic.Bool
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		if strings.HasPrefix(r.URL.Path, "/api/inbox") && first.CompareAndSwap(false, true) {
-			log.Printf("the page first asked for the inbox at %v", since())
-		}
-		e.ServeHTTP(w, r)
-		if d := time.Since(start); d > 300*time.Millisecond || r.Method != http.MethodGet {
-			log.Printf("%s %s: %v", r.Method, r.URL.Path, d.Round(time.Millisecond))
-		}
-	})
+func randomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
 }
 
-func showWindow(w *world) {
-	app := application.New(application.Options{
-		Name:   "Ona",
-		Assets: application.AssetOptions{Handler: handler(w.engine), DisableLogging: true},
-	})
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Ona (spike)",
-		Width:  1280,
-		Height: 820,
-		// The engine's token, once: the page keeps it as a cookie
-		URL: "/?t=" + w.token,
-	})
-	log.Printf("window opening at %v", since())
-	if err := app.Run(); err != nil {
-		log.Fatal(err)
+// startLog: ona.log in the data folder (the last run's kept as
+// ona.old.log), and the console when there is one. Never keys or mail.
+func startLog(dataDir string) {
+	log.SetFlags(log.Ldate | log.Ltime)
+	file := filepath.Join(dataDir, "ona.log")
+	os.Rename(file, filepath.Join(dataDir, "ona.old.log"))
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return
 	}
+	log.SetOutput(io.MultiWriter(f, os.Stderr))
 }
 
-func syncHandshake(dataDir, tldFile string) {
-	dir := filepath.Join(dataDir, "hns")
-	os.MkdirAll(dir, 0o700)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-	if _, err := onaapp.StartHandshake(ctx, dir, tldFile); err != nil {
-		log.Fatal(err)
-	}
-	for !onaapp.HandshakeSynced() {
-		select {
-		case <-ctx.Done():
-			log.Fatalf("not synced after %v", since())
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
-	fmt.Printf("Handshake headers synced in %v\n", since())
+// fail: a window has no console to print to, so Windows' own message box
+func fail(err error) {
+	log.Print(err)
+	text, _ := windows.UTF16PtrFromString(fmt.Sprintf("Ona couldn't start.\n\n%v", err))
+	title, _ := windows.UTF16PtrFromString("Ona")
+	windows.MessageBox(0, text, title, windows.MB_OK|windows.MB_ICONERROR)
+	os.Exit(1)
 }

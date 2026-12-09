@@ -1,24 +1,26 @@
 package main
 
-// The spike's own world: a relay on 127.0.0.1 keeping mail for two
-// throwaway keys, and two made-up names for them, so sending and reading
-// can be tried without the real network or anyone's real address.
+// -offline's world: a relay on 127.0.0.1 keeping mail for two throwaway
+// keys, and two made-up names for them, so sending and reading can be tried
+// without the real network or anyone's real address. me is the app's
+// engine, as the window shows it, signing with its throwaway key kept as
+// your secret key would be (sealed under the DPAPI cache key).
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip19"
 
 	onaapp "github.com/galetaire/ona/packages/ona-app"
 	"github.com/galetaire/ona/packages/ona-relay/ona"
@@ -30,11 +32,10 @@ type world struct {
 	server   *http.Server
 	// me is the app's engine, as the window shows it; pal is a bare inbox
 	engine  *onaapp.Engine
-	token   string
 	me, pal *ona.Inbox
 }
 
-func newWorld(dataDir string) (*world, error) {
+func newWorld(dataDir string, cfg onaapp.Config) (*world, error) {
 	meKey, palKey := nostr.GeneratePrivateKey(), nostr.GeneratePrivateKey()
 	meSigner, err := ona.TestKeySigner(meKey)
 	if err != nil {
@@ -81,19 +82,28 @@ func newWorld(dataDir string) (*world, error) {
 		return nil
 	}
 
-	// me: the shared engine (packages/ona-app), as the phone runs it, with
-	// the relay as its home. The real app gets the cache key from DPAPI.
+	// me: the app's engine, with the relay as its home, and its key given
+	// as you'd give yours on the welcome screen
 	dir := fresh("me")
 	if err := os.WriteFile(filepath.Join(dir, "phone.json"), []byte(`{"relay": "`+w.relayURL+`"}`), 0o600); err != nil {
 		return nil, err
 	}
-	w.token = randomHex(32)
-	cacheKey, _ := hex.DecodeString(randomHex(32))
-	if w.engine, err = onaapp.New(onaapp.Config{DataDir: dir, Lookup: lookup, CacheKey: cacheKey, Token: w.token, App: "desktop"}); err != nil {
+	cfg.DataDir, cfg.Lookup = dir, lookup
+	if w.engine, err = onaapp.New(cfg); err != nil {
 		return nil, err
 	}
-	if err := w.engine.UseTestKey(meKey); err != nil {
+	nsec, err := nip19.EncodePrivateKey(meKey)
+	if err != nil {
 		return nil, err
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/phone/key", strings.NewReader(`{"nsec": "`+nsec+`"}`))
+	req.Header.Set("X-Ona", "1")
+	req.Header.Set("X-Ona-Token", cfg.Token)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	w.engine.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		return nil, fmt.Errorf("me's key: %d %s", rec.Code, rec.Body)
 	}
 	w.me = w.engine.Inbox()
 	if err := address(w.me, "me"); err != nil {
@@ -110,12 +120,6 @@ func newWorld(dataDir string) (*world, error) {
 		return nil, err
 	}
 	return w, nil
-}
-
-func randomHex(n int) string {
-	b := make([]byte, n)
-	rand.Read(b)
-	return hex.EncodeToString(b)
 }
 
 func (w *world) Close() {

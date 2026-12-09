@@ -128,7 +128,7 @@ func savedKey(dataDir string, cacheKey []byte) *keySigner {
 func newKeys() (nsec, npub string, err error) {
 	sk := nostr.GeneratePrivateKey()
 	if !nostr.IsValid32ByteHex(sk) {
-		return "", "", errors.New("Ona couldn't make a key: the phone's random numbers failed")
+		return "", "", errors.New("Ona couldn't make a key: the system's random numbers failed")
 	}
 	pk, err := nostr.GetPublicKey(sk)
 	if err != nil {
@@ -144,14 +144,14 @@ func newKeys() (nsec, npub string, err error) {
 }
 
 // shownKey: your secret key, as an nsec, so you can keep a copy. Only when
-// Ona signs with a key kept on this phone.
+// Ona signs with a key kept on this device.
 func (e *Engine) shownKey() (string, error) {
 	if _, ok := e.current().Signer().(*keySigner); !ok {
-		return "", errors.New("Ona doesn't keep a secret key on this phone")
+		return "", errors.New("Ona doesn't keep a secret key on this " + e.device())
 	}
 	sk, err := openKey(e.dataDir, e.cacheKey)
 	if err != nil {
-		return "", errors.New("the secret key on this phone can't be opened")
+		return "", errors.New("the secret key on this " + e.device() + " can't be opened")
 	}
 	return nip19.EncodePrivateKey(sk)
 }

@@ -69,6 +69,16 @@ type Engine struct {
 	// The inbox and settings pages (web.Inbox, web.Settings), marked as the
 	// app's: "android" offers a signer app beside Clau, and a phone's layout
 	page, setupPage []byte
+	// "android" or "desktop": what the engine calls the device in what it says
+	app string
+}
+
+// device: "phone", or "computer" in the Windows app
+func (e *Engine) device() string {
+	if e.app == "desktop" {
+		return "computer"
+	}
+	return "phone"
 }
 
 func newEngine(dataDir string, lookup ona.LookupTXT, cacheKey []byte, token string, bridge *AppBridge) (*Engine, error) {
@@ -286,7 +296,12 @@ func (e *Engine) authorized(r *http.Request) bool {
 	return subtle.ConstantTimeCompare([]byte(got), []byte(e.token)) == 1
 }
 
-// unlocked: the request comes from the app's own code, after the phone's unlock.
+// Allowed: the request carries the engine's token, as the page's cookie or
+// the app's header. The Windows app's own routes for the page ask it.
+func (e *Engine) Allowed(r *http.Request) bool { return e.authorized(r) }
+
+// unlocked: the request comes from the app's own code, after the device's
+// unlock (the phone's screen lock, Windows Hello).
 func (e *Engine) unlocked(r *http.Request) bool {
 	got := r.Header.Get("X-Ona-Native")
 	return e.nativeToken != "" && got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(e.nativeToken)) == 1
@@ -356,7 +371,7 @@ func (e *Engine) serveInbox(w http.ResponseWriter, r *http.Request) {
 		// no relay of its own to reach from outside)
 		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 		defer cancel()
-		writeJSON(w, http.StatusOK, in.CheckPhone(ctx, signedWith[e.status().Signer]))
+		writeJSON(w, http.StatusOK, in.CheckPhone(ctx, e.signedWith(e.status().Signer)))
 		return
 	}
 	connect := r.Method == http.MethodPost && r.URL.Path == "/api/inbox/connect"
@@ -415,7 +430,9 @@ type phoneStatus struct {
 }
 
 // signedWith: how the address check says the app signs, by phoneStatus.Signer
-var signedWith = map[string]string{"clau": "Clau", "amber": "Amber", "key": "your secret key, kept on this phone"}
+func (e *Engine) signedWith(signer string) string {
+	return map[string]string{"clau": "Clau", "amber": "Amber", "key": "your secret key, kept on this " + e.device()}[signer]
+}
 
 func (e *Engine) status() phoneStatus {
 	in := e.current()
@@ -514,7 +531,11 @@ func (e *Engine) servePhone(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/phone/key/show":
 		// Not for the page: the app asks, once the phone is unlocked
 		if !e.unlocked(r) {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Showing your secret key needs the phone's screen lock: tap Show your secret key in Ona's Settings."})
+			unlock := "the phone's screen lock"
+			if e.app == "desktop" {
+				unlock = "Windows Hello"
+			}
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Showing your secret key needs " + unlock + ": click Show your secret key in Ona's Settings."})
 			return
 		}
 		nsec, err := e.shownKey()

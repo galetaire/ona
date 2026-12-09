@@ -8,6 +8,7 @@
 package onaapp
 
 import (
+	"bytes"
 	"errors"
 
 	"github.com/galetaire/ona/packages/ona-relay/ona"
@@ -33,6 +34,9 @@ type Config struct {
 	App string
 	// The app's pipes, for a signer app (Android only; nil elsewhere)
 	Bridge *AppBridge
+	// Put in both pages' <head>: the app's own script for the page (the
+	// Windows app's OnaSecret, which the phone's web view gets from Kotlin)
+	Head []byte
 }
 
 // New opens the engine, with the settings and signer it kept last time.
@@ -51,7 +55,14 @@ func New(c Config) (*Engine, error) {
 		e.nativeToken = c.NativeToken
 	}
 	if c.App != "" {
+		e.app = c.App
 		e.page, e.setupPage = web.ForApp(web.Inbox, c.App), web.ForApp(web.Settings, c.App)
+	}
+	if len(c.Head) > 0 {
+		head := func(page []byte) []byte {
+			return bytes.Replace(page, []byte("</head>"), append(append([]byte{}, c.Head...), "</head>"...), 1)
+		}
+		e.page, e.setupPage = head(e.page), head(e.setupPage)
 	}
 	return e, nil
 }

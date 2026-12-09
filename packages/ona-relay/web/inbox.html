@@ -578,8 +578,14 @@ const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC
 let S = null;   // the latest status from the server
 const V = {folder: 'inbox', thread: null, query: '', before: 'inbox', composeReplyTo: '', picked: new Set(), lastPick: ''};
 let built = '';  // which screen is on the page, so drafts survive the polling
-// In the Android app (its engine marks the page): a signer app is offered beside Clau
+// In the apps (their engine marks the page): your secret key or new keys
+// kept on the device; on Android, a signer app beside Clau too
 const ANDROID = document.documentElement.dataset.app === 'android';
+const DESKTOP = document.documentElement.dataset.app === 'desktop';
+const APPS = ANDROID || DESKTOP;
+const DEVICE = DESKTOP ? 'computer' : 'phone';
+// Where the device keeps the key your secret key is sealed with
+const KEPT = DESKTOP ? 'a key Windows keeps for your account' : "a key Android's keystore holds";
 
 async function api(method, path, body) {
   const res = await fetch(path, {method, cache: 'no-store', headers: {'X-Ona': '1', ...(body ? {'Content-Type': 'application/json'} : {})}, body: body ? JSON.stringify(body) : undefined});
@@ -4073,12 +4079,12 @@ function renderNewKeys() {
   $('root').innerHTML = `<div class="welcome"><div class="card keys">
     <img src="ona.svg" alt="">
     <h1>Your new keys</h1>
-    <p>Ona keeps them on this phone once you start, encrypted with a key Android's keystore holds.</p>
+    <p>Ona keeps them on this ${DEVICE} once you start, encrypted with ${KEPT}.</p>
     <h2>Public key</h2>
     <p>Share it: people write to you with it. Put it in your Handshake name's <code>_nostr</code> record so they can write to your name.</p>
     <div class="key">${esc(newKeys.npub)}</div>
     <h2>Secret key</h2>
-    <p>Keep a copy somewhere safe, such as a password manager. It's the only way back into this account if you lose this phone or reinstall Ona: nobody can recover it for you. Anyone who has it can read your mail and write as you, so never share it.</p>
+    <p>Keep a copy somewhere safe, such as a password manager. It's the only way back into this account if you lose this ${DEVICE} or reinstall Ona: nobody can recover it for you. Anyone who has it can read your mail and write as you, so never share it.</p>
     <div class="key secret" id="new-nsec">${esc(newKeys.nsec)}</div>
     <div class="row"><span class="result" id="copy-msg"></span><button class="plain" id="new-copy" type="button">Copy the secret key</button></div>
     <label class="check"><input type="checkbox" id="new-saved"> <span>I've kept my secret key somewhere safe</span></label>
@@ -4124,15 +4130,15 @@ function renderWelcome() {
     </ol>
     <form id="connect"><input id="link" placeholder="bunker://…" autocomplete="off" spellcheck="false" aria-label="Bunker link" ${S.connecting ? 'disabled' : ''}>
       <div class="row"><span class="result" id="connect-msg">${status}</span>${again ? `<button class="plain" id="reconnect-back" type="button">Back to your inbox</button>` : ''}<button class="act" ${S.connecting ? 'disabled' : ''}>Connect</button></div></form>
-    ${ANDROID ? `<div class="other"><h2>Or Amber, on this phone</h2>
+    ${APPS ? `${ANDROID ? `<div class="other"><h2>Or Amber, on this phone</h2>
       <p>A signer app such as Amber keeps your key on this phone instead. Ona asks it to approve; tell it to remember, and it answers without asking.</p>
-      <div class="row"><span class="result" id="amber-msg"></span><button class="plain" id="amber" type="button">Use Amber</button></div></div>
+      <div class="row"><span class="result" id="amber-msg"></span><button class="plain" id="amber" type="button">Use Amber</button></div></div>` : ''}
     <div class="other"><h2>Or your secret key</h2>
-      <p>Paste your nsec and Ona keeps it on this phone, encrypted with a key Android's keystore holds. It's the simplest way, but anything that gets into Ona could use your key; Clau or Amber keep it apart.</p>
+      <p>Paste your nsec and Ona keeps it on this ${DEVICE}, encrypted with ${KEPT}. It's the simplest way, but anything that gets into Ona${DESKTOP ? ', or runs as you on this computer,' : ''} could use your key; ${ANDROID ? 'Clau or Amber keep' : 'Clau keeps'} it apart.</p>
       <form id="key-form"><input id="nsec" type="password" placeholder="nsec1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Secret key (nsec)">
         <div class="row"><span class="result" id="key-msg"></span><button class="plain" id="key-use">Use this key</button></div></form></div>
     <div class="other"><h2>New to Nostr? Create your keys</h2>
-      <p>Ona makes a key pair on this phone: a public key (npub) that people write to, and a secret key (nsec) that signs as you. Nobody else gets a copy.</p>
+      <p>Ona makes a key pair on this ${DEVICE}: a public key (npub) that people write to, and a secret key (nsec) that signs as you. Nobody else gets a copy.</p>
       <div class="row"><span class="result" id="new-msg"></span><button class="plain" id="new-key" type="button">Create your keys</button></div></div>`
     : `<div class="other"><h2>Or your secret key</h2>
       <p>Paste your nsec and Ona keeps it on this Umbrel, in its own data folder. It's the simplest way, but anyone who can read the Umbrel's disk or its backups could use your key; Clau keeps it apart. Signing out in Settings forgets it.</p>
@@ -4146,7 +4152,7 @@ function renderWelcome() {
     try { await api('POST', 'api/phone/amber'); S = await api('GET', 'api/inbox'); V.reconnect = false; built = ''; render(); }
     catch (err) { $('amber-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('amber').disabled = false; }
   };
-  if (ANDROID) $('new-key').onclick = async () => {
+  if (APPS) $('new-key').onclick = async () => {
     $('new-key').disabled = true;
     try { newKeys = await api('POST', 'api/phone/key/new'); V.reconnect = false; built = ''; render(); }
     catch (err) { $('new-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('new-key').disabled = false; }
@@ -4154,7 +4160,7 @@ function renderWelcome() {
   $('key-form').onsubmit = async e => {
     e.preventDefault();
     $('key-use').disabled = true;
-    try { await api('POST', ANDROID ? 'api/phone/key' : 'api/inbox/key', {nsec: $('nsec').value}); $('nsec').value = ''; S = await api('GET', 'api/inbox'); V.reconnect = false; built = ''; render(); }
+    try { await api('POST', APPS ? 'api/phone/key' : 'api/inbox/key', {nsec: $('nsec').value}); $('nsec').value = ''; S = await api('GET', 'api/inbox'); V.reconnect = false; built = ''; render(); }
     catch (err) { $('key-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('key-use').disabled = false; }
   };
   if (again) $('reconnect-back').onclick = () => { V.reconnect = V.reconnectSent = false; built = ''; render(); };
@@ -4449,7 +4455,7 @@ function renderList(all) {
       <span class="when">${esc(when(last.createdAt))}</span></button></div>`;
   }).join('') : V.folder !== 'inbox' ? `<p class="empty">${EMPTY[isBox(V.folder) ? 'box' : V.folder]}</p>`
     // The first look takes a moment; after that, Ona looking again doesn't need saying
-    : !V.looked ? `<p class="empty">${esc(ANDROID ? syncing() : 'Looking for mail…')}</p>`
+    : !V.looked ? `<p class="empty">${esc(APPS ? syncing() : 'Looking for mail…')}</p>`
     : '<div class="empty clear"><img src="ona.svg" alt=""><b>Everything clear!</b></div>';
   const [cWho, cWhat, cWhen] = V.folder === 'people' ? ['Name', 'Conversations', 'Last mail']
     : V.folder === 'sent' || V.folder === 'drafts' ? ['To', 'Subject', V.folder === 'drafts' ? 'Saved' : 'Sent'] : ['From', 'Subject', 'Received'];
