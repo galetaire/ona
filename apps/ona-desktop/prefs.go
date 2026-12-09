@@ -20,6 +20,8 @@ type prefs struct {
 	Notify bool `json:"notify"`
 	// It names who wrote and the subject; otherwise only "New mail"
 	ShowSender bool `json:"showSender"`
+	// Ask GitHub's releases for a newer Ona now and then (update.go)
+	CheckUpdates bool `json:"checkUpdates"`
 	// Mail up to here has been notified (or was there before): old mail
 	// isn't news
 	NotifiedUpTo int64 `json:"notifiedUpTo,omitempty"`
@@ -33,7 +35,7 @@ type prefStore struct {
 }
 
 func openPrefs(dataDir string) *prefStore {
-	s := &prefStore{file: filepath.Join(dataDir, prefsFile), p: prefs{CloseToTray: true, Notify: true, ShowSender: true}}
+	s := &prefStore{file: filepath.Join(dataDir, prefsFile), p: prefs{CloseToTray: true, Notify: true, ShowSender: true, CheckUpdates: true}}
 	if data, err := os.ReadFile(s.file); err == nil {
 		json.Unmarshal(data, &s.p)
 	}

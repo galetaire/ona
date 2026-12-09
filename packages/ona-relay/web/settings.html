@@ -277,6 +277,11 @@ function themeToggle(button) {
     <label class="check"><input type="checkbox" id="pc-sender"><span>Show who wrote and the subject<span class="hint">Off, a notification says only that there's new mail: anyone near your screen sees it.</span></span></label>
     <label class="check"><input type="checkbox" id="pc-start"><span>Start Ona when you sign in to Windows<span class="hint">In the tray, without its window.</span></span></label>
     <div class="msg" id="pc-msg" role="status"></div>
+    <h2 class="sub">Updates</h2>
+    <p id="up-now">…</p>
+    <label class="check"><input type="checkbox" id="pc-updates"><span>Check for updates every day<span class="hint">Ona asks GitHub, where it's released, and installs nothing without you. An update is checked against Ona's own signing key before it runs.</span></span></label>
+    <div class="row"><button class="quiet" id="up-check" type="button">Check now</button><button id="up-install" type="button" hidden>Update</button></div>
+    <div class="msg" id="up-msg" role="status"></div>
   </section>
 </div>
 
@@ -614,7 +619,7 @@ async function watchHandshake() {
 }
 
 // The Windows app's own choices (apps/ona-desktop/prefs.go)
-const PC = {'pc-tray': 'closeToTray', 'pc-notify': 'notify', 'pc-sender': 'showSender', 'pc-start': 'startWithWindows'};
+const PC = {'pc-tray': 'closeToTray', 'pc-notify': 'notify', 'pc-sender': 'showSender', 'pc-start': 'startWithWindows', 'pc-updates': 'checkUpdates'};
 function showDesktop(p) {
   for (const [id, key] of Object.entries(PC)) $(id).checked = !!p[key];
   $('pc-sender').disabled = !p.notify;
@@ -626,6 +631,33 @@ async function loadDesktop() {
     try { showDesktop(await window.OnaDesktop.prefs({[key]: $(id).checked})); }
     catch (e) { $(id).checked = !$(id).checked; say('pc-msg', e.message, true); }
   };
+  showUpdate(await window.OnaDesktop.update().catch(e => ({error: e.message})));
+  $('up-check').onclick = async () => {
+    $('up-check').disabled = true;
+    say('up-msg', 'Asking GitHub…');
+    try { showUpdate(await window.OnaDesktop.update({check: true}), true); }
+    catch (e) { say('up-msg', e.message, true); }
+    $('up-check').disabled = false;
+  };
+  $('up-install').onclick = async () => {
+    $('up-install').disabled = $('up-check').disabled = true;
+    say('up-msg', 'Downloading the update and checking it…');
+    try {
+      const u = await window.OnaDesktop.update({install: true});
+      if (u.error) { showUpdate(u); $('up-install').disabled = $('up-check').disabled = false; return; }
+      say('up-msg', 'Starting the installer. Ona closes now and opens again when it’s done.', false, true);
+    } catch (e) { say('up-msg', e.message, true); $('up-install').disabled = $('up-check').disabled = false; }
+  };
+}
+// asked: the person just pressed Check now, so "up to date" is news
+function showUpdate(u, asked) {
+  const when = u.checked ? new Date(u.checked * 1000).toLocaleString('en-GB', {dateStyle: 'medium', timeStyle: 'short'}) : '';
+  $('up-now').textContent = `Ona for Windows ${u.current || ''}` + (u.available ? `. Ona ${u.latest} is out.` : u.checked && !u.error ? `, up to date (checked ${when}).` : '.');
+  $('up-install').hidden = !u.available;
+  $('up-install').textContent = u.available ? `Update to ${u.latest}` : 'Update';
+  if (u.error) say('up-msg', u.error, true);
+  else if (u.available && u.notes) $('up-msg').innerHTML = `<a href="${esc(u.notes)}">What's new in ${esc(u.latest)}</a>`;
+  else say('up-msg', asked && !u.available ? 'You have the newest Ona.' : '', false, asked);
 }
 
 // Your secret key, shown so you can keep a copy. While it's on the screen,

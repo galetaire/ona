@@ -6,6 +6,7 @@ package main
 // native token the page never sees.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -46,6 +47,8 @@ type shell struct {
 	prefs  *prefStore
 	// Where files are opened: the engine (a test's stand-in otherwise)
 	files http.Handler
+	// Updates from GitHub's releases; nil offline
+	updates *updater
 }
 
 // pageHead goes in both pages' <head> (onaapp.Config.Head)
@@ -70,8 +73,11 @@ window.OnaSecret = (() => {
 // "On this computer" reads and changes the app's own choices
 window.OnaFiles = {save: (id, name) => fetch('/app/save', {method: 'POST', cache: 'no-store', headers: {'X-Ona': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({id, name})})
   .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Error ' + r.status); return d; })};
-window.OnaDesktop = {prefs: change => fetch('/app/prefs', {method: 'POST', cache: 'no-store', headers: {'X-Ona': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(change || {})})
-  .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Error ' + r.status); return d; })};
+window.OnaDesktop = (() => {
+  const call = (path, body) => fetch(path, {method: 'POST', cache: 'no-store', headers: {'X-Ona': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body || {})})
+    .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Error ' + r.status); return d; });
+  return {prefs: change => call('/app/prefs', change), update: what => call('/app/update', what)};
+})();
 // Links out of Ona (in mail, Clau's approval page) open in your browser
 // or mail app, never inside Ona's window, which has no Back
 (() => {
@@ -120,6 +126,10 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Notify           *bool `json:"notify"`
 		ShowSender       *bool `json:"showSender"`
 		StartWithWindows *bool `json:"startWithWindows"`
+		CheckUpdates     *bool `json:"checkUpdates"`
+		// Updates: ask GitHub now, or install the newer Ona
+		Check   bool `json:"check"`
+		Install bool `json:"install"`
 	}
 	if r.Body != nil {
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
@@ -184,7 +194,7 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		p, err := s.prefs.update(func(p *prefs) {
-			for _, c := range []struct{ to, from *bool }{{&p.CloseToTray, body.CloseToTray}, {&p.Notify, body.Notify}, {&p.ShowSender, body.ShowSender}} {
+			for _, c := range []struct{ to, from *bool }{{&p.CloseToTray, body.CloseToTray}, {&p.Notify, body.Notify}, {&p.ShowSender, body.ShowSender}, {&p.CheckUpdates, body.CheckUpdates}} {
 				if c.from != nil {
 					*c.to = *c.from
 				}
@@ -194,7 +204,24 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "Couldn't keep it: " + err.Error()})
 			return
 		}
-		reply(w, http.StatusOK, map[string]bool{"closeToTray": p.CloseToTray, "notify": p.Notify, "showSender": p.ShowSender, "startWithWindows": s.sys.startsUp()})
+		reply(w, http.StatusOK, map[string]bool{"closeToTray": p.CloseToTray, "notify": p.Notify, "showSender": p.ShowSender, "startWithWindows": s.sys.startsUp(), "checkUpdates": p.CheckUpdates})
+	case "/app/update":
+		if s.updates == nil {
+			reply(w, http.StatusOK, updateState{Current: version, Error: "This Ona doesn't look for updates (the offline test)."})
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		switch {
+		case body.Install:
+			if err := s.updates.install(ctx); err != nil {
+				reply(w, http.StatusOK, s.updates.get())
+				return
+			}
+		case body.Check:
+			s.updates.check(ctx)
+		}
+		reply(w, http.StatusOK, s.updates.get())
 	default:
 		http.NotFound(w, r)
 	}

@@ -23,6 +23,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,6 +50,7 @@ func main() {
 	selftest := flag.Bool("selftest", false, "with -offline: send between the two test names without a window, print the times, and quit")
 	inTray := flag.Bool("tray", false, "start in the tray, without the window (as Windows starts it)")
 	notify := flag.Bool("notify", false, "with -offline: Windows notifications too, as Ona has without -offline")
+	quit := flag.Bool("quit", false, "quit the Ona running for this data folder (the installer, before it replaces Ona)")
 	flag.CommandLine.Parse(launchArgs(os.Args[1:]))
 	if *dataDir != home {
 		dataFlag = *dataDir
@@ -59,7 +61,6 @@ func main() {
 	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
 		fail(err)
 	}
-	startLog(*dataDir)
 
 	// One copy at a time for a data folder: opening Ona again brings its
 	// window forward (Wails ends the second copy here)
@@ -85,7 +86,12 @@ func main() {
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "io.github.galetaire.ona." + hex.EncodeToString(folder[:8]),
-			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+			OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
+				if slices.Contains(second.Args, "-quit") {
+					log.Print("quitting, as asked by another copy (the installer)")
+					d.quit()
+					return
+				}
 				if d.window != nil {
 					d.bringBack()
 				}
@@ -93,6 +99,12 @@ func main() {
 		},
 	})
 	d.app = app
+	// -quit and no Ona running: nothing to do
+	if *quit {
+		return
+	}
+	// Only now, as the one copy: a second one would take the first's log
+	startLog(*dataDir)
 
 	key, err := cacheKey(*dataDir)
 	if err != nil {
@@ -173,6 +185,20 @@ func main() {
 	}
 	d.tray()
 	d.keepOnClose()
+	// Updates, never in the offline test (it stays off the real network)
+	if !*offline {
+		sh.updates = newUpdater(func(path string) error {
+			if err := openURL(path); err != nil {
+				return err
+			}
+			// The installer asks Ona to quit too; quitting first is kinder
+			time.AfterFunc(time.Second, func() { application.InvokeSync(d.quit) })
+			return nil
+		})
+		ctx, stop := context.WithCancel(context.Background())
+		defer stop()
+		go sh.updates.watch(ctx, func() bool { return sh.prefs.get().CheckUpdates })
+	}
 	if d.toasts != nil {
 		ctx, stop := context.WithCancel(context.Background())
 		defer stop()

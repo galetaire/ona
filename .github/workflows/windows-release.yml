@@ -1,0 +1,85 @@
+name: Ona for Windows
+
+# A tag windows-vX.Y.Z (matching apps/ona-desktop/version.go) builds the
+# release and leaves it as a draft, for a person to read and publish.
+# Run by hand, it builds and tests without a release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["windows-v*"]
+  pull_request:
+    paths:
+      - "apps/ona-desktop/**"
+      - "packages/ona-app/**"
+      - ".github/workflows/windows-release.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/ona-desktop/go.mod
+          cache-dependency-path: apps/ona-desktop/go.sum
+      - name: Test
+        working-directory: apps/ona-desktop
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/ona-desktop/go.mod
+          cache-dependency-path: apps/ona-desktop/go.sum
+      - name: NSIS
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+      - name: Build
+        working-directory: apps/ona-desktop
+        run: sh build/release.sh
+      - name: Sign the update manifest
+        if: startsWith(github.ref, 'refs/tags/windows-v')
+        working-directory: apps/ona-desktop
+        env:
+          ONA_WINDOWS_UPDATE_KEY: ${{ secrets.ONA_WINDOWS_UPDATE_KEY }}
+        run: go run ./build/manifest -dist dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ona-windows
+          path: apps/ona-desktop/dist/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/windows-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ona-windows
+          path: dist
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#windows-v}"
+          FILE=$(sed -n 's/^var version = "\([0-9.]*\)"$/\1/p' apps/ona-desktop/version.go)
+          if [ "$VERSION" != "$FILE" ]; then
+            echo "The tag says $VERSION, version.go says $FILE" >&2
+            exit 1
+          fi
+          sed "s/VERSION/$VERSION/g" apps/ona-desktop/build/release-notes.md > notes.md
+          printf '\n**SHA-256:**\n```\n%s\n```\n' "$(cat dist/SHA256SUMS)" >> notes.md
+          gh release create "$TAG" --draft --title "Ona for Windows $VERSION" --notes-file notes.md \
+            "dist/Ona-$VERSION-setup.exe" dist/Ona.exe dist/SHA256SUMS dist/ona-windows.json dist/ona-windows.json.sig
