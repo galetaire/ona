@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -76,7 +77,16 @@ func TestUpdates(t *testing.T) {
 	if data, _ := os.ReadFile(ran); string(data) != string(installer) || !strings.HasSuffix(ran, "Ona-0.1.1-setup.exe") {
 		t.Errorf("ran %q", ran)
 	}
-	os.RemoveAll(strings.TrimSuffix(ran, "Ona-0.1.1-setup.exe"))
+	// The next start clears it, and only its own folders
+	tmp := t.TempDir()
+	os.MkdirAll(filepath.Join(tmp, updateDirPrefix+"123"), 0o700)
+	os.WriteFile(filepath.Join(tmp, updateDirPrefix+"123", "Ona-0.1.1-setup.exe"), installer, 0o600)
+	os.WriteFile(filepath.Join(tmp, "other.txt"), nil, 0o600)
+	removeOldInstallers(tmp)
+	if left, _ := os.ReadDir(tmp); len(left) != 1 || left[0].Name() != "other.txt" {
+		t.Errorf("left %v", left)
+	}
+	os.RemoveAll(filepath.Dir(ran))
 
 	// Up to date: nothing to install
 	u.current = "0.1.1"

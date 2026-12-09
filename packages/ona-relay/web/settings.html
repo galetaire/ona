@@ -185,7 +185,7 @@ function themeToggle(button) {
 <nav class="side" aria-label="Ona" data-only="umbrel desktop">
   <a class="brand" href="./"><img src="ona.svg" alt=""><b>Ona</b></a>
   <div class="top"><a class="folder back" href="./" aria-label="Back to inbox"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg><span class="label">Back to inbox</span></a>
-    <a class="folder" href="#signature" data-tab="signature" aria-label="Signature"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c2.5 0 3.5-7 6-7 2 0 .5 6 3 6 2 0 2-3 4-3 1.5 0 2 2 5 2"/><path d="M3 21h18"/></svg><span class="label">Signature</span></a><a class="folder" href="#picture" data-tab="picture" aria-label="Picture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6a7 7 0 0 1 12.4 0"/></svg><span class="label">Picture</span></a><a class="folder" href="#relay" data-tab="relay" aria-label="Relay"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg><span class="label">Relay</span></a><a class="folder" href="#health" data-tab="health" aria-label="Health check"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg><span class="label">Health check</span></a></div>
+    <a class="folder" href="#signature" data-tab="signature" aria-label="Signature"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c2.5 0 3.5-7 6-7 2 0 .5 6 3 6 2 0 2-3 4-3 1.5 0 2 2 5 2"/><path d="M3 21h18"/></svg><span class="label">Signature</span></a><a class="folder" href="#picture" data-tab="picture" aria-label="Picture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6a7 7 0 0 1 12.4 0"/></svg><span class="label">Picture</span></a><a class="folder" href="#relay" data-tab="relay" aria-label="Relay"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg><span class="label">Relay</span></a><a class="folder" href="#health" data-tab="health" aria-label="Health check"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg><span class="label">Health check</span></a><a class="folder" href="#notifications" data-tab="notifications" aria-label="Notifications" data-only="desktop"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span class="label">Notifications</span></a></div>
   <div class="bottom"><button class="folder" id="theme"></button><a class="folder" href="#settings" data-tab="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.2a1.8 1.8 0 0 1 3.4 0l.3.9a1.8 1.8 0 0 0 2.5 1l.8-.4a1.8 1.8 0 0 1 2.4 2.4l-.4.8a1.8 1.8 0 0 0 1 2.5l.9.3a1.8 1.8 0 0 1 0 3.4l-.9.3a1.8 1.8 0 0 0-1 2.5l.4.8a1.8 1.8 0 0 1-2.4 2.4l-.8-.4a1.8 1.8 0 0 0-2.5 1l-.3.9a1.8 1.8 0 0 1-3.4 0l-.3-.9a1.8 1.8 0 0 0-2.5-1l-.8.4a1.8 1.8 0 0 1-2.4-2.4l.4-.8a1.8 1.8 0 0 0-1-2.5l-.9-.3a1.8 1.8 0 0 1 0-3.4l.9-.3a1.8 1.8 0 0 0 1-2.5l-.4-.8a1.8 1.8 0 0 1 2.4-2.4l.8.4a1.8 1.8 0 0 0 2.5-1z"/><circle cx="12" cy="12" r="3"/></svg><span class="label">Settings</span></a></div>
 </nav>
 <header class="bar" data-only="android">
@@ -270,14 +270,21 @@ function themeToggle(button) {
     </div>
   </section>
 
-  <section aria-labelledby="pc-h" data-only="desktop">
+</div>
+
+<div class="tab" id="tab-notifications" data-only="desktop" hidden>
+  <h1>Notifications</h1>
+  <p class="lead">New mail, the tray, starting with Windows, and updates.</p>
+  <section aria-labelledby="pc-h">
     <h2 id="pc-h">On this computer</h2>
     <label class="check"><input type="checkbox" id="pc-tray"><span>Keep Ona in the tray when you close its window<span class="hint">New mail still arrives and is notified. Quit Ona from its icon in the tray.</span></span></label>
     <label class="check"><input type="checkbox" id="pc-notify"><span>Notify you of new mail</span></label>
     <label class="check"><input type="checkbox" id="pc-sender"><span>Show who wrote and the subject<span class="hint">Off, a notification says only that there's new mail: anyone near your screen sees it.</span></span></label>
     <label class="check"><input type="checkbox" id="pc-start"><span>Start Ona when you sign in to Windows<span class="hint">In the tray, without its window.</span></span></label>
     <div class="msg" id="pc-msg" role="status"></div>
-    <h2 class="sub">Updates</h2>
+  </section>
+  <section aria-labelledby="up-h">
+    <h2 id="up-h">Updates</h2>
     <p id="up-now">…</p>
     <label class="check"><input type="checkbox" id="pc-updates"><span>Check for updates every day<span class="hint">Ona asks GitHub, where it's released, and installs nothing without you. An update is checked against Ona's own signing key before it runs.</span></span></label>
     <div class="row"><button class="quiet" id="up-check" type="button">Check now</button><button id="up-install" type="button" hidden>Update</button></div>
@@ -772,10 +779,11 @@ $('check').onclick = async () => {
 // ---------- The panels ----------
 
 // Settings, Signature, Picture, Relay and Health check, on the Umbrel and
-// the computer (the phone shows them all, one under the other). The two
+// the computer, and the computer's Notifications (the phone shows them all,
+// one under the other). The two
 // editors are the inbox page's own, in a frame that's loaded the first time
 // it's shown.
-const TABS = ['settings', 'signature', 'picture', 'relay', 'health'];
+const TABS = ['settings', 'signature', 'picture', 'relay', 'health', ...(APP === 'desktop' ? ['notifications'] : [])];
 function showTab() {
   const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'settings';
   for (const t of TABS) $(`tab-${t}`).hidden = t !== tab;

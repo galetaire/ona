@@ -15,7 +15,7 @@ and its phases are in `docs/ona-desktop.md`.
 | `place.go` | The window opens where you left it (`window.json`) |
 | `desktop.go` | Ona's icon in the tray and its menu, closing to the tray, notifications' clicks |
 | `notify.go` | New mail as Windows notifications, by the phone's rule |
-| `prefs.go` | Settings' "On this computer" (`desktop.json`) |
+| `prefs.go` | Settings' Notifications tab: the tray, new mail, start with Windows, updates (`desktop.json`) |
 | `startup_windows.go` | Start with Windows: Ona's value in your account's Run key |
 | `update.go` | Updates: asks GitHub's releases for a newer Ona, believes only a manifest signed with Ona's key, downloads and checks the installer, runs it |
 | `version.go` | Ona for Windows' version, read by the build |

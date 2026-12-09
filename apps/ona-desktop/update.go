@@ -26,6 +26,9 @@ import (
 	onarelease "github.com/galetaire/ona/apps/ona-desktop/internal/release"
 )
 
+// Where a downloaded installer waits to run, in the temporary folder
+const updateDirPrefix = "ona-update-"
+
 const releasesURL = "https://api.github.com/repos/galetaire/ona/releases?per_page=30"
 
 type updater struct {
@@ -177,7 +180,7 @@ func (u *updater) install(ctx context.Context) error {
 	if int64(len(data)) != m.Size || hex.EncodeToString(sum[:]) != m.SHA256 {
 		return done(errors.New("the download isn't the installer the release signed; nothing was run"))
 	}
-	dir, err := os.MkdirTemp("", "ona-update-")
+	dir, err := os.MkdirTemp("", updateDirPrefix)
 	if err != nil {
 		return done(err)
 	}
@@ -192,6 +195,17 @@ func (u *updater) install(ctx context.Context) error {
 }
 
 // validVersion: three numbers, as release tags have
+// removeOldInstallers: the installers updates left in the temporary folder
+// (by now they've run, and the installer has long closed)
+func removeOldInstallers(tmp string) {
+	old, _ := filepath.Glob(filepath.Join(tmp, updateDirPrefix+"*"))
+	for _, dir := range old {
+		if err := os.RemoveAll(dir); err != nil {
+			log.Printf("Removing an old update: %v", err)
+		}
+	}
+}
+
 func validVersion(v string) bool {
 	p := strings.Split(v, ".")
 	if len(p) != 3 {
@@ -247,11 +261,14 @@ func (u *updater) download(ctx context.Context, from string, limit int64) ([]byt
 // watch checks a minute after start, then daily, while allowed says so.
 func (u *updater) watch(ctx context.Context, allowed func() bool) {
 	wait := time.Minute
-	for {
+	for first := true; ; first = false {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
+		}
+		if first {
+			removeOldInstallers(os.TempDir())
 		}
 		if allowed() {
 			u.check(ctx)

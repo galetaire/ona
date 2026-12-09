@@ -70,7 +70,7 @@ window.OnaSecret = (() => {
   };
 })();
 // Files are saved where you choose, with Windows' Save dialog; Settings'
-// "On this computer" reads and changes the app's own choices
+// Settings' Notifications tab reads and changes the app's own choices
 window.OnaFiles = {save: (id, name) => fetch('/app/save', {method: 'POST', cache: 'no-store', headers: {'X-Ona': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({id, name})})
   .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Error ' + r.status); return d; })};
 window.OnaDesktop = (() => {
@@ -121,7 +121,7 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		URL  string `json:"url"`
 		ID   string `json:"id"`
 		Name string `json:"name"`
-		// Settings' "On this computer": what changes
+		// Settings' Notifications tab: what changes
 		CloseToTray      *bool `json:"closeToTray"`
 		Notify           *bool `json:"notify"`
 		ShowSender       *bool `json:"showSender"`

@@ -1,6 +1,6 @@
 package main
 
-// The Windows app's own choices, from Settings' "On this computer", kept in
+// The Windows app's own choices, from Settings' Notifications tab, kept in
 // desktop.json in Ona's data folder. Starting with Windows isn't kept here:
 // Windows' Run key is the one record of it.
 
