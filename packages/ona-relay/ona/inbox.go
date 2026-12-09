@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -333,7 +334,8 @@ func (in *Inbox) isOwnRelay(u string) bool { return in.ownURL != "" && normalize
 
 // Connect starts connecting with a bunker:// link; Status shows how it goes.
 func (in *Inbox) Connect(link string) error {
-	if _, err := ParseBunkerLink(link); err != nil {
+	parsed, err := ParseBunkerLink(link)
+	if err != nil {
 		return err
 	}
 	in.mu.Lock()
@@ -347,8 +349,12 @@ func (in *Inbox) Connect(link string) error {
 	}
 	in.connecting, in.authURL, in.connectErr = true, "", ""
 	in.mu.Unlock()
+	// The log names the signer's relays, never the link's secret
+	log.Printf("Connecting Clau through %s", strings.Join(parsed.Relays, ", "))
+	start := time.Now()
 	go func() {
 		signer, err := in.connect(context.Background(), in.dataDir, link, func(url string) {
+			log.Printf("Clau asks for approval (%s)", authHost(url))
 			in.mu.Lock()
 			in.authURL = url
 			in.mu.Unlock()
@@ -359,6 +365,11 @@ func (in *Inbox) Connect(link string) error {
 			in.connectErr = err.Error()
 		}
 		in.mu.Unlock()
+		if err != nil {
+			log.Printf("Connecting Clau failed after %s: %v", time.Since(start).Round(time.Second), err)
+		} else {
+			log.Printf("Clau connected after %s", time.Since(start).Round(time.Second))
+		}
 		if err == nil {
 			in.UseSigner(signer)
 			in.mu.Lock()
@@ -371,6 +382,14 @@ func (in *Inbox) Connect(link string) error {
 		}
 	}()
 	return nil
+}
+
+// authHost: an approval URL's host, for the log (its path can carry a token)
+func authHost(raw string) string {
+	if u, err := url.Parse(raw); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return "a link that isn't a web address"
 }
 
 // OnClauConnected: f runs each time Clau is connected with a new link.

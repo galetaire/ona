@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -107,7 +108,12 @@ const helloMessage = "Show your secret key in Ona. Anyone who sees it can read y
 
 func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(r.URL.Path, "/app/") {
+		// A request this slow leaves the page waiting: say which
+		start := time.Now()
 		s.engine.ServeHTTP(w, r)
+		if took := time.Since(start); took > 10*time.Second {
+			log.Printf("The page waited %s for %s %s", took.Round(time.Second), r.Method, r.URL.Path)
+		}
 		return
 	}
 	// The page's own calls: its cookie, and the header a form can't send

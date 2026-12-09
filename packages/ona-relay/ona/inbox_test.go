@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -379,6 +381,33 @@ func TestBunker(t *testing.T) {
 	if clau.calls["sign_event"] != 2 {
 		t.Errorf("sign_event calls: %d", clau.calls["sign_event"])
 	}
+}
+
+// The first relay up is one the signer doesn't hear on: the request
+// reaches it through the relay that connects after (Clau and
+// relay.primal.net, 9 December 2026)
+func TestBunkerLateRelay(t *testing.T) {
+	user := newKey()
+	deaf := startRelay(t, user.pk)
+	heard := startRelay(t, user.pk)
+	startFakeClau(t, heard, user, "s3cret")
+	// The relay Clau hears on answers the connection slowly, so the deaf
+	// one is up first
+	target, _ := url.Parse("http" + strings.TrimPrefix(heard, "ws"))
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(500 * time.Millisecond)
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(slow.Close)
+	slowURL := "ws" + strings.TrimPrefix(slow.URL, "http")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	signer, err := ConnectBunker(ctx, t.TempDir(), "bunker://"+user.pk+"?relay="+deaf+"&relay="+slowURL+"&secret=s3cret", nil)
+	if err != nil {
+		t.Fatalf("connecting with the signer on the second relay: %v", err)
+	}
+	signer.Close()
 }
 
 func TestBunkerLinks(t *testing.T) {

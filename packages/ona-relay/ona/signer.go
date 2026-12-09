@@ -11,11 +11,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math/rand/v2"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -155,6 +157,11 @@ type Bunker struct {
 	conns   map[string]*RelayConn
 	ready   chan struct{} // closed once any relay is connected
 	pending map[string]chan bunkerResponse
+	// The requests still waiting, sent to each relay once, those that
+	// connect after them too: the first relay up may be one the signer
+	// doesn't hear on (Clau, through relay.primal.net), and connecting is
+	// the first request
+	outbox map[string]*outgoing
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -169,10 +176,19 @@ func NewBunker(clientSK, remote string, relays []string, onAuth func(string)) (*
 	if err != nil {
 		return nil, err
 	}
+	// Each relay once: a request counts every relay's answer
+	seen := map[string]bool{}
+	relays = slices.DeleteFunc(slices.Clone(relays), func(r string) bool {
+		if seen[r] {
+			return true
+		}
+		seen[r] = true
+		return false
+	})
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &Bunker{clientSK: clientSK, clientPK: clientPK, remote: remote, relays: relays, convKey: key, onAuth: onAuth,
 		prefix: "ona-" + strconv.Itoa(rand.IntN(1<<20)), conns: map[string]*RelayConn{}, ready: make(chan struct{}),
-		pending: map[string]chan bunkerResponse{}, ctx: ctx, cancel: cancel}
+		pending: map[string]chan bunkerResponse{}, outbox: map[string]*outgoing{}, ctx: ctx, cancel: cancel}
 	for _, r := range relays {
 		go b.keep(r)
 	}
@@ -184,8 +200,15 @@ func (b *Bunker) Close() { b.cancel() }
 // keep stays connected to one relay, listening for answers.
 func (b *Bunker) keep(relay string) {
 	backoff := time.Second
+	said := ""
 	for b.ctx.Err() == nil {
 		conn, err := DialRelay(b.ctx, relay)
+		if err != nil && b.ctx.Err() == nil && err.Error() != said {
+			// Once per new reason: the signer's relay out of reach is why
+			// connecting waits
+			said = err.Error()
+			log.Printf("The signer's relay %s: %v", relay, err)
+		}
 		if err == nil {
 			since := nostr.Now() - 10
 			var events <-chan nostr.Event
@@ -197,6 +220,9 @@ func (b *Bunker) keep(relay string) {
 				case <-b.ready:
 				default:
 					close(b.ready)
+				}
+				for _, o := range b.outbox {
+					b.sendLocked(b.ctx, o, relay, conn)
 				}
 				b.mu.Unlock()
 				backoff = time.Second
@@ -259,6 +285,28 @@ func (b *Bunker) listen(events <-chan nostr.Event) {
 	}
 }
 
+// outgoing: a request on its way, and the relays it went to
+type outgoing struct {
+	ev      nostr.Event
+	sent    map[string]bool
+	results chan error // each relay's answer to it
+}
+
+// sendLocked sends o to relay once (b.mu held).
+func (b *Bunker) sendLocked(ctx context.Context, o *outgoing, relay string, conn *RelayConn) {
+	if o.sent[relay] {
+		return
+	}
+	o.sent[relay] = true
+	go func() {
+		err := conn.Publish(ctx, o.ev)
+		select {
+		case o.results <- err:
+		default:
+		}
+	}()
+}
+
 // Call sends one request and waits for its answer.
 func (b *Bunker) Call(ctx context.Context, method string, params ...string) (string, error) {
 	if params == nil {
@@ -275,12 +323,15 @@ func (b *Bunker) Call(ctx context.Context, method string, params ...string) (str
 		return "", err
 	}
 	ch := make(chan bunkerResponse, 1)
+	o := &outgoing{ev: ev, sent: map[string]bool{}, results: make(chan error, len(b.relays))}
 	b.mu.Lock()
 	b.pending[id] = ch
+	b.outbox[id] = o
 	b.mu.Unlock()
 	defer func() {
 		b.mu.Lock()
 		delete(b.pending, id)
+		delete(b.outbox, id)
 		b.mu.Unlock()
 	}()
 
@@ -290,20 +341,16 @@ func (b *Bunker) Call(ctx context.Context, method string, params ...string) (str
 		return "", fmt.Errorf("couldn't reach the signer's relays (%s)", strings.Join(b.relays, ", "))
 	}
 	b.mu.Lock()
-	conns := make([]*RelayConn, 0, len(b.conns))
-	for _, c := range b.conns {
-		conns = append(conns, c)
+	for relay, c := range b.conns {
+		b.sendLocked(ctx, o, relay, c)
 	}
 	b.mu.Unlock()
-	sent := make(chan error, len(conns))
-	for _, c := range conns {
-		go func() { sent <- c.Publish(ctx, ev) }()
-	}
 
-	// If every relay turns the request down (rate-limited, say), no answer
-	// can come: say why now rather than when the wait runs out
+	// If every one of the signer's relays turns the request down
+	// (rate-limited, say), no answer can come: say why now rather than when
+	// the wait runs out
 	var refused []string
-	for left := len(conns); ; {
+	for {
 		select {
 		case resp := <-ch:
 			if resp.Error != "" {
@@ -316,14 +363,11 @@ func (b *Bunker) Call(ctx context.Context, method string, params ...string) (str
 				b.forgotten.Store(false)
 			}
 			return resp.Result, nil
-		case err := <-sent:
-			if left--; left == 0 {
-				sent = nil
-			}
+		case err := <-o.results:
 			var no RelayError
 			if errors.As(err, &no) {
 				refused = append(refused, err.Error())
-				if len(refused) == len(conns) {
+				if len(refused) >= cap(o.results) {
 					return "", fmt.Errorf("the signer's relays didn't pass on the request: %s", strings.Join(refused, "; "))
 				}
 			}
