@@ -14,6 +14,7 @@ require (
 	github.com/galetaire/ona/packages/ona-app v0.0.0
 	github.com/galetaire/ona/packages/ona-relay v0.0.0
 	github.com/nbd-wtf/go-nostr v0.51.8
+	github.com/tc-hib/winres v0.3.1
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/sys v0.50.0
 )
@@ -37,7 +38,7 @@ require (
 	github.com/fasthttp/websocket v1.5.12 // indirect
 	github.com/fiatjaf/eventstore v0.16.2 // indirect
 	github.com/fiatjaf/khatru v0.19.1 // indirect
-	github.com/galetaire/ShakePortal/go v0.0.0-20261205113139-75b2aebd2a32 // indirect
+	github.com/galetaire/ShakePortal/go v0.0.0-20261209192658-dffdbe059549 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/josharian/intern v1.0.0 // indirect
@@ -52,7 +53,6 @@ require (
 	github.com/puzpuzpuz/xsync/v3 v3.5.1 // indirect
 	github.com/rs/cors v1.11.1 // indirect
 	github.com/savsgio/gotils v0.0.0-20240704082632-aef3928b8a38 // indirect
-	github.com/tc-hib/winres v0.3.1 // indirect
 	github.com/tidwall/gjson v1.18.0 // indirect
 	github.com/tidwall/match v1.1.1 // indirect
 	github.com/tidwall/pretty v1.2.1 // indirect

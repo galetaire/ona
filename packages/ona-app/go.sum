@@ -59,8 +59,8 @@ github.com/fiatjaf/eventstore v0.16.2 h1:h4rHwSwPcqAKqWUsAbYWUhDeSgm2Kp+PBkJc3Fg
 github.com/fiatjaf/eventstore v0.16.2/go.mod h1:0gU8fzYO/bG+NQAVlHtJWOlt3JKKFefh5Xjj2d1dLIs=
 github.com/fsnotify/fsnotify v1.4.7/go.mod h1:jwhsz4b93w/PPRr/qN1Yymfu8t87LnFCMoQvtojpjFo=
 github.com/fsnotify/fsnotify v1.4.9/go.mod h1:znqG4EE+3YCdAaPaxE2ZRY/06pZUdp0tY4IgpuI1SZQ=
-github.com/galetaire/ShakePortal/go v0.0.0-20261205113139-75b2aebd2a32 h1:rsxJMfJ9ccYc53iGG14A54my+rEumMCN8DqyyRa/v40=
-github.com/galetaire/ShakePortal/go v0.0.0-20261205113139-75b2aebd2a32/go.mod h1:qws2Urp4p7N/3hMr0U1O7fK6c4PuuMntg04SiOHgji8=
+github.com/galetaire/ShakePortal/go v0.0.0-20261209192658-dffdbe059549 h1:YG9WDs3CE8YG6zdyK/LLP23tTpWyHfBxlxiknc9ZYng=
+github.com/galetaire/ShakePortal/go v0.0.0-20261209192658-dffdbe059549/go.mod h1:qws2Urp4p7N/3hMr0U1O7fK6c4PuuMntg04SiOHgji8=
 github.com/golang/protobuf v1.2.0/go.mod h1:6lQm79b+lXiMfvg/cZm0SGofjICqVBUtrP5yJMmIC1U=
 github.com/golang/protobuf v1.4.0-rc.1/go.mod h1:ceaxUfeHdC40wWswd/P6IGgMaK3YpKi5j83Wpe3EHw8=
 github.com/golang/protobuf v1.4.0-rc.1.0.20200221234624-67d41d38c208/go.mod h1:xKAWHe0F5eneWXFV3EuXVDTCmh+JuBKY0li0aMyXATA=
