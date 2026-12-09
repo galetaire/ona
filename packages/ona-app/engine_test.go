@@ -425,3 +425,35 @@ func TestAppPages(t *testing.T) {
 		t.Error("a short cache key was taken")
 	}
 }
+
+// Settings shows the Handshake chain's headers once the engine has them
+func TestHandshakeState(t *testing.T) {
+	lookup := func(context.Context, string) (ona.TXTAnswer, error) { return ona.TXTAnswer{}, nil }
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "phone.json"), []byte(`{"relay": "ws://127.0.0.1:9"}`), 0o600)
+	e, err := New(Config{DataDir: dir, Lookup: lookup, CacheKey: make([]byte, 32), Token: token, App: "desktop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.Close)
+	get := func() string {
+		req := httptest.NewRequest("GET", "/api/phone", nil)
+		req.Header.Set("X-Ona-Token", token)
+		req.Header.Set("X-Ona", "1")
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec.Body.String()
+	}
+	if body := get(); strings.Contains(body, "handshake") {
+		t.Errorf("no Handshake engine, but: %s", body)
+	}
+	defer func(old func() (int, bool)) { handshakeTip = old }(handshakeTip)
+	handshakeTip = func() (int, bool) { return 0, false }
+	if body := get(); !strings.Contains(body, `"handshake":{"synced":false}`) {
+		t.Errorf("syncing: %s", body)
+	}
+	handshakeTip = func() (int, bool) { return 312345, true }
+	if body := get(); !strings.Contains(body, `"handshake":{"synced":true,"height":312345}`) {
+		t.Errorf("synced: %s", body)
+	}
+}

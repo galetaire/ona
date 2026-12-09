@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"time"
 
@@ -24,6 +25,8 @@ type system interface {
 	protect(on bool) error
 	// The clipboard, kept out of the history, cleared a minute later
 	copySecret(text string) error
+	// A link from the page, in your default browser or mail app
+	openURL(url string) error
 }
 
 type shell struct {
@@ -51,6 +54,27 @@ window.OnaSecret = (() => {
     copy(text) { return call('/app/copy', {text}); },
   };
 })();
+// Links out of Ona (in mail, Clau's approval page) open in your browser
+// or mail app, never inside Ona's window, which has no Back
+(() => {
+  const outside = href => {
+    try { const u = new URL(href, location.href); return /^(https?|mailto):$/.test(u.protocol) && u.origin !== location.origin ? u.href : ''; }
+    catch (e) { return ''; }
+  };
+  const open = url => fetch('/app/open', {method: 'POST', cache: 'no-store', headers: {'X-Ona': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({url})})
+    .then(r => r.ok || r.json().then(d => alert(d.error || 'Ona couldn’t open the link.')), () => {});
+  const click = e => {
+    const a = e.target.closest?.('a[href]');
+    const url = a && outside(a.getAttribute('href'));
+    if (!url || e.defaultPrevented) return;
+    e.preventDefault();
+    if (e.type === 'click' || e.button === 1) open(url);
+  };
+  addEventListener('click', click, true);
+  addEventListener('auxclick', click, true);
+  const windowOpen = window.open;
+  window.open = (url, ...rest) => { const out = url && outside(String(url)); if (out) { open(out); return null; } return windowOpen.call(window, url, ...rest); };
+})();
 </script>
 `
 
@@ -70,6 +94,7 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		On   bool   `json:"on"`
 		Text string `json:"text"`
+		URL  string `json:"url"`
 	}
 	if r.Body != nil {
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
@@ -113,9 +138,42 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, http.StatusOK, map[string]bool{"copied": true})
+	case "/app/open":
+		u, ok := linkOut(body.URL)
+		if !ok {
+			reply(w, http.StatusBadRequest, map[string]string{"error": "Ona opens only web and mail links."})
+			return
+		}
+		if err := s.sys.openURL(u); err != nil {
+			reply(w, http.StatusInternalServerError, map[string]string{"error": "Windows couldn't open the link: " + err.Error()})
+			return
+		}
+		reply(w, http.StatusOK, map[string]bool{"opened": true})
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// linkOut: a web or mail link, rebuilt by Go's parser, safe to hand to
+// Windows (no other schemes, no spaces or control characters)
+func linkOut(raw string) (string, bool) {
+	if raw == "" || len(raw) > 4096 || strings.ContainsFunc(raw, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+		return "", false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https":
+		if u.Host == "" {
+			return "", false
+		}
+	case "mailto":
+	default:
+		return "", false
+	}
+	return u.String(), true
 }
 
 func reply(w http.ResponseWriter, status int, v any) {
@@ -141,3 +199,5 @@ func (s windowSystem) protect(on bool) error {
 func (s windowSystem) copySecret(text string) error {
 	return s.onWindow(func() error { return copySecret(s.hwnd(), text, time.Minute) })
 }
+
+func (s windowSystem) openURL(u string) error { return openURL(u) }

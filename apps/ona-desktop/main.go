@@ -119,13 +119,23 @@ func main() {
 	if *offline {
 		title = "Ona (offline test)"
 	}
-	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  title,
-		Width:  1280,
-		Height: 820,
+	opts := application.WebviewWindowOptions{
+		Title:    title,
+		Width:    1280,
+		Height:   820,
+		MinWidth: minWidth, MinHeight: minHeight,
 		// The engine's token, once: the page keeps it as a cookie
 		URL: "/?t=" + sh.token,
-	})
+	}
+	start, ok := loadPlace(*dataDir, onScreen)
+	if ok {
+		applyPlace(&opts, start)
+	} else {
+		opts.InitialPosition = application.WindowCentered
+		start = place{Width: opts.Width, Height: opts.Height}
+	}
+	window = app.Window.NewWithOptions(opts)
+	keepPlace(*dataDir, window, start)
 	sh.sys = windowSystem{
 		hwnd:     func() uintptr { return uintptr(window.NativeWindow()) },
 		onWindow: application.InvokeSyncWithError,

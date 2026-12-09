@@ -364,6 +364,7 @@ function themeToggle(button) {
   <section aria-labelledby="hns-h" class="last" style="--o:8" data-only="android desktop">
     <h2 id="hns-h">Handshake</h2>
     <p class="muted">This <span class="device">phone</span> proves Handshake names itself, from the chain: addresses such as hola@galetaire, and your relay's certificate. Nobody else is trusted for them.</p>
+    <div class="msg" id="hns-state" role="status"></div>
   </section>
 </div>
 </main>
@@ -586,6 +587,19 @@ function showApp(s) {
 }
 async function loadApp() { try { showApp(await api('GET', 'api/phone')); } catch (e) { say('relay-msg', e.message, true); } }
 
+// The Handshake chain's headers on the device: asked again every few
+// seconds until synced, then every minute (a block comes about every ten)
+function showHandshake(h) {
+  if (!h) return say('hns-state', '');
+  say('hns-state', h.synced ? `Synced: the chain's headers are verified up to block ${h.height.toLocaleString('en')}.`
+    : 'Syncing the chain’s headers from Handshake peers… The first time takes about half a minute; names are proven once it’s done.', false, h.synced);
+}
+async function watchHandshake() {
+  let h = null;
+  try { h = (await api('GET', 'api/phone')).handshake; showHandshake(h); } catch (e) {}
+  if (h) setTimeout(watchHandshake, h.synced ? 60000 : 3000);
+}
+
 // Your secret key, shown so you can keep a copy. While it's on the screen,
 // Android keeps it out of screenshots and the recent apps.
 const secretShown = on => { try { window.OnaSecret?.protect(on); } catch (e) {} };
@@ -728,6 +742,7 @@ if (UMBREL) {
   setInterval(() => { load().catch(() => {}); loadName().catch(() => {}); loadSigning().catch(() => {}); }, 15000);
 } else {
   loadApp();
+  watchHandshake();
 }
 </script>
 </body>

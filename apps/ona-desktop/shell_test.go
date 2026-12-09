@@ -27,6 +27,7 @@ type fakeSystem struct {
 }
 
 func (f *fakeSystem) hello(string) (int32, error) { f.asked++; return f.result, nil }
+func (f *fakeSystem) openURL(u string) error      { f.calls = append(f.calls, "open "+u); return nil }
 func (f *fakeSystem) protect(on bool) error {
 	f.calls = append(f.calls, map[bool]string{true: "protect", false: "unprotect"}[on])
 	return nil
@@ -184,5 +185,70 @@ func TestCacheKey(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(filepath.Join(dir, cacheKeyFile)); !bytes.Equal(after, damaged) {
 		t.Error("the damaged file was replaced")
+	}
+}
+
+// Only web and mail links leave Ona, rebuilt before Windows sees them
+func TestLinksOut(t *testing.T) {
+	sh, sys, _ := newShell(t)
+	page := []string{"Cookie", "ona=" + sh.token}
+	for _, c := range []struct {
+		url  string
+		code int
+	}{
+		{"https://example.com/a?b=c#d", 200},
+		{"http://example.com", 200},
+		{"mailto:ana@example.com", 200},
+		{"file:///C:/Windows/System32/calc.exe", 400},
+		{`C:\Windows\System32\calc.exe`, 400},
+		{"javascript:alert(1)", 400},
+		{"ms-settings:privacy", 400},
+		{"nostr:npub1x", 400},
+		{"https:///nohost", 400},
+		{"https://example.com/a b", 400},
+		{"", 400},
+	} {
+		body, _ := json.Marshal(map[string]string{"url": c.url})
+		if code, _ := do(sh, "POST", "/app/open", string(body), page...); code != c.code {
+			t.Errorf("%q: %d, want %d", c.url, code, c.code)
+		}
+	}
+	if got := strings.Join(sys.calls, ","); got != "open https://example.com/a?b=c#d,open http://example.com,open mailto:ana@example.com" {
+		t.Errorf("opened: %s", got)
+	}
+	if code, _ := do(sh, "POST", "/app/open", `{"url": "https://example.com"}`); code != http.StatusForbidden {
+		t.Errorf("without the cookie: %d", code)
+	}
+}
+
+func TestPlace(t *testing.T) {
+	dir := t.TempDir()
+	everywhere := func(x, y int) bool { return true }
+	if _, ok := loadPlace(dir, everywhere); ok {
+		t.Error("a place before any was saved")
+	}
+	want := place{X: 100, Y: 80, Width: 1100, Height: 700, Maximised: true}
+	if err := savePlace(dir, want); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := loadPlace(dir, everywhere); !ok || got != want {
+		t.Errorf("got %+v %v", got, ok)
+	}
+	// Its monitor unplugged: forgotten
+	if _, ok := loadPlace(dir, func(x, y int) bool { return false }); ok {
+		t.Error("a place off every screen")
+	}
+	// Too small, or not JSON
+	savePlace(dir, place{Width: 100, Height: 50})
+	if _, ok := loadPlace(dir, everywhere); ok {
+		t.Error("a window too small to use")
+	}
+	os.WriteFile(filepath.Join(dir, placeFile), []byte("{"), 0o600)
+	if _, ok := loadPlace(dir, everywhere); ok {
+		t.Error("a broken file")
+	}
+	// This screen's middle is on a screen; far away isn't
+	if !onScreen(10, 10) || onScreen(-1000000, -1000000) {
+		t.Error("onScreen")
 	}
 }

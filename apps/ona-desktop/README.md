@@ -11,13 +11,14 @@ and its phases are in `docs/ona-desktop.md`.
 | `dpapi_windows.go` | The engine's cache key, sealed with DPAPI for your Windows account |
 | `hello_windows.go` | Windows Hello's prompt before Ona shows your secret key (WinRT's `UserConsentVerifier`) |
 | `secret_windows.go` | The key kept out of screenshots while shown, and out of the clipboard history when copied |
-| `shell.go` | The page's `window.OnaSecret`, answered by the app: only it asks the engine for your key, after Windows Hello |
+| `shell.go` | The page's `window.OnaSecret`, answered by the app: only it asks the engine for your key, after Windows Hello. Also links out of Ona, opened in your browser |
+| `place.go` | The window opens where you left it (`window.json`) |
 | `world.go` | `-offline`: a relay on 127.0.0.1 and two made-up names, `me` and `pal`, to try it without the real network |
 | `icann-tlds.txt` | IANA's TLD list, built in (the same as the Android app's) |
 
 Ona keeps its files in `%LOCALAPPDATA%\Ona`: the inbox's state, the sealed
 cache key (`cachekey.dpapi`), your sealed secret key, the Handshake headers
-(`hns\`) and `ona.log`.
+(`hns\`), the window's place (`window.json`) and `ona.log`.
 
 ## Build and run
 

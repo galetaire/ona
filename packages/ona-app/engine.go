@@ -427,6 +427,14 @@ type phoneStatus struct {
 	PubKey  string `json:"pubkey,omitempty"`
 	Npub    string `json:"npub,omitempty"`
 	Address string `json:"address,omitempty"`
+	// The Handshake chain's headers on this device (none in tests)
+	Handshake *handshakeState `json:"handshake,omitempty"`
+}
+
+type handshakeState struct {
+	Synced bool `json:"synced"`
+	// The verified tip, once synced
+	Height int `json:"height,omitempty"`
 }
 
 // signedWith: how the address check says the app signs, by phoneStatus.Signer
@@ -450,10 +458,16 @@ func (e *Engine) status() phoneStatus {
 	if s.TestKey {
 		signer = "test"
 	}
+	var hns *handshakeState
+	if handshakeTip != nil {
+		height, synced := handshakeTip()
+		hns = &handshakeState{Synced: synced, Height: height}
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return phoneStatus{Relay: e.settings.Relay, UsePublic: e.settings.UsePublic, PublicRelays: e.settings.publicRelays(), FileServers: e.settings.fileServers(),
-		DefaultPublic: len(e.settings.PublicRelays) == 0 && len(e.settings.FileServers) == 0, Connected: s.Connected, Signer: signer, TestKey: s.TestKey, PubKey: s.PubKey, Npub: s.Npub, Address: s.Address}
+		DefaultPublic: len(e.settings.PublicRelays) == 0 && len(e.settings.FileServers) == 0, Connected: s.Connected, Signer: signer, TestKey: s.TestKey, PubKey: s.PubKey, Npub: s.Npub, Address: s.Address,
+		Handshake: hns}
 }
 
 // servePhone: the app's own settings (web/settings.html).

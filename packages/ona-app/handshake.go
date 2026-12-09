@@ -62,6 +62,10 @@ func parseTLDs(r io.Reader, file string) (map[string]bool, error) {
 // it's waiting for Handshake (nil in tests: no wait).
 var handshakeSynced func() bool
 
+// handshakeTip: the verified tip's height once synced (nil until
+// StartHandshake), for Settings
+var handshakeTip func() (height int, synced bool)
+
 // StartHandshake starts the engine and points ona.Net at it; it returns the
 // _nostr lookup.
 func StartHandshake(ctx context.Context, dir, tldFile string) (ona.LookupTXT, error) {
@@ -91,6 +95,7 @@ func startHandshake(ctx context.Context, dir string, tlds map[string]bool) (ona.
 	}
 	go r.Run(ctx)
 	handshakeSynced = func() bool { _, ok := r.Synced(); return ok }
+	handshakeTip = r.Synced
 	synced := func(ctx context.Context) error {
 		ctx, cancel := context.WithTimeout(ctx, syncWait)
 		defer cancel()

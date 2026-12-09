@@ -126,9 +126,9 @@ What the plan was:
   | Signature, Picture | same (the inbox page in a frame) | |
   | Relay | the tab's look | *Where your mail is kept*: your relay (found from your record, DANE), or public relays |
   | Health check | same | the phone's check (`CheckPhone`) |
-  | Handshake | | sync state, peers, the checkpoint |
+  | Handshake | | whether the chain's headers are synced, and the verified block height (ShakePortal's `hns` doesn't report its peers) |
 
-  What the desktop has now (phase 3): Settings (your name, your public key, signing with Clau or your secret key), Signature and Picture, Relay (where your mail is kept, your relay, public relays) and Health check (the address check, Handshake). Still to come: Show your secret key behind Windows Hello, and the Handshake sync state.
+  What the desktop has now (phase 4): Settings (your name, your public key, signing with Clau or your secret key, Show your secret key behind Windows Hello), Signature and Picture, Relay (where your mail is kept, your relay, public relays) and Health check (the address check, and Handshake with its sync state, which the phone shows too).
 - **Windows touches:** the window's title bar follows the light or dark theme; the window remembers its size; `Ctrl+N`, `Ctrl+Enter` and the page's existing shortcuts work as they do in the browser.
 
 ## Keys and secrets on Windows
@@ -143,8 +143,8 @@ What the plan was:
 - **Tray icon:** closing the window keeps Ona running in the tray, connected to your relays, so mail arrives at once (the relays' live subscriptions; the engine already refreshes every 10 s while it runs). The tray menu: Open Ona, Write, Check for mail, Quit. A choice in Settings to quit on close instead.
 - **Start with Windows:** off by default, a switch in Settings (the per-user Run key, or MSIX's startup task).
 - **Notifications:** a Windows toast per new conversation, with the sender's name and the subject only when the settings allow it (the phone's rule). Clicking it opens the conversation.
-- **One copy:** opening Ona again brings the running window forward.
-- **Links:** links in mail open in the default browser, never inside Ona; `nostr:` and later `ona:` links could open Ona.
+- **One copy:** opening Ona again brings the running window forward (done in phase 4).
+- **Links:** links in mail open in the default browser, never inside Ona (done in phase 4); `nostr:` and later `ona:` links could open Ona.
 - **Files:** attachments are saved with Windows' Save dialog; dropping files onto Write attaches them (the page already takes drops).
 
 ## Data
@@ -175,13 +175,17 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
 1. **Spike: done (9 December 2026),** see the results at the top.
 2. **The shared engine: done (9 December 2026),** see *The engine, shared*. It ships with the next Android release, unchanged for its users.
 3. **One settings page: done (9 December 2026).** `admin.html` and the phone's `setup.html` are one file, `web/settings.html`, with three flavours. Checked element by element against the old pages: the Umbrel's five tabs (light, dark, narrow) and the phone's page (light, dark) are the same, apart from "phone" now being a word the desktop changes to "computer". Its buttons were tried on a stand-in server, the phone's page on the emulator, and the desktop's in the spike's window with the real engine (the address check included).
-4. **The Windows MVP: built (9 December 2026), in use next.** The window, the inbox, Settings (Relay, Signing in with Clau or nsec, Health check, Handshake), DPAPI, Show your secret key behind Windows Hello. Done when you use it for a week instead of the Umbrel's page.
+4. **The Windows MVP: built (9 December 2026), a week of use next.** The window, the inbox, Settings (Relay, Signing in with Clau or nsec, Health check, Handshake), DPAPI, Show your secret key behind Windows Hello. Done when you use it for a week instead of the Umbrel's page.
    - `apps/ona-desktop` is now the app, not a spike: it keeps its files in `%LOCALAPPDATA%\Ona`, syncs Handshake headers and proves names itself, and runs one copy per data folder (opening it again brings the window forward). `-offline` keeps the spike's world of its own for trying it.
    - The cache key (and so the opened-mail cache and your secret key) is sealed with DPAPI in `cachekey.dpapi`; a folder sealed by another account or PC is refused rather than started over.
    - Windows Hello is called through WinRT's COM interfaces directly (Go has no WinRT bindings), polling the prompt's result.
    - The page's welcome screen offers Clau, your secret key and Create your keys, saying "this computer"; the engine says "computer" too.
    - Tested: Go tests for the shell's routes (Hello verified, cancelled and not set up; the page can't reach the key itself), DPAPI (sealed, reopened, a damaged seal refused) and the WinRT interface ID; the offline self-test with the DPAPI key; the window on the offline world, up to Windows Hello's prompt over it.
-   - Still to do in this phase: Settings' Handshake sync state, the window remembering its size, and a week of use.
+   - Settings shows Handshake's sync state and the verified block height, asked again every few seconds until synced.
+   - The window opens where you left it (`window.json`): its size and place, or maximised, coming back to its place when restored; a place no longer on a screen is forgotten.
+   - Links out of Ona (in mail, Clau's approval page) open in your browser or mail app, never inside the window: the page hands them to the app, which opens only `http`, `https` and `mailto` links, rebuilt by Go's parser first. Taken forward from phase 5, since the window has no Back.
+   - Also tested: links refused for other schemes (`file:`, `javascript:`, a Windows path), the saved place (moved, maximised, restored, reopened), a second copy giving way to the first, and in the browser, a mail link handed to the app rather than opened.
+   - What's left is a week of use.
 5. **The desktop around it.** Tray, notifications, start with Windows, one copy, links and files. Done when mail arrives as a toast with the window closed.
 6. **Release.** Installer, signing, update check, CI, the first release on GitHub, then winget. Done when a clean Windows 11 installs it from the release without warnings you can't explain.
 7. **Later.** The Store (MSIX); macOS and Linux from the same shell (Wails builds both; Keychain and the Secret Service in place of DPAPI); several names in one inbox.
