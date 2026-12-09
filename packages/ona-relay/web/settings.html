@@ -80,6 +80,10 @@ function themeToggle(button) {
   input, textarea { width: 100%; font: 14px/1.4 var(--mono); padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); }
   textarea { min-height: 84px; resize: vertical; }
   input[type=number] { width: 110px; }
+  label.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; margin: 12px 0 0; cursor: pointer; }
+  label.check input { width: 16px; height: 16px; padding: 0; margin: 3px 0 0; flex: none; accent-color: var(--orange); }
+  label.check .hint { margin: 2px 0 0; }
+  label.check:has(input:disabled) { opacity: .55; cursor: default; }
   button { margin-top: 18px; font: inherit; font-weight: 650; padding: 9px 20px; border: 0; border-radius: 999px; background: var(--orange); color: #172C51; cursor: pointer; }
   button:hover { background: #F38D46; }
   button:disabled { opacity: .6; cursor: default; }
@@ -264,6 +268,15 @@ function themeToggle(button) {
       </form>
       <div class="msg" id="key-msg" role="status"></div>
     </div>
+  </section>
+
+  <section aria-labelledby="pc-h" data-only="desktop">
+    <h2 id="pc-h">On this computer</h2>
+    <label class="check"><input type="checkbox" id="pc-tray"><span>Keep Ona in the tray when you close its window<span class="hint">New mail still arrives and is notified. Quit Ona from its icon in the tray.</span></span></label>
+    <label class="check"><input type="checkbox" id="pc-notify"><span>Notify you of new mail</span></label>
+    <label class="check"><input type="checkbox" id="pc-sender"><span>Show who wrote and the subject<span class="hint">Off, a notification says only that there's new mail: anyone near your screen sees it.</span></span></label>
+    <label class="check"><input type="checkbox" id="pc-start"><span>Start Ona when you sign in to Windows<span class="hint">In the tray, without its window.</span></span></label>
+    <div class="msg" id="pc-msg" role="status"></div>
   </section>
 </div>
 
@@ -600,6 +613,21 @@ async function watchHandshake() {
   if (h) setTimeout(watchHandshake, h.synced ? 60000 : 3000);
 }
 
+// The Windows app's own choices (apps/ona-desktop/prefs.go)
+const PC = {'pc-tray': 'closeToTray', 'pc-notify': 'notify', 'pc-sender': 'showSender', 'pc-start': 'startWithWindows'};
+function showDesktop(p) {
+  for (const [id, key] of Object.entries(PC)) $(id).checked = !!p[key];
+  $('pc-sender').disabled = !p.notify;
+}
+async function loadDesktop() {
+  try { showDesktop(await window.OnaDesktop.prefs()); } catch (e) { say('pc-msg', e.message, true); }
+  for (const [id, key] of Object.entries(PC)) $(id).onchange = async () => {
+    say('pc-msg', '');
+    try { showDesktop(await window.OnaDesktop.prefs({[key]: $(id).checked})); }
+    catch (e) { $(id).checked = !$(id).checked; say('pc-msg', e.message, true); }
+  };
+}
+
 // Your secret key, shown so you can keep a copy. While it's on the screen,
 // Android keeps it out of screenshots and the recent apps.
 const secretShown = on => { try { window.OnaSecret?.protect(on); } catch (e) {} };
@@ -743,6 +771,7 @@ if (UMBREL) {
 } else {
   loadApp();
   watchHandshake();
+  if (window.OnaDesktop) loadDesktop();
 }
 </script>
 </body>

@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	"golang.org/x/sys/windows"
 
 	onaapp "github.com/galetaire/ona/packages/ona-app"
@@ -46,7 +47,12 @@ func main() {
 	dataDir := flag.String("data", home, "where Ona keeps your mail, its keys and the Handshake headers")
 	offline := flag.Bool("offline", false, "a world of its own: a relay on 127.0.0.1 and two made-up names, nothing on the real network")
 	selftest := flag.Bool("selftest", false, "with -offline: send between the two test names without a window, print the times, and quit")
-	flag.Parse()
+	inTray := flag.Bool("tray", false, "start in the tray, without the window (as Windows starts it)")
+	notify := flag.Bool("notify", false, "with -offline: Windows notifications too, as Ona has without -offline")
+	flag.CommandLine.Parse(launchArgs(os.Args[1:]))
+	if *dataDir != home {
+		dataFlag = *dataDir
+	}
 	if *offline && *dataDir == home {
 		*dataDir += "-offline"
 	}
@@ -57,26 +63,36 @@ func main() {
 
 	// One copy at a time for a data folder: opening Ona again brings its
 	// window forward (Wails ends the second copy here)
-	var window *application.WebviewWindow
-	sh := &shell{token: randomHex(32), native: randomHex(32)}
+	d := &desktop{}
+	sh := &shell{token: randomHex(32), native: randomHex(32), prefs: openPrefs(*dataDir)}
+	d.sh = sh
+	// Notifications register Ona with Windows (HKCU), so the offline test
+	// has them only when asked
+	var services []application.Service
+	if !*offline || *notify {
+		d.toasts = notifications.New()
+		d.toasts.OnNotificationResponse(d.onToastClick)
+		services = append(services, application.NewService(d.toasts))
+	}
 	folder := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(*dataDir))))
 	app := application.New(application.Options{
-		Name:   "Ona",
-		Assets: application.AssetOptions{Handler: sh, DisableLogging: true},
+		Name:     "Ona",
+		Icon:     appIcon,
+		Services: services,
+		Assets:   application.AssetOptions{Handler: sh, DisableLogging: true},
 		Windows: application.WindowsOptions{
 			WebviewUserDataPath: filepath.Join(*dataDir, "webview"),
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "io.github.galetaire.ona." + hex.EncodeToString(folder[:8]),
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
-				if window != nil {
-					window.Restore()
-					window.Show()
-					window.Focus()
+				if d.window != nil {
+					d.bringBack()
 				}
 			},
 		},
 	})
+	d.app = app
 
 	key, err := cacheKey(*dataDir)
 	if err != nil {
@@ -100,6 +116,16 @@ func main() {
 			log.Printf("pal couldn't write: %v", err)
 		}
 		sh.engine = w.engine
+		// To see a notification: pal writes again once you've had time to
+		// close the window
+		if *notify {
+			go func() {
+				time.Sleep(45 * time.Second)
+				if err := w.palWrites(context.Background(), "Lunch on Friday?", "pal again, a while later: this one should come as a notification."); err != nil {
+					log.Printf("pal couldn't write again: %v", err)
+				}
+			}()
+		}
 	} else {
 		ctx, stop := context.WithCancel(context.Background())
 		defer stop()
@@ -124,6 +150,7 @@ func main() {
 		Width:    1280,
 		Height:   820,
 		MinWidth: minWidth, MinHeight: minHeight,
+		Hidden: *inTray,
 		// The engine's token, once: the page keeps it as a cookie
 		URL: "/?t=" + sh.token,
 	}
@@ -134,16 +161,41 @@ func main() {
 		opts.InitialPosition = application.WindowCentered
 		start = place{Width: opts.Width, Height: opts.Height}
 	}
-	window = app.Window.NewWithOptions(opts)
+	window := app.Window.NewWithOptions(opts)
+	d.window = window
 	keepPlace(*dataDir, window, start)
 	sh.sys = windowSystem{
 		hwnd:     func() uintptr { return uintptr(window.NativeWindow()) },
 		onWindow: application.InvokeSyncWithError,
+		save: func(name string) (string, error) {
+			return app.Dialog.SaveFile().SetFilename(name).CanCreateDirectories(true).AttachToWindow(window).PromptForSingleSelection()
+		},
+	}
+	d.tray()
+	d.keepOnClose()
+	if d.toasts != nil {
+		ctx, stop := context.WithCancel(context.Background())
+		defer stop()
+		go watchMail(ctx, sh.engine, sh.prefs, d.notify)
 	}
 	log.Printf("window opening at %v", since())
 	if err := app.Run(); err != nil {
 		fail(err)
 	}
+}
+
+// launchArgs: Ona's own flags, without what Windows adds when a
+// notification's click starts it (-Embedding, -ToastActivated)
+func launchArgs(args []string) []string {
+	var keep []string
+	for _, a := range args {
+		switch strings.ToLower(strings.TrimLeft(a, "-/")) {
+		case "embedding", "toastactivated":
+			continue
+		}
+		keep = append(keep, a)
+	}
+	return keep
 }
 
 func since() time.Duration { return time.Since(started).Round(time.Millisecond) }

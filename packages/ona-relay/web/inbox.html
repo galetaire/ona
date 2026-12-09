@@ -806,6 +806,8 @@ function wireFiles(root) {
           img.src = url;
           return;
         }
+        // The Windows app saves it where you choose, with Windows' Save dialog
+        if (window.OnaFiles) return await window.OnaFiles.save(b.dataset.file, b.dataset.name);
         const a = document.createElement('a');
         a.href = url; a.download = b.dataset.name; a.click();
       } catch (e) { b.querySelector('.sz') ? b.querySelector('.sz').innerHTML = `<span class="bad">${esc(e.message)}</span>` : toast(e.message); }
@@ -3612,6 +3614,9 @@ function openSignature(ta) {
 // Signature and Picture live in Settings, whose links open them here
 // (./#signature, ./#picture) on their own; closing goes back to Settings
 function openFromSettings() {
+  // The Windows app's tray and notifications, when another page was showing
+  const go = /^#(write|open=([0-9a-f]{64}))$/.exec(location.hash);
+  if (go) { history.replaceState(null, '', location.pathname); window.onaGo(go[2] ? 'open' : 'write', go[2]); return; }
   const open = {'#signature': openSignature, '#picture': openPicture}[location.hash];
   if (!open) return;
   // Alone, the address forgets it, so a reload shows the inbox; in the frame it stays
@@ -3621,6 +3626,17 @@ function openFromSettings() {
   back.classList.add('solo');
   if (EMBED) fitFrame(back);
 }
+// The Windows app (apps/ona-desktop): its tray's Write, and a notification's
+// click, which opens the newest message's conversation
+window.onaGo = (what, id) => {
+  if (!S) { location.hash = what === 'open' ? 'open=' + id : 'write'; return; }
+  if (what === 'write') { if ($('compose').hidden) openCompose(); return; }
+  const t = threads().find(x => x.messages.some(m => m.id === id));
+  if (!t) return;
+  $('compose').hidden || $('compose-close').click();
+  openThread(t.key);
+  render();
+};
 // Tells the Settings page how tall the editor is, so its frame fits it (with
 // the emoji picker, which may reach past the editor, while it's open)
 function fitFrame(back) {

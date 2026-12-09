@@ -13,6 +13,7 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
+	"golang.org/x/sys/windows/registry"
 
 	onaapp "github.com/galetaire/ona/packages/ona-app"
 	"github.com/galetaire/ona/packages/ona-relay/ona"
@@ -24,6 +25,19 @@ type fakeSystem struct {
 	result int32
 	asked  int
 	calls  []string
+	saveTo string // the path the Save dialog "chooses"
+	starts bool
+}
+
+func (f *fakeSystem) saveAs(name string) (string, error) {
+	f.calls = append(f.calls, "save as "+name)
+	return f.saveTo, nil
+}
+func (f *fakeSystem) startsUp() bool { return f.starts }
+func (f *fakeSystem) setStartUp(on bool) error {
+	f.starts = on
+	f.calls = append(f.calls, map[bool]string{true: "start up", false: "don't start up"}[on])
+	return nil
 }
 
 func (f *fakeSystem) hello(string) (int32, error) { f.asked++; return f.result, nil }
@@ -44,7 +58,7 @@ func newShell(t *testing.T) (*shell, *fakeSystem, string) {
 	os.WriteFile(filepath.Join(dir, "phone.json"), []byte(`{"relay": "ws://127.0.0.1:9"}`), 0o600)
 	lookup := func(context.Context, string) (ona.TXTAnswer, error) { return ona.TXTAnswer{RCode: "NXDOMAIN"}, nil }
 	sys := &fakeSystem{}
-	sh := &shell{token: randomHex(32), native: randomHex(32), sys: sys}
+	sh := &shell{token: randomHex(32), native: randomHex(32), sys: sys, prefs: openPrefs(dir)}
 	var err error
 	sh.engine, err = onaapp.New(onaapp.Config{DataDir: dir, Lookup: lookup, CacheKey: bytes.Repeat([]byte{7}, 32),
 		Token: sh.token, NativeToken: sh.native, App: "desktop", Head: []byte(pageHead)})
@@ -250,5 +264,178 @@ func TestPlace(t *testing.T) {
 	// This screen's middle is on a screen; far away isn't
 	if !onScreen(10, 10) || onScreen(-1000000, -1000000) {
 		t.Error("onScreen")
+	}
+}
+
+func TestNewMail(t *testing.T) {
+	me, ana, bo := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
+	id := func(c string) string { return strings.Repeat(c, 64) }
+	st := ona.InboxStatus{Connected: true, PubKey: me,
+		Contacts: map[string]string{ana: "Ana Puig"}, Known: map[string]bool{ana: true},
+		Blocked: map[string]bool{}, Marks: map[string]ona.Mark{}}
+	st.Messages = []ona.Message{
+		{ID: id("1"), From: ana, Subject: "Old", CreatedAt: 100},
+	}
+	// The first check only sets the mark, at least now
+	notes, seen := newMail(st, 0, true, 150)
+	if len(notes) != 0 || seen != 150 {
+		t.Fatalf("first check: %v %d", notes, seen)
+	}
+	st.Messages = append(st.Messages,
+		ona.Message{ID: id("2"), From: ana, Subject: "Lunch", CreatedAt: 200},
+		ona.Message{ID: id("3"), From: ana, Content: "And bring the map\nplease", CreatedAt: 210},
+		ona.Message{ID: id("4"), From: bo, Subject: "Hello", CreatedAt: 220},
+		ona.Message{ID: id("5"), From: me, Subject: "Mine", CreatedAt: 230},
+		ona.Message{ID: id("6"), From: bo, Subject: "Read already", CreatedAt: 240},
+	)
+	st.Marks[id("6")] = ona.Mark{Read: true}
+	notes, seen = newMail(st, 150, true, 300)
+	if seen != 240 || len(notes) != 2 {
+		t.Fatalf("notes: %+v, mark %d", notes, seen)
+	}
+	if n := notes[0]; n.Title != "Ana Puig" || n.Body != "2 new messages: And bring the map" || n.MessageID != id("3") {
+		t.Errorf("Ana's: %+v", n)
+	}
+	if n := notes[1]; !strings.HasPrefix(n.Title, "Request from npub1") || n.Body != "Hello" || n.MessageID != id("4") {
+		t.Errorf("a request: %+v", n)
+	}
+	// Without the sender: one notification that says only how many
+	notes, _ = newMail(st, 150, false, 300)
+	if len(notes) != 1 || notes[0].Title != "New mail" || notes[0].Body != "3 new messages" || notes[0].From != "" || notes[0].MessageID != id("4") {
+		t.Errorf("without the sender: %+v", notes)
+	}
+	// Seen before: nothing again
+	if notes, _ := newMail(st, 240, true, 300); len(notes) != 0 {
+		t.Errorf("again: %+v", notes)
+	}
+	// A blocked sender's, and a filed one, aren't news
+	st.Blocked[bo] = true
+	st.Marks[id("2")] = ona.Mark{Folder: "archive"}
+	st.Marks[id("3")] = ona.Mark{Folder: "trash"}
+	if notes, _ := newMail(st, 150, true, 300); len(notes) != 0 {
+		t.Errorf("blocked and filed: %+v", notes)
+	}
+}
+
+func TestFileName(t *testing.T) {
+	for in, want := range map[string]string{
+		"report.pdf":          "report.pdf",
+		`..\..\Windows\x.exe`: "x.exe",
+		"../../etc/passwd":    "passwd",
+		`a<b>c:"d|e?f*.txt`:   "a_b_c__d_e_f_.txt",
+		"CON.txt":             "_CON.txt",
+		"nul":                 "_nul",
+		"name. ":              "name",
+		"":                    "File",
+		"tab\there":           "tab_here",
+	} {
+		if got := fileName(in); got != want {
+			t.Errorf("fileName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestDesktopPrefs(t *testing.T) {
+	sh, sys, _ := newShell(t)
+	ask := func(body string) map[string]bool {
+		code, out := do(sh, "POST", "/app/prefs", body, "X-Ona-Token", sh.token)
+		if code != 200 {
+			t.Fatalf("prefs: %d %s", code, out)
+		}
+		var p map[string]bool
+		json.Unmarshal([]byte(out), &p)
+		return p
+	}
+	if p := ask(`{}`); !p["closeToTray"] || !p["notify"] || !p["showSender"] || p["startWithWindows"] {
+		t.Errorf("the first choices: %v", p)
+	}
+	if p := ask(`{"closeToTray": false, "showSender": false, "startWithWindows": true}`); p["closeToTray"] || p["showSender"] || !p["notify"] || !p["startWithWindows"] {
+		t.Errorf("changed: %v", p)
+	}
+	if again := openPrefs(filepath.Dir(sh.prefs.file)).get(); again.CloseToTray || again.ShowSender || !again.Notify {
+		t.Errorf("kept: %+v", again)
+	}
+	ask(`{"startWithWindows": true}`)
+	if strings.Join(sys.calls, ",") != "start up" {
+		t.Errorf("Windows asked: %v", sys.calls)
+	}
+	// Only the page: without its token, nothing
+	if code, _ := do(sh, "POST", "/app/prefs", `{"notify": false}`); code != http.StatusForbidden {
+		t.Errorf("without the token: %d", code)
+	}
+}
+
+func TestSaveFile(t *testing.T) {
+	sh, sys, _ := newShell(t)
+	sys.saveTo = filepath.Join(t.TempDir(), "x")
+	if code, _ := do(sh, "POST", "/app/save", `{"id": "../../secret", "name": "a"}`, "X-Ona-Token", sh.token); code != http.StatusBadRequest {
+		t.Errorf("a made-up id: %d", code)
+	}
+	// A file the engine doesn't have: its error, and no dialog
+	code, out := do(sh, "POST", "/app/save", `{"id": "`+strings.Repeat("e", 64)+`", "name": "a.txt"}`, "X-Ona-Token", sh.token)
+	if code == 200 || !strings.Contains(out, "error") || len(sys.calls) != 0 {
+		t.Errorf("no such file: %d %s %v", code, out, sys.calls)
+	}
+	if _, err := os.Stat(sys.saveTo); err == nil {
+		t.Error("something was written")
+	}
+
+	// A file the engine opens: the dialog suggests a safe name, and the
+	// file is written where it says
+	id := strings.Repeat("f", 64)
+	sh.files = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/inbox/files/"+id || r.Header.Get("X-Ona-Token") != sh.token {
+			http.Error(w, `{"error": "no"}`, http.StatusNotFound)
+			return
+		}
+		w.Write([]byte("the file's bytes"))
+	})
+	code, out = do(sh, "POST", "/app/save", `{"id": "`+id+`", "name": "../notes:1.txt"}`, "X-Ona-Token", sh.token)
+	if data, _ := os.ReadFile(sys.saveTo); code != 200 || string(data) != "the file's bytes" || !strings.Contains(out, `"saved":true`) {
+		t.Errorf("saved: %d %s %q", code, out, data)
+	}
+	if strings.Join(sys.calls, ",") != "save as notes_1.txt" {
+		t.Errorf("the dialog: %v", sys.calls)
+	}
+	// Cancelled: nothing written, nothing wrong
+	os.Remove(sys.saveTo)
+	sys.saveTo = ""
+	if code, out := do(sh, "POST", "/app/save", `{"id": "`+id+`", "name": "a"}`, "X-Ona-Token", sh.token); code != 200 || !strings.Contains(out, `"saved":false`) {
+		t.Errorf("cancelled: %d %s", code, out)
+	}
+}
+
+func TestStartWithWindows(t *testing.T) {
+	// A key of the test's own, never Windows' Run key
+	was := runKey
+	runKey = `Software\OnaTest-` + randomHex(4)
+	t.Cleanup(func() {
+		registry.DeleteKey(registry.CURRENT_USER, runKey)
+		runKey = was
+	})
+	if startsWithWindows() {
+		t.Fatal("on before it was set")
+	}
+	if err := setStartWithWindows(true); err != nil {
+		t.Fatal(err)
+	}
+	if !startsWithWindows() || !strings.Contains(startCommand(), `" -tray`) {
+		t.Errorf("on: %v %q", startsWithWindows(), startCommand())
+	}
+	if err := setStartWithWindows(false); err != nil {
+		t.Fatal(err)
+	}
+	if startsWithWindows() {
+		t.Error("still on")
+	}
+	if err := setStartWithWindows(false); err != nil {
+		t.Errorf("off twice: %v", err)
+	}
+}
+
+func TestLaunchArgs(t *testing.T) {
+	got := strings.Join(launchArgs([]string{"-Embedding", "-tray", "-data", `C:\x`, "/ToastActivated"}), " ")
+	if got != `-tray -data C:\x` {
+		t.Errorf("launchArgs: %q", got)
 	}
 }

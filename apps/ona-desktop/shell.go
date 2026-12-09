@@ -7,9 +7,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -27,6 +31,11 @@ type system interface {
 	copySecret(text string) error
 	// A link from the page, in your default browser or mail app
 	openURL(url string) error
+	// Windows' Save dialog, suggesting name: the path chosen, "" if none
+	saveAs(name string) (string, error)
+	// Starting with Windows (the Run key)
+	startsUp() bool
+	setStartUp(on bool) error
 }
 
 type shell struct {
@@ -34,6 +43,9 @@ type shell struct {
 	token  string // the engine's, for the shell's own calls
 	native string // shows your secret key; never given to the page
 	sys    system
+	prefs  *prefStore
+	// Where files are opened: the engine (a test's stand-in otherwise)
+	files http.Handler
 }
 
 // pageHead goes in both pages' <head> (onaapp.Config.Head)
@@ -54,6 +66,12 @@ window.OnaSecret = (() => {
     copy(text) { return call('/app/copy', {text}); },
   };
 })();
+// Files are saved where you choose, with Windows' Save dialog; Settings'
+// "On this computer" reads and changes the app's own choices
+window.OnaFiles = {save: (id, name) => fetch('/app/save', {method: 'POST', cache: 'no-store', headers: {'X-Ona': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({id, name})})
+  .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Error ' + r.status); return d; })};
+window.OnaDesktop = {prefs: change => fetch('/app/prefs', {method: 'POST', cache: 'no-store', headers: {'X-Ona': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(change || {})})
+  .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Error ' + r.status); return d; })};
 // Links out of Ona (in mail, Clau's approval page) open in your browser
 // or mail app, never inside Ona's window, which has no Back
 (() => {
@@ -95,6 +113,13 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		On   bool   `json:"on"`
 		Text string `json:"text"`
 		URL  string `json:"url"`
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		// Settings' "On this computer": what changes
+		CloseToTray      *bool `json:"closeToTray"`
+		Notify           *bool `json:"notify"`
+		ShowSender       *bool `json:"showSender"`
+		StartWithWindows *bool `json:"startWithWindows"`
 	}
 	if r.Body != nil {
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
@@ -149,9 +174,92 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, http.StatusOK, map[string]bool{"opened": true})
+	case "/app/save":
+		s.save(w, body.ID, body.Name)
+	case "/app/prefs":
+		if body.StartWithWindows != nil && *body.StartWithWindows != s.sys.startsUp() {
+			if err := s.sys.setStartUp(*body.StartWithWindows); err != nil {
+				reply(w, http.StatusInternalServerError, map[string]string{"error": "Windows didn't take it: " + err.Error()})
+				return
+			}
+		}
+		p, err := s.prefs.update(func(p *prefs) {
+			for _, c := range []struct{ to, from *bool }{{&p.CloseToTray, body.CloseToTray}, {&p.Notify, body.Notify}, {&p.ShowSender, body.ShowSender}} {
+				if c.from != nil {
+					*c.to = *c.from
+				}
+			}
+		})
+		if err != nil {
+			reply(w, http.StatusInternalServerError, map[string]string{"error": "Couldn't keep it: " + err.Error()})
+			return
+		}
+		reply(w, http.StatusOK, map[string]bool{"closeToTray": p.CloseToTray, "notify": p.Notify, "showSender": p.ShowSender, "startWithWindows": s.sys.startsUp()})
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// save: a file from a message, opened by the engine, written where you
+// choose in Windows' Save dialog
+func (s *shell) save(w http.ResponseWriter, id, name string) {
+	if !messageID.MatchString(id) {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "Which file?"})
+		return
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/inbox/files/"+id, nil)
+	req.Header.Set("X-Ona", "1")
+	req.Header.Set("X-Ona-Token", s.token)
+	rec := httptest.NewRecorder()
+	files := s.files
+	if files == nil {
+		files = s.engine
+	}
+	files.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(rec.Code)
+		io.Copy(w, rec.Body)
+		return
+	}
+	path, err := s.sys.saveAs(fileName(name))
+	if err != nil {
+		reply(w, http.StatusInternalServerError, map[string]string{"error": "Windows' Save dialog: " + err.Error()})
+		return
+	}
+	if path == "" {
+		reply(w, http.StatusOK, map[string]bool{"saved": false})
+		return
+	}
+	if err := os.WriteFile(path, rec.Body.Bytes(), 0o644); err != nil {
+		reply(w, http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("Couldn't save it: %v", err)})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"saved": true, "path": path})
+}
+
+// fileName: a sender's name for a file, as one Windows takes: no folders,
+// no characters it refuses, not one of its device names
+func fileName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r < ' ' || strings.ContainsRune(`<>:"/\|?*`, r) {
+			return '_'
+		}
+		return r
+	}, filepath.Base(strings.ReplaceAll(name, `\`, "/")))
+	name = strings.TrimRight(strings.TrimSpace(name), ". ")
+	stem, _, _ := strings.Cut(strings.ToUpper(name), ".")
+	switch stem {
+	case "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		name = "_" + name
+	}
+	if name == "" || name == "_" {
+		return "File"
+	}
+	if r := []rune(name); len(r) > 200 {
+		name = string(r[:200])
+	}
+	return name
 }
 
 // linkOut: a web or mail link, rebuilt by Go's parser, safe to hand to
@@ -186,6 +294,8 @@ func reply(w http.ResponseWriter, status int, v any) {
 // windowSystem: system, for the app's window
 type windowSystem struct {
 	hwnd func() uintptr
+	// Windows' Save dialog over the window
+	save func(name string) (string, error)
 	// Runs f on the window's thread
 	onWindow func(f func() error) error
 }
@@ -201,3 +311,9 @@ func (s windowSystem) copySecret(text string) error {
 }
 
 func (s windowSystem) openURL(u string) error { return openURL(u) }
+
+func (s windowSystem) saveAs(name string) (string, error) { return s.save(name) }
+
+func (s windowSystem) startsUp() bool { return startsWithWindows() }
+
+func (s windowSystem) setStartUp(on bool) error { return setStartWithWindows(on) }

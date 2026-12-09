@@ -1,0 +1,59 @@
+package main
+
+// The Windows app's own choices, from Settings' "On this computer", kept in
+// desktop.json in Ona's data folder. Starting with Windows isn't kept here:
+// Windows' Run key is the one record of it.
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+const prefsFile = "desktop.json"
+
+type prefs struct {
+	// Closing the window keeps Ona in the tray, so mail arrives at once
+	CloseToTray bool `json:"closeToTray"`
+	// A notification for new mail
+	Notify bool `json:"notify"`
+	// It names who wrote and the subject; otherwise only "New mail"
+	ShowSender bool `json:"showSender"`
+	// Mail up to here has been notified (or was there before): old mail
+	// isn't news
+	NotifiedUpTo int64 `json:"notifiedUpTo,omitempty"`
+}
+
+// prefStore: the choices, read once, saved on each change
+type prefStore struct {
+	mu   sync.Mutex
+	file string
+	p    prefs
+}
+
+func openPrefs(dataDir string) *prefStore {
+	s := &prefStore{file: filepath.Join(dataDir, prefsFile), p: prefs{CloseToTray: true, Notify: true, ShowSender: true}}
+	if data, err := os.ReadFile(s.file); err == nil {
+		json.Unmarshal(data, &s.p)
+	}
+	return s
+}
+
+func (s *prefStore) get() prefs {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.p
+}
+
+// update changes the choices and saves them
+func (s *prefStore) update(f func(*prefs)) (prefs, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f(&s.p)
+	data, err := json.Marshal(s.p)
+	if err != nil {
+		return s.p, err
+	}
+	return s.p, writeFileAtomic(s.file, data)
+}

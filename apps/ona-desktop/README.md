@@ -13,12 +13,18 @@ and its phases are in `docs/ona-desktop.md`.
 | `secret_windows.go` | The key kept out of screenshots while shown, and out of the clipboard history when copied |
 | `shell.go` | The page's `window.OnaSecret`, answered by the app: only it asks the engine for your key, after Windows Hello. Also links out of Ona, opened in your browser |
 | `place.go` | The window opens where you left it (`window.json`) |
+| `desktop.go` | Ona's icon in the tray and its menu, closing to the tray, notifications' clicks |
+| `notify.go` | New mail as Windows notifications, by the phone's rule |
+| `prefs.go` | Settings' "On this computer" (`desktop.json`) |
+| `startup_windows.go` | Start with Windows: Ona's value in your account's Run key |
+| `icons/` | Ona's wave for the window, the tray and notifications, drawn from `ona.svg` |
 | `world.go` | `-offline`: a relay on 127.0.0.1 and two made-up names, `me` and `pal`, to try it without the real network |
 | `icann-tlds.txt` | IANA's TLD list, built in (the same as the Android app's) |
 
 Ona keeps its files in `%LOCALAPPDATA%\Ona`: the inbox's state, the sealed
 cache key (`cachekey.dpapi`), your sealed secret key, the Handshake headers
-(`hns\`), the window's place (`window.json`) and `ona.log`.
+(`hns\`), the window's place (`window.json`), the app's choices
+(`desktop.json`) and `ona.log`.
 
 ## Build and run
 
@@ -28,6 +34,8 @@ go build -trimpath -ldflags="-s -w -H=windowsgui" -o Ona.exe .
 Ona.exe                       # your Ona
 Ona.exe -offline              # the world of its own, in %LOCALAPPDATA%\Ona-offline
 Ona.exe -offline -selftest    # sends between me and pal without a window
+Ona.exe -offline -notify      # with Windows notifications (registers Ona with Windows); pal writes again after 45 s
+Ona.exe -tray                 # in the tray, without the window (as Windows starts it)
 ```
 
 `CGO_ENABLED=0` is enough: no C compiler. The app needs Windows 10 or 11 with
