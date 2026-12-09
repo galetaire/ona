@@ -1,4 +1,4 @@
-package main
+package onaapp
 
 import (
 	"bytes"
@@ -24,9 +24,11 @@ import (
 //go:embed setup.html
 var setupPage []byte
 
-// phonePage: the inbox page, marked as the Android app's, so it offers a
-// signer app beside Clau
-var phonePage = bytes.Replace(web.Inbox, []byte(`<html lang="en">`), []byte(`<html lang="en" data-app="android">`), 1)
+// appPage: the inbox page, marked as app's ("android" offers a signer app
+// beside Clau, and a phone's layout on a narrow screen)
+func appPage(app string) []byte {
+	return bytes.Replace(web.Inbox, []byte(`<html lang="en">`), []byte(`<html lang="en" data-app="`+app+`">`), 1)
+}
 
 const cookieName = "ona"
 
@@ -56,7 +58,7 @@ func (s phoneSettings) fileServers() []string {
 	return ona.DefaultFileServers
 }
 
-type engine struct {
+type Engine struct {
 	dataDir  string
 	lookup   ona.LookupTXT
 	cacheKey []byte
@@ -74,11 +76,13 @@ type engine struct {
 	home     interface{ Close() } // your relay, or public relays
 	testKey  ona.Signer
 	// The app, to ask a signer app such as Amber (nil: no app, as in tests)
-	bridge *appBridge
+	bridge *AppBridge
+	// The inbox page, marked as the app's
+	page []byte
 }
 
-func newEngine(dataDir string, lookup ona.LookupTXT, cacheKey []byte, token string, bridge *appBridge) (*engine, error) {
-	e := &engine{dataDir: dataDir, lookup: lookup, cacheKey: cacheKey, token: token, isOnaRelay: ona.IsOnaRelay, bridge: bridge}
+func newEngine(dataDir string, lookup ona.LookupTXT, cacheKey []byte, token string, bridge *AppBridge) (*Engine, error) {
+	e := &Engine{dataDir: dataDir, lookup: lookup, cacheKey: cacheKey, token: token, isOnaRelay: ona.IsOnaRelay, bridge: bridge, page: appPage("android")}
 	data, err := os.ReadFile(e.settingsPath())
 	if err == nil {
 		if err := json.Unmarshal(data, &e.settings); err != nil {
@@ -90,11 +94,11 @@ func newEngine(dataDir string, lookup ona.LookupTXT, cacheKey []byte, token stri
 	return e, e.open(e.settings)
 }
 
-func (e *engine) settingsPath() string { return filepath.Join(e.dataDir, "phone.json") }
+func (e *Engine) settingsPath() string { return filepath.Join(e.dataDir, "phone.json") }
 
 // open (re)makes the inbox with your relay, or public relays, as its home,
 // keeping the signer.
-func (e *engine) open(s phoneSettings) error {
+func (e *Engine) open(s phoneSettings) error {
 	var in *ona.Inbox
 	signer := func() ona.Signer { return in.Signer() }
 	var home interface {
@@ -145,7 +149,7 @@ func (e *engine) open(s phoneSettings) error {
 	return nil
 }
 
-func (e *engine) useTestKey(nsec string) error {
+func (e *Engine) useTestKey(nsec string) error {
 	s, err := ona.TestKeySigner(nsec)
 	if err != nil {
 		return err
@@ -160,7 +164,7 @@ func (e *engine) useTestKey(nsec string) error {
 
 // useAmber asks the signer app for your key and signs with it from now on,
 // instead of Clau.
-func (e *engine) useAmber(ctx context.Context) error {
+func (e *Engine) useAmber(ctx context.Context) error {
 	e.mu.Lock()
 	b, testKey := e.bridge, e.testKey
 	e.mu.Unlock()
@@ -188,20 +192,20 @@ func (e *engine) useAmber(ctx context.Context) error {
 
 // disconnect forgets the signer: Clau's session, the signer app, or your
 // key.
-func (e *engine) disconnect() error {
+func (e *Engine) disconnect() error {
 	if err := e.current().Disconnect(); err != nil {
 		return err
 	}
 	return e.forgetOthers()
 }
 
-func (e *engine) current() *ona.Inbox {
+func (e *Engine) current() *ona.Inbox {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.inbox
 }
 
-func (e *engine) close() {
+func (e *Engine) close() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.home != nil {
@@ -226,7 +230,7 @@ func cleanURL(u string, schemes ...string) (string, bool) {
 }
 
 // setRelay keeps relay as your home ("" means public relays).
-func (e *engine) setRelay(relay string) error {
+func (e *Engine) setRelay(relay string) error {
 	relay, ok := cleanURL(relay, "wss", "ws")
 	if relay != "" && !ok {
 		return errors.New("your relay's address starts with wss://, such as wss://ona.galetaire")
@@ -240,7 +244,7 @@ func (e *engine) setRelay(relay string) error {
 
 // usePublic keeps your mail on public relays and your files on public
 // Blossom servers (empty lists mean the defaults).
-func (e *engine) usePublic(relays, servers []string) error {
+func (e *Engine) usePublic(relays, servers []string) error {
 	var s phoneSettings
 	e.mu.Lock()
 	s = e.settings
@@ -254,7 +258,7 @@ func (e *engine) usePublic(relays, servers []string) error {
 }
 
 // apply saves s and reopens the inbox with it, if it changed.
-func (e *engine) apply(s phoneSettings) error {
+func (e *Engine) apply(s phoneSettings) error {
 	e.mu.Lock()
 	old, _ := json.Marshal(e.settings)
 	e.mu.Unlock()
@@ -269,7 +273,7 @@ func (e *engine) apply(s phoneSettings) error {
 }
 
 // findRelay: your Ona relay among the inbox relays your address lists.
-func (e *engine) findRelay(ctx context.Context, address string) (string, error) {
+func (e *Engine) findRelay(ctx context.Context, address string) (string, error) {
 	res := ona.Resolve(ctx, e.lookup, address)
 	if !res.OK {
 		return "", errors.New(res.Reason)
@@ -284,7 +288,7 @@ func (e *engine) findRelay(ctx context.Context, address string) (string, error) 
 
 // ---------- HTTP ----------
 
-func (e *engine) authorized(r *http.Request) bool {
+func (e *Engine) authorized(r *http.Request) bool {
 	got := r.Header.Get("X-Ona-Token")
 	if c, err := r.Cookie(cookieName); err == nil && got == "" {
 		got = c.Value
@@ -293,7 +297,7 @@ func (e *engine) authorized(r *http.Request) bool {
 }
 
 // unlocked: the request comes from the app's own code, after the phone's unlock.
-func (e *engine) unlocked(r *http.Request) bool {
+func (e *Engine) unlocked(r *http.Request) bool {
 	got := r.Header.Get("X-Ona-Native")
 	return e.nativeToken != "" && got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(e.nativeToken)) == 1
 }
@@ -305,7 +309,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -327,7 +331,7 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/" && r.Method == http.MethodGet:
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Cache-Control", "no-store")
-		w.Write(phonePage)
+		w.Write(e.page)
 	case path == "/setup" && r.Method == http.MethodGet:
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Cache-Control", "no-store")
@@ -346,7 +350,7 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // serveInbox is the inbox's own API; setting your address also finds your
 // relay, if it isn't known yet.
-func (e *engine) serveInbox(w http.ResponseWriter, r *http.Request) {
+func (e *Engine) serveInbox(w http.ResponseWriter, r *http.Request) {
 	in := e.current()
 	if r.Method == http.MethodPost && r.URL.Path == "/api/inbox/disconnect" && r.Header.Get("X-Ona") == "1" {
 		// The signer app too
@@ -423,7 +427,7 @@ type phoneStatus struct {
 // signedWith: how the address check says the app signs, by phoneStatus.Signer
 var signedWith = map[string]string{"clau": "Clau", "amber": "Amber", "key": "your secret key, kept on this phone"}
 
-func (e *engine) status() phoneStatus {
+func (e *Engine) status() phoneStatus {
 	in := e.current()
 	s := in.Status()
 	signer := ""
@@ -446,7 +450,7 @@ func (e *engine) status() phoneStatus {
 }
 
 // servePhone: the phone's own settings (setup.html).
-func (e *engine) servePhone(w http.ResponseWriter, r *http.Request) {
+func (e *Engine) servePhone(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-Ona") != "1" {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Missing X-Ona header."})
 		return

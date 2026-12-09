@@ -2,25 +2,20 @@ module github.com/galetaire/ona/apps/ona-android/go
 
 go 1.26.0
 
-// The inbox engine, from this repository
+// The app's engine and the inbox, from this repository
+replace github.com/galetaire/ona/packages/ona-app => ../../../packages/ona-app
+
 replace github.com/galetaire/ona/packages/ona-relay => ../../../packages/ona-relay
 
 // The relay's copy of khatru, with its broadcasting race fixed (a module's
 // replace doesn't carry over to the modules that use it)
 replace github.com/fiatjaf/khatru => ../../../packages/ona-relay/third_party/khatru
 
-require (
-	github.com/galetaire/ShakePortal/go v0.0.0-20261205113139-75b2aebd2a32
-	github.com/galetaire/ona/packages/ona-relay v0.0.0
-	github.com/miekg/dns v1.1.73
-	github.com/nbd-wtf/go-nostr v0.51.8
-)
+require github.com/galetaire/ona/packages/ona-app v0.0.0
 
 require (
-	fiatjaf.com/lib v0.2.0 // indirect
 	github.com/ImVexed/fasturl v0.0.0-20230304231329-4e41488060f3 // indirect
 	github.com/andybalholm/brotli v1.1.1 // indirect
-	github.com/bep/debounce v1.2.1 // indirect
 	github.com/btcsuite/btcd/btcec/v2 v2.3.4 // indirect
 	github.com/btcsuite/btcd/btcutil v1.1.5 // indirect
 	github.com/btcsuite/btcd/chaincfg/chainhash v1.1.0 // indirect
@@ -31,17 +26,18 @@ require (
 	github.com/decred/dcrd/crypto/blake256 v1.1.0 // indirect
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.0 // indirect
 	github.com/fasthttp/websocket v1.5.12 // indirect
-	github.com/fiatjaf/eventstore v0.16.2 // indirect
-	github.com/fiatjaf/khatru v0.19.1 // indirect
+	github.com/galetaire/ShakePortal/go v0.0.0-20261205113139-75b2aebd2a32 // indirect
+	github.com/galetaire/ona/packages/ona-relay v0.0.0 // indirect
 	github.com/josharian/intern v1.0.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/compress v1.18.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.2.10 // indirect
 	github.com/mailru/easyjson v0.9.0 // indirect
+	github.com/miekg/dns v1.1.73 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.2 // indirect
+	github.com/nbd-wtf/go-nostr v0.51.8 // indirect
 	github.com/puzpuzpuz/xsync/v3 v3.5.1 // indirect
-	github.com/rs/cors v1.11.1 // indirect
 	github.com/savsgio/gotils v0.0.0-20240704082632-aef3928b8a38 // indirect
 	github.com/tidwall/gjson v1.18.0 // indirect
 	github.com/tidwall/match v1.1.1 // indirect

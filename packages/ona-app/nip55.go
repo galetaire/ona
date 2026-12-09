@@ -1,4 +1,4 @@
-package main
+package onaapp
 
 // Amber, or any NIP-55 signer app, beside Clau. The key stays in the signer
 // app on the phone. onad can't call another app itself, so it asks the Ona
@@ -70,20 +70,20 @@ type nip55Reply struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// appBridge sends requests to the app and matches its answers.
-type appBridge struct {
+// AppBridge sends requests to the app and matches its answers.
+type AppBridge struct {
 	mu      sync.Mutex
 	out     io.Writer
 	next    int
 	waiting map[string]chan nip55Reply
 }
 
-func newAppBridge(out io.Writer) *appBridge {
-	return &appBridge{out: out, waiting: map[string]chan nip55Reply{}}
+func NewAppBridge(out io.Writer) *AppBridge {
+	return &AppBridge{out: out, waiting: map[string]chan nip55Reply{}}
 }
 
-// serve reads the app's answers, a line each, until in ends.
-func (b *appBridge) serve(in *bufio.Reader) {
+// Serve reads the app's answers, a line each, until in ends.
+func (b *AppBridge) Serve(in *bufio.Reader) {
 	for {
 		line, err := in.ReadBytes('\n')
 		if len(strings.TrimSpace(string(line))) > 0 {
@@ -104,14 +104,14 @@ func (b *appBridge) serve(in *bufio.Reader) {
 	}
 }
 
-// println writes a line of its own to the app, between requests.
-func (b *appBridge) println(line string) {
+// Println writes a line of its own to the app, between requests.
+func (b *AppBridge) Println(line string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.out.Write([]byte(line + "\n"))
 }
 
-func (b *appBridge) call(ctx context.Context, req nip55Request) (nip55Reply, error) {
+func (b *AppBridge) call(ctx context.Context, req nip55Request) (nip55Reply, error) {
 	ctx, cancel := context.WithTimeout(ctx, nip55Timeout)
 	defer cancel()
 	ch := make(chan nip55Reply, 1)
@@ -141,7 +141,7 @@ func (b *appBridge) call(ctx context.Context, req nip55Request) (nip55Reply, err
 	}
 }
 
-func (b *appBridge) forget(id string) {
+func (b *AppBridge) forget(id string) {
 	b.mu.Lock()
 	delete(b.waiting, id)
 	b.mu.Unlock()
@@ -151,7 +151,7 @@ func (b *appBridge) forget(id string) {
 
 // amberSigner signs and encrypts through a NIP-55 signer app.
 type amberSigner struct {
-	bridge *appBridge
+	bridge *AppBridge
 	pubkey string
 	pkg    string // the signer app's package, such as com.greenart7c3.nostrsigner
 }
@@ -208,7 +208,7 @@ type amberSession struct {
 func amberPath(dataDir string) string { return filepath.Join(dataDir, "amber.json") }
 
 // connectAmber asks the signer app for your key; it opens for you to approve.
-func connectAmber(ctx context.Context, b *appBridge, dataDir string) (*amberSigner, error) {
+func connectAmber(ctx context.Context, b *AppBridge, dataDir string) (*amberSigner, error) {
 	perms, _ := json.Marshal(nip55Permissions)
 	r, err := b.call(ctx, nip55Request{Type: "get_public_key", Permissions: string(perms)})
 	if err != nil {
@@ -236,7 +236,7 @@ func connectAmber(ctx context.Context, b *appBridge, dataDir string) (*amberSign
 
 // savedAmber: the signer app chosen before, if it was chosen after Clau (the
 // newer choice wins). nil if there's none.
-func savedAmber(b *appBridge, dataDir string) *amberSigner {
+func savedAmber(b *AppBridge, dataDir string) *amberSigner {
 	if b == nil {
 		return nil
 	}

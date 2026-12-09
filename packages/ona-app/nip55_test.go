@@ -1,4 +1,4 @@
-package main
+package onaapp
 
 import (
 	"bufio"
@@ -28,7 +28,7 @@ type fakeSignerApp struct {
 	perms    atomic.Value // the permissions asked for when connecting
 }
 
-func startFakeSignerApp(t *testing.T, sk string) (*appBridge, *fakeSignerApp) {
+func startFakeSignerApp(t *testing.T, sk string) (*AppBridge, *fakeSignerApp) {
 	t.Helper()
 	signer, err := ona.TestKeySigner(sk)
 	if err != nil {
@@ -37,8 +37,8 @@ func startFakeSignerApp(t *testing.T, sk string) (*appBridge, *fakeSignerApp) {
 	app := &fakeSignerApp{}
 	toApp, fromEngine := io.Pipe()
 	toEngine, fromApp := io.Pipe()
-	bridge := newAppBridge(fromEngine)
-	go bridge.serve(bufio.NewReader(toEngine))
+	bridge := NewAppBridge(fromEngine)
+	go bridge.Serve(bufio.NewReader(toEngine))
 	t.Cleanup(func() { fromEngine.Close(); fromApp.Close() })
 	go func() {
 		lines := bufio.NewScanner(toApp)
@@ -130,7 +130,7 @@ func TestAmber(t *testing.T) {
 		json.Unmarshal([]byte(body), &s)
 		return s
 	}
-	refresh := func(e *engine) {
+	refresh := func(e *Engine) {
 		t.Helper()
 		for range 2 {
 			select {

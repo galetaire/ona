@@ -1,4 +1,4 @@
-package main
+package onaapp
 
 import (
 	"context"
@@ -224,7 +224,7 @@ func TestPublicHome(t *testing.T) {
 	lookup := func(_ context.Context, owner string) (ona.TXTAnswer, error) {
 		return ona.TXTAnswer{Values: records[owner], Authenticated: true, RCode: "NOERROR"}, nil
 	}
-	phone := func(dir string) (*engine, func(method, path, body string) (int, string)) {
+	phone := func(dir string) (*Engine, func(method, path, body string) (int, string)) {
 		e, err := newEngine(dir, lookup, make([]byte, 32), token, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -249,7 +249,7 @@ func TestPublicHome(t *testing.T) {
 			return res.StatusCode, string(b)
 		}
 	}
-	refresh := func(e *engine) {
+	refresh := func(e *Engine) {
 		t.Helper()
 		// Wait out one already running, then do a whole one
 		for range 2 {

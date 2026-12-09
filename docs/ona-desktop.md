@@ -1,0 +1,200 @@
+# Ona for Windows: architecture
+
+A plan, December 2026. The goal: **Ona as a Windows desktop app**, looking and working like the Umbrel's Ona (the inbox at desktop width, Settings with its tabs), but standing on its own as the Android app does: it resolves Handshake names itself, talks to relays itself, and needs the Umbrel only if your relay or Clau lives there. Windows first; the same shell should later build for macOS and Linux.
+
+## Spike results (9 December 2026)
+
+The spike is in `apps/ona-desktop`: a Wails v3.1.0 window (WebView2) showing Ona's inbox page, with its API answered by `ona.Inbox` in the same process. To stay off the real network it runs a world of its own: a relay on 127.0.0.1, two throwaway keys and two made-up names, `me` and `pal`.
+
+| Question | Result |
+|---|---|
+| Does the engine build for Windows? | Yes, unchanged: `package ona`, ShakePortal's `hns` and Wails, with `CGO_ENABLED=0` (no C compiler) |
+| The `.exe`'s size | 19.2 MB (stripped), the engine, Handshake and the window together |
+| Start-up | The window opens 36 ms after launch; the page asks for the inbox at 0.94 s (WebView2 starting) |
+| Memory | The engine: 42 MB. WebView2 runs in its own processes, as for every app using it |
+| The page in process, no port | Works: Wails' asset server takes Ona's `http.Handler`; the inbox, marks, drafts and sending went through it |
+| Sending and reading (self-test, no window) | Save a draft 4 ms, send 7 ms, the other side reads it 21 ms, the answer comes back 20 ms |
+| Sending from the window | A reply typed in the window: draft 2 ms, send 9 ms, "Sent to pal.", in Sent at once |
+| Handshake headers, first sync | 24.6 s from the built-in checkpoint (18 days old), one peer |
+| Handshake headers, later starts | 43 ms (the saved headers) |
+| The page's look | The Umbrel's desktop layout as it is: folders, Requests with Accept, Delete and Block, the conversation, the writer |
+
+**The key finding:** the Windows app needs no new engine and no port: the phone's engine, the shared page and a Go window are enough, in one 19 MB file. Wails v3 has been final since 1 November 2026 (v3.1.0), with a tray, notifications and one running copy built in.
+
+What the spike also showed:
+- **Settings is a 404:** the page links to a settings page the desktop doesn't have yet (phase 4).
+- **No way back:** the window has no Back, so a page that fails leaves you stuck. The desktop page must handle every link itself and open outside links in the browser (phase 5).
+
+## The short version
+
+- **The phone app already is a desktop app in disguise.** Its engine (`packages/ona-app` since phase 2) is plain Go: Ona's inbox (`package ona`), ShakePortal's Handshake engine (`hns`), your relay or public relays as the home, Clau or your nsec as the signer, and the inbox page served to a web view. Only a few pieces are Android's: the Keystore, Amber (NIP-55), the screen lock, notifications. The spike in `ona-android.md` already ran this engine on the PC.
+- **So the Windows app is that engine plus a thin Windows shell**, both in Go, in one `.exe`: a WebView2 window showing the same inbox page, with the Windows equivalents of the Android pieces (DPAPI for the Keystore, Windows Hello for the screen lock, toasts for notifications, a tray icon for staying connected).
+- **The work is mostly moving code, not writing it.** The engine moves out of `apps/ona-android/go` into a shared package both apps import; the Windows-only code is small.
+
+## What carries over
+
+| Piece | Umbrel | Android | Windows |
+|---|---|---|---|
+| Inbox: NIP-17, folders, drafts, files, sync | `package ona` | same | same |
+| Inbox page | `web/inbox.html` | same, `data-app="android"` | same, `data-app="desktop"`, Umbrel's desktop layout |
+| Settings page | `admin.html` (tabs) | `packages/ona-app/setup.html` | **new**, `admin.html`'s tabs with the phone's sections (below) |
+| Handshake names | Dit (trusted resolver) | ShakePortal's `hns`, proven from the chain | same as Android |
+| Relays' and files' certificates | DANE through Dit | DANE through `hns` | same as Android |
+| Home (where your mail is kept) | this relay, or public relays | your relay over the network (`RelayHome`), or public relays (`PublicHome`) | same as Android |
+| Signer | Clau, or your nsec (`key.json`) | Clau, Amber, or your nsec | Clau, or your nsec. Amber has no Windows version; Amber's own bunker links work through the Clau path |
+| Keeping secrets | file readable only by Ona | Android Keystore | **DPAPI** (Windows' per-user data protection) |
+| "Show your secret key" | — | screen lock (BiometricPrompt) | **Windows Hello**, or the Windows password |
+| New mail | — | WorkManager or a foreground service | the app keeps running in the **tray**, connected; **toast** notifications |
+| Packaging | Docker image, Umbrel store | APK, Zapstore | installer `.exe` (later MSIX), signed; winget |
+
+## The shell: how the window is made
+
+The page needs a browser engine. Windows 10 and 11 ship **WebView2** (Edge's engine, kept up to date by Windows), so nothing has to be bundled.
+
+| Option | What it is | Verdict |
+|---|---|---|
+| **Go + WebView2, through Wails (recommended, and used by the spike)** | Wails is a Go framework for desktop apps on the system web view. It gives the window, the tray icon, menus, one running copy, dialogs, notifications and an installer, on Windows, macOS and Linux | One language, one `.exe`; the engine runs in the same process. Wails v3 (final since November 2026) has the tray and notifications built in |
+| Go + WebView2 directly (`go-webview2`, `systray`) | The same pieces, assembled by hand | The fallback if Wails gets in the way. More Windows code to own |
+| Tauri (Rust) + the Go engine beside it | As Android does with Kotlin: a shell in another language running the engine | Mature, but a second language and toolchain for little gain |
+| .NET (WinUI or WPF) + the Go engine beside it | The most direct access to Windows APIs | Best Windows integration, Windows-only, a second language |
+| Electron | Chromium and Node in the app | ~150 MB and a second runtime. No |
+
+### How the page reaches the engine
+
+On Android the engine listens on loopback with a token in a cookie, and the web view loads `http://127.0.0.1:<port>`. On Windows there are two ways:
+
+- **In process (preferred):** Wails' asset server takes any Go `http.Handler`, so the engine's handler answers the page's requests directly. No port is opened, so no other program on the PC can call the API, and no token is needed.
+- **Loopback with a token (fallback):** exactly the phone's way, already proven, if the asset server mishandles something (downloads, uploads, long requests).
+
+The spike used the first, and it worked; the second stays as the fallback.
+
+## The engine, shared
+
+Until phase 2 the phone's engine was `package main` in `apps/ona-android/go`: `engine.go` (the `/api/phone/*` API, switching home and signer), `handshake.go`, `nsec.go`, `nip55.go`, `main.go` (the stdin start-up line, the `@listening` line).
+
+**Done in phase 2 (9 December 2026):** the engine is `packages/ona-app` (`package onaapp`, its own Go module), and the phone and the spike both run it.
+- `onaapp.New(Config{DataDir, Lookup, CacheKey, Token, NativeToken, App, Bridge})` opens it; `App` marks the page (`android`, `desktop`); `Bridge` is the phone's pipes for a signer app, nil on Windows.
+- **No `Platform` interface was needed.** The engine already seals your secret key under the cache key the app passes in, so each app only supplies that key from its own store (the Keystore, DPAPI). Showing your key already goes through `NativeToken`, which the app sends after the device's unlock (BiometricPrompt, Windows Hello). Notifications stay in each app's shell.
+- `apps/ona-android/go/main.go` is only the stdin start-up, the pipes and DNS from `dns.txt`. Its tests moved with the engine and pass from the new package; the rebuilt APK starts, syncs Handshake, and shows the inbox, the menu and Settings as before.
+- The desktop spike signs in to the engine with its token as the phone's web view does (`/?t=<token>`, then a cookie), and that works in Wails' asset server too.
+
+What the plan was:
+
+1. **Move everything but the Android glue into a package**, say `packages/ona-app` (`package onaapp`): the engine, its API, the home and signer switching, Handshake, and keeping the nsec. The phone's tests move with it.
+2. **Put the platform behind a small interface**, which each app fills in:
+   ```go
+   type Platform interface {
+       // Seal and Open protect a secret (the cache key, the nsec) for this
+       // user on this device: the Keystore on Android, DPAPI on Windows
+       Seal(plain []byte) ([]byte, error)
+       Open(sealed []byte) ([]byte, error)
+       // Confirm asks the person at the device to prove it's them
+       // (screen lock, Windows Hello) before showing the secret key
+       Confirm(ctx context.Context, reason string) error
+       // Notify shows new mail outside the app
+       Notify(title, body, conversation string)
+   }
+   ```
+   The phone fills these in with its existing Kotlin calls; Windows with Go.
+3. **Keep the API's name for both apps:** `/api/phone/*` stays (and gains an alias `/api/app/*`), so the shared pages don't change.
+4. `apps/ona-android/go/main.go` shrinks to the stdin protocol and NIP-55; `apps/ona-desktop` is the new app.
+
+```
+ Windows: Ona.exe (one process)
+ ┌──────────────────────────────────────────────────────────────────┐
+ │ Shell (Go, Wails): window (WebView2), tray, toasts, Windows Hello │
+ │      │ http.Handler, in process (no port)                         │
+ │ packages/ona-app: the engine (as on the phone)                    │
+ │      Ona inbox (package ona) ── Handshake engine (hns)            │
+ │      opened-mail cache and nsec sealed with DPAPI                 │
+ └───────┬───────────────────────┬─────────────────────┬────────────┘
+         │ signs, decrypts       │ reads, sends        │ proofs, headers
+         ▼                       ▼                     ▼
+   Clau (NIP-46),          your relay, public     Handshake peers,
+   or your nsec here       relays, recipients'    the names' own
+                           relays                 nameservers
+```
+
+## The look: following the Umbrel
+
+- **The inbox** is `web/inbox.html` with `data-app="desktop"`. At desktop width the page already is the Umbrel's layout: folders on the left, rows across the page, a conversation opened across it. The phone-only parts (the menu button, Write at the bottom right) stay off, as they are on the Umbrel. The desktop flavour only changes what the page offers about signing (Clau or your nsec, no Amber) and links to its own Settings.
+- **Settings** follows the Umbrel's `admin.html`: the flat menu with *Back to inbox*, then tabs.
+
+  | Tab | From the Umbrel | From the phone |
+  |---|---|---|
+  | Settings | Your name, Signing in (with Sign out) | Your public key, Your secret key (Show, behind Windows Hello) |
+  | Signature, Picture | same (the inbox page in a frame) | |
+  | Relay | the tab's look | *Where your mail is kept*: your relay (found from your record, DANE), or public relays |
+  | Health check | same | the phone's check (`CheckPhone`) |
+  | Handshake | | sync state, peers, the checkpoint |
+
+  Best done by making one settings page with flavours (`umbrel`, `android`, `desktop`) out of `admin.html` and `setup.html`, so the three stop drifting apart. That's worth doing on its own, before the Windows work.
+- **Windows touches:** the window's title bar follows the light or dark theme; the window remembers its size; `Ctrl+N`, `Ctrl+Enter` and the page's existing shortcuts work as they do in the browser.
+
+## Keys and secrets on Windows
+
+- **DPAPI** (`CryptProtectData`, per user) seals the opened-mail cache key and your nsec, as the Keystore does on the phone. A copy of Ona's files on another PC, or another Windows user, can't open them. It doesn't stop a program running as you; nothing on a desktop does, which the page says as the phone's does.
+- **Show your secret key** asks Windows Hello (face, fingerprint or PIN) first, through Windows' `UserConsentVerifier`; where Hello isn't set up, the Windows password prompt. Like the phone, the page alone can't ask for the key: only the shell can, after the check.
+- **Clau** works as it does on the phone: a bunker link, and Ona is one more app in Clau. With the PC away from home, Clau must be reachable from outside, as for the phone.
+- **Create your keys** works as on the phone.
+
+## Living on the desktop
+
+- **Tray icon:** closing the window keeps Ona running in the tray, connected to your relays, so mail arrives at once (the relays' live subscriptions; the engine already refreshes every 10 s while it runs). The tray menu: Open Ona, Write, Check for mail, Quit. A choice in Settings to quit on close instead.
+- **Start with Windows:** off by default, a switch in Settings (the per-user Run key, or MSIX's startup task).
+- **Notifications:** a Windows toast per new conversation, with the sender's name and the subject only when the settings allow it (the phone's rule). Clicking it opens the conversation.
+- **One copy:** opening Ona again brings the running window forward.
+- **Links:** links in mail open in the default browser, never inside Ona; `nostr:` and later `ona:` links could open Ona.
+- **Files:** attachments are saved with Windows' Save dialog; dropping files onto Write attaches them (the page already takes drops).
+
+## Data
+
+Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, the sealed cache and key, the Handshake headers (`hns\`), the settings. Uninstalling asks whether to keep it. The headers make later starts quick; a release refreshes ShakePortal's checkpoint, as on Android.
+
+## Packaging, signing, updates
+
+- **Build:** `GOOS=windows`, `amd64` first, `arm64` later, built with the Windows GUI flag (no console window), by a GitHub Actions job on a Windows runner, as the image is built today.
+- **Installer:** a per-user installer `.exe` (Wails makes one with NSIS), installing to `%LOCALAPPDATA%\Programs\Ona` without asking for administrator rights; it installs the WebView2 runtime in the rare case it's missing. Later an **MSIX** for the Microsoft Store, which also gives Windows a proper app identity for toasts and start-up.
+- **Signing:** unsigned apps get SmartScreen's "Windows protected your PC" warning, and Go programs are a common antivirus false positive; a signature reduces both. Ways, for an individual in Spain:
+  - **The Microsoft Store:** it signs what it distributes; free for individual developers. Store review and the MSIX packaging are the cost.
+  - **A code-signing certificate** from a certificate authority, kept on a token or in the CA's cloud signing service; Certum offers one for open-source developers at a low price. Its reputation with SmartScreen builds over downloads.
+  - Microsoft's **Artifact Signing** (formerly Trusted Signing) is the cheap cloud option, but it appears closed to new individuals outside the US and Canada as of 2026.
+  - For a first beta: unsigned, with the SHA-256 published beside each release.
+- **Updates:** Ona checks GitHub Releases for a newer version and shows it in Settings; downloading and installing is one click. The release's manifest is signed with a key built into the app, so a compromised download host can't push an update. **winget** (`winget install Ona`) once releases are signed.
+
+## Testing
+
+- The engine's Go tests keep running on Linux in CI, as today, now from the shared package.
+- A Windows CI job builds the `.exe` and runs the engine's tests on Windows (paths, DPAPI).
+- The DPAPI and Hello code gets small tests that run only on Windows.
+- The page is tested in the browser pane as now, with `data-app="desktop"`.
+- Before each release: install on a clean Windows 11 VM, sign in with a test key, send to and receive from a second test identity on a test relay (not your real address), check a toast, the tray and an update.
+
+## Phases
+
+1. **Spike: done (9 December 2026),** see the results at the top.
+2. **The shared engine: done (9 December 2026),** see *The engine, shared*. It ships with the next Android release, unchanged for its users.
+3. **One settings page with flavours.** `admin.html` and `setup.html` joined, the Umbrel's tabs for all three. Done when the Umbrel and the phone look as they do now, from the one file.
+4. **The Windows MVP.** The window, the inbox, Settings (Relay, Signing in with Clau or nsec, Health check, Handshake), DPAPI, Show your secret key behind Windows Hello. Done when you use it for a week instead of the Umbrel's page.
+5. **The desktop around it.** Tray, notifications, start with Windows, one copy, links and files. Done when mail arrives as a toast with the window closed.
+6. **Release.** Installer, signing, update check, CI, the first release on GitHub, then winget. Done when a clean Windows 11 installs it from the release without warnings you can't explain.
+7. **Later.** The Store (MSIX); macOS and Linux from the same shell (Wails builds both; Keychain and the Secret Service in place of DPAPI); several names in one inbox.
+
+## The difficulties
+
+| Difficulty | Why it's hard | Plan |
+|---|---|---|
+| The engine is `package main` | The phone's engine can't be imported | Done in phase 2 |
+| SmartScreen and antivirus | Unsigned, new Go programs get warned about or quarantined | Signing (above), a stable publisher name, releases built only by CI |
+| Windows APIs from Go | Hello and toasts are WinRT APIs, awkward from Go | Wails' notifications; Hello through a small WinRT call, or the Windows password prompt as the fallback |
+| Being always on | A desktop app that keeps relays open uses a little power and network | Only while the tray icon runs; Quit stops it; a setting to quit on close |
+| The key on a PC | A PC is shared and runs more software than a phone | Clau recommended, as everywhere; DPAPI for the nsec; the page says plainly what it protects against |
+| Three settings pages | The Umbrel, the phone and the desktop would drift | Phase 3: one page, three flavours |
+| Wails' maturity | v3 was in beta for most of 2026 | Final since November (v3.1.0), and the spike ran on it; `go-webview2` by hand stays the fallback |
+
+## Open questions for you
+
+- **Signing:** the Store, a Certum certificate, or unsigned for the first beta?
+- **Closing the window:** keep running in the tray (mail arrives at once), or quit (mail is read on the next start)?
+- **Windows on ARM** (Surface and other Snapdragon laptops): in the first release, or later?
+- **The settings page:** join the Umbrel's and the phone's into one first (phase 3), or build the desktop one from `admin.html` and join them later?

@@ -1,15 +1,16 @@
 // onad: Ona's engine on Android. The app runs it as a native library
 // (libonad.so) and shows the inbox page it serves on the phone's loopback.
 //
-//   - The inbox is Ona's own (package ona, the same code as on the Umbrel).
-//     Its home is your relay, reached over the network (ona.RelayHome).
-//   - Handshake names are proven on the phone by ShakePortal's engine (hns):
-//     _nostr records from the chain, relay and file certificates by DANE.
+//   - The engine is packages/ona-app, shared with the Windows app: Ona's
+//     inbox (package ona, the same code as on the Umbrel) with your relay or
+//     public relays as its home, and Handshake names proven on the phone by
+//     ShakePortal's engine (hns).
 //   - The app writes one line of JSON to stdin first ({"token", "cacheKey"});
 //     closing stdin stops onad. onad prints "@listening <addr>" once its
 //     page is up.
-//   - Then the pipes carry a signer app's work (NIP-55, nip55.go): onad's
-//     requests on stdout, the app's answers on stdin. The log is stderr.
+//   - Then the pipes carry a signer app's work (NIP-55,
+//     packages/ona-app/nip55.go): onad's requests on stdout, the app's
+//     answers on stdin. The log is stderr.
 package main
 
 import (
@@ -26,6 +27,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	onaapp "github.com/galetaire/ona/packages/ona-app"
 )
 
 // startup is the app's first line on stdin.
@@ -66,29 +69,27 @@ func main() {
 	}
 
 	ctx, stop := context.WithCancel(context.Background())
-	bridge := newAppBridge(os.Stdout)
+	bridge := onaapp.NewAppBridge(os.Stdout)
 	// The app holds our stdin open, for a signer app's answers: when it
 	// closes, we're done
 	go func() {
-		bridge.serve(in)
+		bridge.Serve(in)
 		stop()
 	}()
 
 	hdir := filepath.Join(*dataDir, "hns")
 	os.MkdirAll(hdir, 0o700)
-	lookup, err := startHandshake(ctx, hdir, *tldFile)
+	lookup, err := onaapp.StartHandshake(ctx, hdir, *tldFile)
 	if err != nil {
 		log.Fatal(err)
 	}
-	e, err := newEngine(*dataDir, lookup, cacheKey, cfg.Token, bridge)
+	e, err := onaapp.New(onaapp.Config{DataDir: *dataDir, Lookup: lookup, CacheKey: cacheKey, Token: cfg.Token,
+		NativeToken: cfg.NativeToken, App: "android", Bridge: bridge})
 	if err != nil {
 		log.Fatal(err)
-	}
-	if len(cfg.NativeToken) >= 32 && cfg.NativeToken != cfg.Token {
-		e.nativeToken = cfg.NativeToken
 	}
 	if cfg.TestKey != "" {
-		if err := e.useTestKey(cfg.TestKey); err != nil {
+		if err := e.UseTestKey(cfg.TestKey); err != nil {
 			log.Fatal(err)
 		}
 	}
@@ -102,12 +103,12 @@ func main() {
 	}
 	srv := &http.Server{Handler: e, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
-	bridge.println("@listening " + ln.Addr().String())
+	bridge.Println("@listening " + ln.Addr().String())
 	<-ctx.Done()
 	sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	srv.Shutdown(sctx)
-	e.close()
+	e.Close()
 }
 
 // useDNSFile: a Linux binary on Android has no /etc/resolv.conf, so the

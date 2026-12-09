@@ -9,14 +9,15 @@ The plan and its reasons are in [docs/ona-android.md](../../docs/ona-android.md)
 
 ## How it works
 
-- **The engine, `onad`** (`go/`), is Ona's inbox
+- **The engine, `onad`** (`go/`), is the apps' shared engine
+  (`packages/ona-app`, also run by the Windows app): Ona's inbox
   (`packages/ona-relay/ona`) plus ShakePortal's Handshake engine
   (`github.com/galetaire/ShakePortal/go/hns`), built as one static Linux
   program. The APK carries it as `libonad.so`, so Android installs it with
   the native libraries, the one place an app may run its own programs from.
 - **The app** (`app/`, Kotlin, no libraries) starts `onad` and shows its
   page in a WebView. It's the same inbox page as on the Umbrel
-  (`packages/ona-relay/web`), plus a Settings page (`go/setup.html`).
+  (`packages/ona-relay/web`), plus a Settings page (`packages/ona-app/setup.html`).
   - `onad` serves on `127.0.0.1`, on a port it picks, and only to whoever has
     the token the app made for it.
   - The app sends its startup settings on `onad`'s standard input, and
@@ -118,15 +119,17 @@ adb shell cmd jobscheduler run -f io.github.galetaire.ona 1
 ## Files
 
 - `go/main.go`: startup, the loopback listener, and DNS from `dns.txt`.
-- `go/handshake.go`: `hns`, and `ona.Net` set to resolve Handshake names
-  and check their certificates against TLSA records from the chain.
-- `go/engine.go`: the inbox with your relay or public relays as its home, the
-  token, and the phone's own API (`/api/phone`). `go/engine_test.go` tests
-  it, public relays included, against relays it starts itself.
+- `packages/ona-app`, the engine shared with the Windows app:
+  - `app.go`: what an app gives it (`onaapp.Config`).
+  - `handshake.go`: `hns`, and `ona.Net` set to resolve Handshake names
+    and check their certificates against TLSA records from the chain.
+  - `engine.go`: the inbox with your relay or public relays as its home, the
+    token, and the phone's own API (`/api/phone`). `engine_test.go` tests
+    it, public relays included, against relays it starts itself.
+  - `nip55.go`: a signer app such as Amber, asked through the app.
+  - `nsec.go`: your secret key, sealed under the cache key, and which way
+    of signing is used.
 - `packages/ona-relay/ona/publichome.go`: public relays as the inbox's home, shared with the Umbrel.
-- `go/nip55.go`: a signer app such as Amber, asked through the app.
-- `go/nsec.go`: your secret key, sealed on the phone, and which way of
-  signing is used.
 - `app/src/main/java/io/github/galetaire/ona/`: `MainActivity.kt` (the
   screen), `Engine.kt` (running `onad`), `Keys.kt` (the cache key),
   `CheckJob.kt` (the 15-minute check), `SignerApp.kt` (Amber) and `Npub.kt`.

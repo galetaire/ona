@@ -1,4 +1,4 @@
-package main
+package onaapp
 
 // Your secret key (nsec) on this phone, a third way to sign beside Clau and
 // a signer app. It's the simplest, and the riskiest: the key lives in Ona.
@@ -145,7 +145,7 @@ func newKeys() (nsec, npub string, err error) {
 
 // shownKey: your secret key, as an nsec, so you can keep a copy. Only when
 // Ona signs with a key kept on this phone.
-func (e *engine) shownKey() (string, error) {
+func (e *Engine) shownKey() (string, error) {
 	if _, ok := e.current().Signer().(*keySigner); !ok {
 		return "", errors.New("Ona doesn't keep a secret key on this phone")
 	}
@@ -166,7 +166,7 @@ func forgetKey(dataDir string) error {
 
 // savedSigner: the way of signing chosen last, among your key, a signer
 // app and Clau (each choice forgets the others, so normally one is left).
-func (e *engine) savedSigner() ona.Signer {
+func (e *Engine) savedSigner() ona.Signer {
 	changed := func(name string) time.Time {
 		info, err := os.Stat(filepath.Join(e.dataDir, name))
 		if err != nil {
@@ -198,7 +198,7 @@ func (e *engine) savedSigner() ona.Signer {
 
 // useKey signs with your secret key from now on, instead of Clau or a
 // signer app, and keeps it on this phone.
-func (e *engine) useKey(value string) error {
+func (e *Engine) useKey(value string) error {
 	e.mu.Lock()
 	testKey := e.testKey
 	e.mu.Unlock()
@@ -229,7 +229,7 @@ func (e *engine) useKey(value string) error {
 }
 
 // forgetOthers: Clau was chosen, so the key and the signer app are forgotten.
-func (e *engine) forgetOthers() error {
+func (e *Engine) forgetOthers() error {
 	if err := forgetKey(e.dataDir); err != nil {
 		return err
 	}

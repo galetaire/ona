@@ -1,6 +1,6 @@
-package main
+package onaapp
 
-// Handshake on the phone, by ShakePortal's engine: _nostr records proven
+// Handshake on the device, by ShakePortal's engine: _nostr records proven
 // from the chain, and Handshake hosts (wss://ona.<name>, file servers)
 // reached at addresses from their nameservers with certificates matched to
 // TLSA records proven from the on-chain DS. ICANN names go to the system.
@@ -55,9 +55,9 @@ func readTLDs(file string) (map[string]bool, error) {
 // it's waiting for Handshake (nil in tests: no wait).
 var handshakeSynced func() bool
 
-// startHandshake starts the engine and points ona.Net at it; it returns the
+// StartHandshake starts the engine and points ona.Net at it; it returns the
 // _nostr lookup.
-func startHandshake(ctx context.Context, dir, tldFile string) (ona.LookupTXT, error) {
+func StartHandshake(ctx context.Context, dir, tldFile string) (ona.LookupTXT, error) {
 	tlds, err := readTLDs(tldFile)
 	if err != nil {
 		return nil, err
