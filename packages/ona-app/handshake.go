@@ -66,6 +66,14 @@ var handshakeSynced func() bool
 // StartHandshake), for Settings
 var handshakeTip func() (height int, synced bool)
 
+// NetworkResolvers, when set before StartHandshake, lists the network's DNS
+// resolvers ("ip" or "ip:port"), asked to carry a signed Handshake name's
+// records when its own nameservers don't answer: a network that lets devices
+// reach only its resolver (Dit, say) drops the queries to them. The answers
+// are still proven from the chain. Called for each lookup, so it can follow
+// network changes.
+var NetworkResolvers func() []string
+
 // StartHandshake starts the engine and points ona.Net at it; it returns the
 // _nostr lookup.
 func StartHandshake(ctx context.Context, dir, tldFile string) (ona.LookupTXT, error) {
@@ -88,7 +96,8 @@ func StartHandshakeTLDs(ctx context.Context, dir string, list []byte) (ona.Looku
 
 func startHandshake(ctx context.Context, dir string, tlds map[string]bool) (ona.LookupTXT, error) {
 	isICANN := func(name string) bool { return tlds[hns.TopLevel(name)] }
-	r, err := hns.New(hns.Config{DataDir: dir, IsICANN: isICANN, TrustSaved: true,
+	resolvers := NetworkResolvers
+	r, err := hns.New(hns.Config{DataDir: dir, IsICANN: isICANN, TrustSaved: true, Resolvers: resolvers,
 		Logf: func(f string, a ...any) { log.Printf("hns: "+f, a...) }})
 	if err != nil {
 		return nil, err

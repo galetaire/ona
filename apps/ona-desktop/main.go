@@ -143,6 +143,7 @@ func main() {
 		defer stop()
 		hdir := filepath.Join(*dataDir, "hns")
 		os.MkdirAll(hdir, 0o700)
+		onaapp.NetworkResolvers = networkResolvers
 		if cfg.Lookup, err = onaapp.StartHandshakeTLDs(ctx, hdir, icannTLDs); err != nil {
 			fail(err)
 		}

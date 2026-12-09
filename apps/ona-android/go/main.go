@@ -52,6 +52,13 @@ func main() {
 	flag.Parse()
 	if *dnsFile != "" {
 		useDNSFile(*dnsFile)
+		// The same servers carry a Handshake name's records when its own
+		// nameservers can't be reached (a Wi-Fi that only lets devices reach
+		// its own resolver, such as Dit)
+		onaapp.NetworkResolvers = func() []string {
+			data, _ := os.ReadFile(*dnsFile)
+			return parseServers(string(data))
+		}
 	}
 
 	in := bufio.NewReader(os.Stdin)

@@ -38,7 +38,7 @@ require (
 	github.com/fasthttp/websocket v1.5.12 // indirect
 	github.com/fiatjaf/eventstore v0.16.2 // indirect
 	github.com/fiatjaf/khatru v0.19.1 // indirect
-	github.com/galetaire/ShakePortal/go v0.0.0-20261209192658-dffdbe059549 // indirect
+	github.com/galetaire/ShakePortal/go v0.0.0-20261209202105-f8c6495acb78 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/josharian/intern v1.0.0 // indirect

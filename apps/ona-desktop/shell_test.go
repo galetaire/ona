@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -437,5 +438,22 @@ func TestLaunchArgs(t *testing.T) {
 	got := strings.Join(launchArgs([]string{"-Embedding", "-tray", "-data", `C:\x`, "/ToastActivated"}), " ")
 	if got != `-tray -data C:\x` {
 		t.Errorf("launchArgs: %q", got)
+	}
+}
+
+// This computer's DNS servers, as the Handshake engine's fallback sees them
+func TestNetworkResolvers(t *testing.T) {
+	got := readResolvers()
+	t.Logf("network resolvers: %v", got)
+	for _, s := range got {
+		host, port, err := net.SplitHostPort(s)
+		if err != nil || port != "53" || !usableResolver(net.ParseIP(host)) {
+			t.Errorf("%q isn't a usable resolver address", s)
+		}
+	}
+	for ip, want := range map[string]bool{"192.168.1.27": true, "127.0.0.1": false, "fe80::1": false, "fec0:0:0:ffff::1": false, "2001:db8::53": true} {
+		if usableResolver(net.ParseIP(ip)) != want {
+			t.Errorf("usableResolver(%s) != %v", ip, want)
+		}
 	}
 }
