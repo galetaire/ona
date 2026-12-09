@@ -37,7 +37,7 @@ What the spike also showed:
 |---|---|---|---|
 | Inbox: NIP-17, folders, drafts, files, sync | `package ona` | same | same |
 | Inbox page | `web/inbox.html` | same, `data-app="android"` | same, `data-app="desktop"`, Umbrel's desktop layout |
-| Settings page | `admin.html` (tabs) | `packages/ona-app/setup.html` | **new**, `admin.html`'s tabs with the phone's sections (below) |
+| Settings page | `web/settings.html` (tabs) | the same file, one page | the same file: the Umbrel's tabs with the phone's sections (below) |
 | Handshake names | Dit (trusted resolver) | ShakePortal's `hns`, proven from the chain | same as Android |
 | Relays' and files' certificates | DANE through Dit | DANE through `hns` | same as Android |
 | Home (where your mail is kept) | this relay, or public relays | your relay over the network (`RelayHome`), or public relays (`PublicHome`) | same as Android |
@@ -118,7 +118,7 @@ What the plan was:
 ## The look: following the Umbrel
 
 - **The inbox** is `web/inbox.html` with `data-app="desktop"`. At desktop width the page already is the Umbrel's layout: folders on the left, rows across the page, a conversation opened across it. The phone-only parts (the menu button, Write at the bottom right) stay off, as they are on the Umbrel. The desktop flavour only changes what the page offers about signing (Clau or your nsec, no Amber) and links to its own Settings.
-- **Settings** follows the Umbrel's `admin.html`: the flat menu with *Back to inbox*, then tabs.
+- **Settings** follows the Umbrel's: the flat menu with *Back to inbox*, then tabs. Since phase 3 the Umbrel, the phone and the desktop share one page, `packages/ona-relay/web/settings.html`: every section is tagged with the flavours that show it (`data-only="umbrel"`, `"android desktop"`…), the Umbrel and the desktop show tabs, and the phone shows every section, one under the other.
 
   | Tab | From the Umbrel | From the phone |
   |---|---|---|
@@ -128,7 +128,7 @@ What the plan was:
   | Health check | same | the phone's check (`CheckPhone`) |
   | Handshake | | sync state, peers, the checkpoint |
 
-  Best done by making one settings page with flavours (`umbrel`, `android`, `desktop`) out of `admin.html` and `setup.html`, so the three stop drifting apart. That's worth doing on its own, before the Windows work.
+  What the desktop has now (phase 3): Settings (your name, your public key, signing with Clau or your secret key), Signature and Picture, Relay (where your mail is kept, your relay, public relays) and Health check (the address check, Handshake). Still to come: Show your secret key behind Windows Hello, and the Handshake sync state.
 - **Windows touches:** the window's title bar follows the light or dark theme; the window remembers its size; `Ctrl+N`, `Ctrl+Enter` and the page's existing shortcuts work as they do in the browser.
 
 ## Keys and secrets on Windows
@@ -174,7 +174,7 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
 
 1. **Spike: done (9 December 2026),** see the results at the top.
 2. **The shared engine: done (9 December 2026),** see *The engine, shared*. It ships with the next Android release, unchanged for its users.
-3. **One settings page with flavours.** `admin.html` and `setup.html` joined, the Umbrel's tabs for all three. Done when the Umbrel and the phone look as they do now, from the one file.
+3. **One settings page: done (9 December 2026).** `admin.html` and the phone's `setup.html` are one file, `web/settings.html`, with three flavours. Checked element by element against the old pages: the Umbrel's five tabs (light, dark, narrow) and the phone's page (light, dark) are the same, apart from "phone" now being a word the desktop changes to "computer". Its buttons were tried on a stand-in server, the phone's page on the emulator, and the desktop's in the spike's window with the real engine (the address check included).
 4. **The Windows MVP.** The window, the inbox, Settings (Relay, Signing in with Clau or nsec, Health check, Handshake), DPAPI, Show your secret key behind Windows Hello. Done when you use it for a week instead of the Umbrel's page.
 5. **The desktop around it.** Tray, notifications, start with Windows, one copy, links and files. Done when mail arrives as a toast with the window closed.
 6. **Release.** Installer, signing, update check, CI, the first release on GitHub, then winget. Done when a clean Windows 11 installs it from the release without warnings you can't explain.
@@ -197,4 +197,3 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
 - **Signing:** the Store, a Certum certificate, or unsigned for the first beta?
 - **Closing the window:** keep running in the tray (mail arrives at once), or quit (mail is read on the next start)?
 - **Windows on ARM** (Surface and other Snapdragon laptops): in the first release, or later?
-- **The settings page:** join the Umbrel's and the phone's into one first (phase 3), or build the desktop one from `admin.html` and join them later?

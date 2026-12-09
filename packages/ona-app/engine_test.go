@@ -109,7 +109,8 @@ func TestEngine(t *testing.T) {
 	if code, body, _ := call("GET", "/", "", "Cookie", strings.Split(cookie, ";")[0]); code != 200 || !strings.Contains(body, "<title>Ona</title>") {
 		t.Errorf("the page with the cookie: %d", code)
 	}
-	if code, body, _ := call("GET", "/setup", "", auth...); code != 200 || !strings.Contains(body, "Your relay") || !strings.Contains(body, "Your name") {
+	// The shared settings page, marked as the phone's
+	if code, body, _ := call("GET", "/setup", "", auth...); code != 200 || !strings.Contains(body, "Your relay") || !strings.Contains(body, "Your name") || !strings.Contains(body, `<html lang="en" data-app="android">`) {
 		t.Errorf("settings: %d", code)
 	}
 	if code, _, _ := call("GET", "/api/phone", "", "X-Ona-Token", token); code != http.StatusForbidden {
@@ -400,5 +401,27 @@ func TestPublicHome(t *testing.T) {
 	}
 	if a.settings.Relay != r1 || a.settings.UsePublic {
 		t.Errorf("back to a relay: %+v", a.settings)
+	}
+}
+
+// An app's pages say which app they're in; the Windows app's are the desktop's.
+func TestAppPages(t *testing.T) {
+	lookup := func(context.Context, string) (ona.TXTAnswer, error) { return ona.TXTAnswer{}, nil }
+	e, err := New(Config{DataDir: t.TempDir(), Lookup: lookup, CacheKey: make([]byte, 32), Token: token, App: "desktop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.Close)
+	for _, path := range []string{"/", "/setup"} {
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("X-Ona-Token", token)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if body := rec.Body.String(); rec.Code != 200 || !strings.Contains(body, `<html lang="en" data-app="desktop">`) {
+			t.Errorf("GET %s: %d, not the desktop's page", path, rec.Code)
+		}
+	}
+	if _, err := New(Config{DataDir: t.TempDir(), Lookup: lookup, CacheKey: make([]byte, 16), Token: token}); err == nil {
+		t.Error("a short cache key was taken")
 	}
 }

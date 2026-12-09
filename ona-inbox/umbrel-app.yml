@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.52"
+version: "0.2.53"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,9 +33,8 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Sign in with your secret key (nsec) as well as Clau: Ona keeps it on this
-  Umbrel, readable only by Ona. Settings shows how Ona signs and can sign
-  out, which forgets the key.
+  The Settings page is now shared with Ona's apps, ahead of a Windows app.
+  It looks and works as before.
 
 dependencies: []
 path: ""

@@ -17,7 +17,8 @@ The plan and its reasons are in [docs/ona-android.md](../../docs/ona-android.md)
   the native libraries, the one place an app may run its own programs from.
 - **The app** (`app/`, Kotlin, no libraries) starts `onad` and shows its
   page in a WebView. It's the same inbox page as on the Umbrel
-  (`packages/ona-relay/web`), plus a Settings page (`packages/ona-app/setup.html`).
+  (`packages/ona-relay/web`), plus the Settings page (`packages/ona-relay/web/settings.html`, the
+  Umbrel's too, shown as the phone's).
   - `onad` serves on `127.0.0.1`, on a port it picks, and only to whoever has
     the token the app made for it.
   - The app sends its startup settings on `onad`'s standard input, and

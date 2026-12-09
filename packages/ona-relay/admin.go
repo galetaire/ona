@@ -25,8 +25,8 @@ import (
 	"github.com/galetaire/ona/packages/ona-relay/web"
 )
 
-//go:embed admin.html
-var adminPage []byte
+// The settings page, shared with the apps; without data-app it's the Umbrel's
+var adminPage = web.Settings
 
 // The inbox page and the logo (web/)
 var inboxPage, logo = web.Inbox, web.Logo

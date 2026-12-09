@@ -463,11 +463,13 @@ Four packages:
 - **The program** (package `main`).
   - `main.go`: storage, wiring and the two listeners.
   - `settings.go`: `settings.json` and parsing owner keys.
-  - `admin.go` and `admin.html`: the setup page behind the Umbrel login,
+  - `admin.go`: the setup page behind the Umbrel login (`web/settings.html`),
     which also serves the inbox page.
   - `source.go`: who may reach those pages.
-- **`web/`, the inbox page** (package `web`): `inbox.html` and the logo,
-  shared by the Umbrel and the Android app.
+- **`web/`, the pages** (package `web`): `inbox.html`, `settings.html` and the
+  logo, shared by the Umbrel and the apps (`packages/ona-app`). An app marks
+  a page as its own with `data-app` (`android`, `desktop`); `settings.html`
+  holds every flavour's sections, each tagged with `data-only`.
 
 `third_party/khatru` is khatru v0.19.1 with one fix: broadcasting an event
 no longer races with a client closing a subscription. Its README says what

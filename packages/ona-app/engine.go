@@ -1,10 +1,8 @@
 package onaapp
 
 import (
-	"bytes"
 	"context"
 	"crypto/subtle"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"log"
@@ -20,15 +18,6 @@ import (
 	"github.com/galetaire/ona/packages/ona-relay/ona"
 	"github.com/galetaire/ona/packages/ona-relay/web"
 )
-
-//go:embed setup.html
-var setupPage []byte
-
-// appPage: the inbox page, marked as app's ("android" offers a signer app
-// beside Clau, and a phone's layout on a narrow screen)
-func appPage(app string) []byte {
-	return bytes.Replace(web.Inbox, []byte(`<html lang="en">`), []byte(`<html lang="en" data-app="`+app+`">`), 1)
-}
 
 const cookieName = "ona"
 
@@ -77,12 +66,13 @@ type Engine struct {
 	testKey  ona.Signer
 	// The app, to ask a signer app such as Amber (nil: no app, as in tests)
 	bridge *AppBridge
-	// The inbox page, marked as the app's
-	page []byte
+	// The inbox and settings pages (web.Inbox, web.Settings), marked as the
+	// app's: "android" offers a signer app beside Clau, and a phone's layout
+	page, setupPage []byte
 }
 
 func newEngine(dataDir string, lookup ona.LookupTXT, cacheKey []byte, token string, bridge *AppBridge) (*Engine, error) {
-	e := &Engine{dataDir: dataDir, lookup: lookup, cacheKey: cacheKey, token: token, isOnaRelay: ona.IsOnaRelay, bridge: bridge, page: appPage("android")}
+	e := &Engine{dataDir: dataDir, lookup: lookup, cacheKey: cacheKey, token: token, isOnaRelay: ona.IsOnaRelay, bridge: bridge, page: web.ForApp(web.Inbox, "android"), setupPage: web.ForApp(web.Settings, "android")}
 	data, err := os.ReadFile(e.settingsPath())
 	if err == nil {
 		if err := json.Unmarshal(data, &e.settings); err != nil {
@@ -335,7 +325,7 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/setup" && r.Method == http.MethodGet:
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Cache-Control", "no-store")
-		w.Write(setupPage)
+		w.Write(e.setupPage)
 	case (path == "/ona.svg" || path == "/favicon.ico") && r.Method == http.MethodGet:
 		h.Set("Content-Type", "image/svg+xml")
 		w.Write(web.Logo)
@@ -449,7 +439,7 @@ func (e *Engine) status() phoneStatus {
 		DefaultPublic: len(e.settings.PublicRelays) == 0 && len(e.settings.FileServers) == 0, Connected: s.Connected, Signer: signer, TestKey: s.TestKey, PubKey: s.PubKey, Npub: s.Npub, Address: s.Address}
 }
 
-// servePhone: the phone's own settings (setup.html).
+// servePhone: the app's own settings (web/settings.html).
 func (e *Engine) servePhone(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-Ona") != "1" {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Missing X-Ona header."})

@@ -11,6 +11,7 @@ import (
 	"errors"
 
 	"github.com/galetaire/ona/packages/ona-relay/ona"
+	"github.com/galetaire/ona/packages/ona-relay/web"
 )
 
 // Config is what an app gives the engine.
@@ -50,7 +51,7 @@ func New(c Config) (*Engine, error) {
 		e.nativeToken = c.NativeToken
 	}
 	if c.App != "" {
-		e.page = appPage(c.App)
+		e.page, e.setupPage = web.ForApp(web.Inbox, c.App), web.ForApp(web.Settings, c.App)
 	}
 	return e, nil
 }
