@@ -277,7 +277,7 @@ func TestAdminPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.admin.inbox = in
-	for path, want := range map[string]string{"/": "Connect Clau", "/setup": "Owner keys"} {
+	for path, want := range map[string]string{"/": "Welcome to Ona", "/setup": "Owner keys"} {
 		code, body := f.page(path)
 		if code != http.StatusOK || !strings.Contains(body, want) {
 			t.Errorf("GET %s: %d, want a page with %q", path, code, want)

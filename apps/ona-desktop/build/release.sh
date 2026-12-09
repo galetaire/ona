@@ -1,7 +1,8 @@
 #!/bin/sh
-# Builds Ona for Windows' release into dist/: Ona.exe, its installer and
-# SHA256SUMS. Runs on Linux (the release job, or Docker here) with Go and
-# NSIS (makensis); Ona needs no C compiler, so Go cross-builds it.
+# Builds Ona for Windows' release into dist/: its installer, the program
+# alone (Ona-X.Y.Z-standalone.exe) and SHA256SUMS. Runs on Linux (the
+# release job, or Docker here) with Go and NSIS (makensis); Ona needs no C
+# compiler, so Go cross-builds it.
 #
 #   cd apps/ona-desktop && sh build/release.sh
 set -eu
@@ -21,7 +22,9 @@ rm -f rsrc_windows_amd64.syso
 # NSIS reads paths from the script's folder: the full path
 makensis -V2 -DVERSION="$VERSION" -DDIST="$(pwd)/dist" build/installer.nsi
 rm dist/ona.ico
+# The program alone, beside the installer, for those who'd rather not install
+mv dist/Ona.exe "dist/Ona-$VERSION-standalone.exe"
 
 cd dist
-sha256sum "Ona-$VERSION-setup.exe" Ona.exe > SHA256SUMS
+sha256sum "Ona-$VERSION-setup.exe" "Ona-$VERSION-standalone.exe" > SHA256SUMS
 cat SHA256SUMS

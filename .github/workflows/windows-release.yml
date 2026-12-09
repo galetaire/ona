@@ -82,4 +82,4 @@ jobs:
           sed "s/VERSION/$VERSION/g" apps/ona-desktop/build/release-notes.md > notes.md
           printf '\n**SHA-256:**\n```\n%s\n```\n' "$(cat dist/SHA256SUMS)" >> notes.md
           gh release create "$TAG" --draft --title "Ona for Windows $VERSION" --notes-file notes.md \
-            "dist/Ona-$VERSION-setup.exe" dist/Ona.exe dist/SHA256SUMS dist/ona-windows.json dist/ona-windows.json.sig
+            "dist/Ona-$VERSION-setup.exe" "dist/Ona-$VERSION-standalone.exe" dist/SHA256SUMS dist/ona-windows.json dist/ona-windows.json.sig

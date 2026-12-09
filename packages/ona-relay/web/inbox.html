@@ -4135,31 +4135,36 @@ function renderWelcome() {
   if (built === key) return;
   const draft = $('link')?.value || '';
   built = key;
-  $('root').innerHTML = `<div class="welcome"><div class="card">
-    <img src="ona.svg" alt="">
-    <h1>${again ? 'Connect Clau again' : 'Connect Clau'}</h1>
-    ${again ? `<p>Clau no longer knows Ona: its key was entered again, or Ona was removed from its apps. Your mail is safe on your relay. Connect them again with a new link, for the same key:</p>`
-      : `<p>Ona reads and writes your mail with the key in Clau, which never leaves it. Connect them once:</p>`}
-    <ol>
+  // Most people come without a key: making one is first, then a key you
+  // have, then Amber (the phone), then Clau. Connecting Clau again, for
+  // someone who uses it, keeps Clau on top and making keys last.
+  const clauSteps = `<ol>
       <li>In Clau, open the <strong>Nostr</strong> page and make a <strong>bunker link</strong>. It asks for your passkey.</li>
       <li>Paste the link below. It works once, within 10 minutes.</li>
     </ol>
     <form id="connect"><input id="link" placeholder="bunker://…" autocomplete="off" spellcheck="false" aria-label="Bunker link" ${S.connecting ? 'disabled' : ''}>
-      <div class="row"><span class="result" id="connect-msg">${status}</span>${again ? `<button class="plain" id="reconnect-back" type="button">Back to your inbox</button>` : ''}<button class="act" ${S.connecting ? 'disabled' : ''}>Connect</button></div></form>
-    ${APPS ? `${ANDROID ? `<div class="other"><h2>Or Amber, on this phone</h2>
-      <p>A signer app such as Amber keeps your key on this phone instead. Ona asks it to approve; tell it to remember, and it answers without asking.</p>
-      <div class="row"><span class="result" id="amber-msg"></span><button class="plain" id="amber" type="button">Use Amber</button></div></div>` : ''}
-    <div class="other"><h2>Or your secret key</h2>
-      <p>Paste your nsec and Ona keeps it on this ${DEVICE}, encrypted with ${KEPT}. It's the simplest way, but anything that gets into Ona${DESKTOP ? ', or runs as you on this computer,' : ''} could use your key; ${ANDROID ? 'Clau or Amber keep' : 'Clau keeps'} it apart.</p>
-      <form id="key-form"><input id="nsec" type="password" placeholder="nsec1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Secret key (nsec)">
-        <div class="row"><span class="result" id="key-msg"></span><button class="plain" id="key-use">Use this key</button></div></form></div>
-    <div class="other"><h2>New to Nostr? Create your keys</h2>
+      <div class="row"><span class="result" id="connect-msg">${status}</span>${again ? `<button class="plain" id="reconnect-back" type="button">Back to your inbox</button>` : ''}<button class="${again ? 'act' : 'plain'}" ${S.connecting ? 'disabled' : ''}>Connect</button></div></form>`;
+  const create = APPS ? `<div class="other"><h2>New to Nostr? Create your keys</h2>
       <p>Ona makes a key pair on this ${DEVICE}: a public key (npub) that people write to, and a secret key (nsec) that signs as you. Nobody else gets a copy.</p>
-      <div class="row"><span class="result" id="new-msg"></span><button class="plain" id="new-key" type="button">Create your keys</button></div></div>`
-    : `<div class="other"><h2>Or your secret key</h2>
-      <p>Paste your nsec and Ona keeps it on this Umbrel, in its own data folder. It's the simplest way, but anyone who can read the Umbrel's disk or its backups could use your key; Clau keeps it apart. Signing out in Settings forgets it.</p>
+      <div class="row"><span class="result" id="new-msg"></span><button class="${again ? 'plain' : 'act'}" id="new-key" type="button">Create your keys</button></div></div>` : '';
+  const nsec = `<div class="other"><h2>Already have a key? Use your secret key</h2>
+      <p>${APPS ? `Paste your nsec and Ona keeps it on this ${DEVICE}, encrypted with ${KEPT}. It's the simplest way, but anything that gets into Ona${DESKTOP ? ', or runs as you on this computer,' : ''} could use your key; ${ANDROID ? 'Clau or Amber keep' : 'Clau keeps'} it apart.`
+        : `Paste your nsec and Ona keeps it on this Umbrel, in its own data folder. It's the simplest way, but anyone who can read the Umbrel's disk or its backups could use your key; Clau keeps it apart. Signing out in Settings forgets it.`}</p>
       <form id="key-form"><input id="nsec" type="password" placeholder="nsec1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Secret key (nsec)">
-        <div class="row"><span class="result" id="key-msg"></span><button class="plain" id="key-use">Use this key</button></div></form></div>`}
+        <div class="row"><span class="result" id="key-msg"></span><button class="${APPS || again ? 'plain' : 'act'}" id="key-use">Use this key</button></div></form></div>`;
+  const amber = ANDROID ? `<div class="other"><h2>Or Amber, on this phone</h2>
+      <p>A signer app such as Amber keeps your key on this phone instead. Ona asks it to approve; tell it to remember, and it answers without asking.</p>
+      <div class="row"><span class="result" id="amber-msg"></span><button class="plain" id="amber" type="button">Use Amber</button></div></div>` : '';
+  $('root').innerHTML = `<div class="welcome"><div class="card">
+    <img src="ona.svg" alt="">
+    ${again ? `<h1>Connect Clau again</h1>
+    <p>Clau no longer knows Ona: its key was entered again, or Ona was removed from its apps. Your mail is safe on your relay. Connect them again with a new link, for the same key:</p>
+    ${clauSteps}${amber}${nsec}${create}`
+    : `<h1>Welcome to Ona</h1>
+    <p>Ona needs a Nostr key to send and read your mail as you. Choose where it comes from.</p>
+    ${create}${nsec}${amber}<div class="other"><h2>Or keep your key in Clau</h2>
+      <p>Clau holds your key apart, and it never leaves it: Ona asks Clau to sign. Connect them once:</p>
+    ${clauSteps}</div>`}
   </div></div>`;
   $('link').value = draft;
   if (ANDROID) $('amber').onclick = async () => {

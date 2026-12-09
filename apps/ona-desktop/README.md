@@ -58,5 +58,5 @@ the WebView2 runtime, which Windows 11 has.
    once with Settings → Check now.
 
 To build the release yourself (Linux or Docker, with Go and `nsis`):
-`sh build/release.sh` writes `dist/` with the installer, `Ona.exe` and
-`SHA256SUMS`.
+`sh build/release.sh` writes `dist/` with the installer, the program alone
+(`Ona-X.Y.Z-standalone.exe`) and `SHA256SUMS`.
