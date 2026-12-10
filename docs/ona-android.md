@@ -269,6 +269,7 @@ Things that were difficulties in the earlier plan and no longer are:
      - **Sending** waits 3 seconds for a new lookup, then uses a record saved within the day: someone who changes their key could get mail under the old one for up to a day, while lookups fail. Your own name holds nothing up unless the last check settled that it isn't yours: whoever gets the mail checks it themselves. A new name is asked 3 times.
      - **ShakePortal's `hns`:** three peers at once, another every 0.7 s, sharing connections; the next nameserver after 1 s; saved proofs (`SaveProofs`, `proofs.json`), verified again when loaded, current while the chain's tree root is the same (about 6 hours), and usable up to 2 days when no peer answers.
      - Live on the PC: 20 starts, 60 lookups, none failed; the slowest 1.8 s on a first install (13.4 before) and 1.3 s after. Not tried on the phone yet.
+   - **Settings didn't open (app 0.1.48, Windows 0.1.7, Ona 0.2.55):** an unescaped apostrophe in a message new in app 0.1.47, Windows 0.1.6 and Ona 0.2.54 stopped the whole script of the shared Settings page, in all three. The pages' scripts are now read by Node in the tests (`TestScriptsParse`), in the Umbrel's and Windows' release jobs and in `build-go.sh`.
    - **Still to do:** the Zapstore listing (`zapstore.yaml`, the claim by hand), like ShakePortal's.
 5. **Files and sharing.** Attachments both ways, plus the share sheet.
 6. **Choices.** "Stay connected" notifications, Requests, People, search.

@@ -30,6 +30,10 @@ jobs:
         run: |
           go vet ./...
           go test -count=1 ./...
+      # The window's pages: their scripts must parse
+      - name: Test the pages
+        working-directory: packages/ona-relay
+        run: go test -count=1 ./web
 
   build:
     needs: test

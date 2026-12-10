@@ -546,7 +546,7 @@ function renderName(n) {
     const why = !n.address ? `Ona sends only from a Handshake name whose <code>_nostr</code> record has your key. Add yours ${where}.`
       : n.addressOk === true ? `Its <code>_nostr</code> record has your key, so Ona sends from it.${ANDROID ? ' To change it, type another name.' : ''}`
       : n.addressOk === false ? `${esc(n.addressReason || "Its record doesn't name your key.")} Ona won't send from it until that's fixed: fix the record, or change the name ${where}.`
-      : 'Ona is checking its record, and tries again by itself if the Handshake network can't be reached.';
+      : 'Ona is checking its record, and tries again by itself if the Handshake network can\'t be reached.';
     // The key it names, on the Umbrel (the apps show it under Your public key)
     const key = UMBREL ? `<p class="key">Key <span class="mono">${esc(n.npub)}</span></p>` : '';
     $('name-now').innerHTML = `<div class="name"><span class="addr">${esc(n.address || 'No name yet')}</span>${state ? `<span class="state ${state[0]}">${state[1]}</span>` : ''}</div>

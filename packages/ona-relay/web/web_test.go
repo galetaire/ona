@@ -2,8 +2,46 @@ package web
 
 import (
 	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"testing"
 )
+
+var inlineScript = regexp.MustCompile(`(?s)<script[^>]*>(.*?)</script>`)
+
+// Every script in the pages is JavaScript a browser can read: one that isn't
+// (a stray apostrophe in a message) stops the whole page. Node reads them, so
+// the test needs it: on GitHub it must be there, elsewhere it's skipped
+// without it, aloud.
+func TestScriptsParse(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("Node.js is needed to check the pages' scripts")
+		}
+		t.Skip("no Node.js here: the pages' scripts are NOT checked")
+	}
+	for name, page := range map[string][]byte{"inbox.html": Inbox, "settings.html": Settings} {
+		scripts := inlineScript.FindAllSubmatchIndex(page, -1)
+		if len(scripts) == 0 {
+			t.Errorf("%s: no scripts found", name)
+		}
+		for i, at := range scripts {
+			// Blank lines first, so the line node names is the page's
+			src := append(bytes.Repeat([]byte("\n"), bytes.Count(page[:at[2]], []byte("\n"))), page[at[2]:at[3]]...)
+			file := filepath.Join(t.TempDir(), fmt.Sprintf("%s.%d.js", name, i))
+			if err := os.WriteFile(file, src, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := exec.Command(node, "--check", file).CombinedOutput(); err != nil {
+				t.Errorf("%s, script %d: %v\n%s", name, i+1, err, out)
+			}
+		}
+	}
+}
 
 // The pages are the Umbrel's as they are, and an app's once marked.
 func TestForApp(t *testing.T) {

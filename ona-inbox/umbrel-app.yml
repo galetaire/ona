@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.54"
+version: "0.2.55"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,18 +33,8 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Connecting Clau no longer waits for minutes and fails: Ona asks it through
-  every relay of the link, not only the first one up.
-
-
-  Fewer errors about names. Ona remembers the names it has checked, so a
-  lookup that fails for a moment doesn't hold your mail up: yours is checked
-  again in the background, and someone checked in the last day can be written
-  to right away. If they've just changed their key and the new check fails,
-  that mail could go to their old key.
-
-
-  The welcome page now offers your secret key first, then Clau.
+  Settings opens again: in 0.2.54 the page and its tabs (Signature, Picture,
+  Relay, Health check) didn't load.
 
 dependencies: []
 path: ""
