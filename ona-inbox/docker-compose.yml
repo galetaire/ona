@@ -8,7 +8,7 @@ services:
       APP_PORT: 3000
 
   relay:
-    image: ghcr.io/galetaire/ona-relay:0.2.53
+    image: ghcr.io/galetaire/ona-relay:0.2.54
     # Changing the relay address on the setup page exits with code 3 to apply
     # it, and this policy starts the relay again
     restart: on-failure
@@ -30,5 +30,6 @@ services:
     volumes:
       # settings.json (owner keys, relay address, proof of work), events/ (the
       # stored messages, encrypted end to end), signer.json (Ona's session with
-      # Clau) and inbox.json (your address and the names you've confirmed)
+      # Clau), inbox.json (your address and the names you've confirmed) and
+      # names.json (the records of names Ona has checked)
       - ${APP_DATA_DIR}/data:/data
