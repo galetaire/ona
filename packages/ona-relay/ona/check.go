@@ -150,7 +150,7 @@ func (in *Inbox) check(ctx context.Context, phone string) (rep CheckReport) {
 		ownRelay(nil)
 		return rep
 	}
-	res := Resolve(ctx, in.lookup, address)
+	res := in.resolve(ctx, address)
 	switch {
 	case !res.OK:
 		add("fail", "Your address", fmt.Sprintf("%s: %s", address, res.Reason))

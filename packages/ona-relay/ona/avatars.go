@@ -110,10 +110,9 @@ func (in *Inbox) checkAvatars(ctx context.Context, signer Signer) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			defer cancel()
-			res := Resolve(ctx, in.lookup, name)
-			if transientLookup(res.Code) {
+			// A picture isn't worth holding the refresh up
+			res, ok := in.resolveWithin(ctx, name, quickWait)
+			if !ok {
 				return // tried again at the next refresh
 			}
 			in.mu.Lock()

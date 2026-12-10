@@ -41,6 +41,8 @@ const (
 	// Reading other relays signs in through Clau, so not on every look
 	remoteEvery = 5 * time.Minute
 	localEvery  = 10 * time.Second
+	// or after the first time one couldn't be read
+	remoteSoon = 20 * time.Second
 )
 
 type Message struct {
@@ -216,6 +218,8 @@ type Inbox struct {
 	lastRemote    time.Time
 	refreshDone   chan struct{}
 	checks        map[string]senderCheck // sender -> how their name was last checked (naming.go)
+	saved         map[string]savedName   // address -> its record, as last proven (savednames.go)
+	rechecking    bool                   // your own name is being looked up in the background
 }
 
 // NewInbox: the inbox kept in dataDir (inbox.json), resolving addresses
@@ -439,9 +443,9 @@ func (in *Inbox) SetAddress(ctx context.Context, address string) (Resolution, er
 	if signer == nil {
 		return Resolution{}, errors.New("connect Clau first")
 	}
-	res := Resolve(ctx, in.lookup, address)
+	res := in.resolvePatiently(ctx, address)
 	if !res.OK {
-		return res, errors.New(res.Reason)
+		return res, errors.New(lookupProblem(strings.TrimSpace(address), res))
 	}
 	if res.PubKey != signer.PublicKey() {
 		return res, fmt.Errorf("%s names the key %s, but Clau signs as %s. Use the address whose record has your key.", res.Address, shortKey(res.PubKey), shortKey(signer.PublicKey()))
@@ -486,9 +490,9 @@ func (in *Inbox) NameContact(ctx context.Context, pubkey, address string) (Resol
 		delete(in.state.Contacts, pubkey)
 		return Resolution{}, in.saveState()
 	}
-	res := Resolve(ctx, in.lookup, address)
+	res := in.resolvePatiently(ctx, address)
 	if !res.OK {
-		return res, errors.New(res.Reason)
+		return res, errors.New(lookupProblem(strings.TrimSpace(address), res))
 	}
 	if res.PubKey != pubkey {
 		return res, fmt.Errorf("%s names another key (%s), so this sender isn't %s.", res.Address, shortKey(res.PubKey), res.Address)
@@ -571,15 +575,11 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 	}
 	in.mu.Unlock()
 
-	// Your other inbox relays, from your record (validated again each time)
+	// Your other inbox relays, from your record
 	if remote {
 		var relays []string
 		if address != "" {
-			res := Resolve(ctx, in.lookup, address)
-			in.mu.Lock()
-			in.selfCheck = &res
-			in.notePicture(me, res)
-			in.mu.Unlock()
+			res := in.ownRecord(ctx, signer, address)
 			if res.OK && res.PubKey == me {
 				for _, r := range res.Inbox {
 					if !in.isOwnRelay(r) {
@@ -614,7 +614,11 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 		}
 		wg.Wait()
 		in.mu.Lock()
+		first := len(errs) > 0 && len(in.relayErrors) == 0
 		in.relayErrors, in.lastRemote = errs, time.Now()
+		if first { // perhaps the network is only coming up
+			in.lastRemote = in.lastRemote.Add(remoteSoon - remoteEvery)
+		}
 		in.mu.Unlock()
 	}
 
@@ -976,9 +980,9 @@ func (in *Inbox) findRecipient(ctx context.Context, target string) (recipient, e
 		}
 		target = name
 	}
-	res := Resolve(ctx, in.lookup, target)
+	res := in.resolveToWrite(ctx, target)
 	if !res.OK {
-		return recipient{}, fmt.Errorf("%s: %s", strings.TrimSpace(target), res.Reason)
+		return recipient{}, fmt.Errorf("%s: %s", strings.TrimSpace(target), lookupProblem(strings.TrimSpace(target), res))
 	}
 	if key != "" && res.PubKey != key {
 		return recipient{}, fmt.Errorf("%s now names another key (%s), not %s, so Ona won't write to it.", res.Address, shortKey(res.PubKey), shortKey(key))
@@ -1306,8 +1310,10 @@ func (in *Inbox) deliver(ctx context.Context, signer Signer, recipients []recipi
 	return result, nil
 }
 
-// ownName: your address, checked now (with DNSSEC): Ona sends only from a
-// name whose record has the key you sign with.
+// ownName: your address, checked now (with DNSSEC): Ona doesn't send from a
+// name whose record hasn't the key you sign with. When it can't be checked
+// quickly, that doesn't hold your mail up: whoever gets it checks your name
+// themselves (naming.go).
 func (in *Inbox) ownName(ctx context.Context, me string) (string, error) {
 	in.mu.Lock()
 	address := in.state.Address
@@ -1315,7 +1321,17 @@ func (in *Inbox) ownName(ctx context.Context, me string) (string, error) {
 	if address == "" {
 		return "", errNoName
 	}
-	res := Resolve(ctx, in.lookup, address)
+	res, ok := in.resolveWithin(ctx, address, quickWait)
+	if !ok {
+		in.mu.Lock()
+		last := in.selfCheck
+		in.mu.Unlock()
+		// Unless the last check settled that it isn't yours
+		if last == nil || (last.OK && last.PubKey == me) {
+			return address, nil
+		}
+		res = *last
+	}
 	in.mu.Lock()
 	if in.state.Address == address {
 		in.selfCheck = &res
@@ -1327,8 +1343,6 @@ func (in *Inbox) ownName(ctx context.Context, me string) (string, error) {
 		return res.Address, nil
 	case res.OK:
 		return "", fmt.Errorf("your address %s now names another key (%s), not the one you sign with, so Ona won't send from it", res.Address, shortKey(res.PubKey))
-	case transientLookup(res.Code):
-		return "", fmt.Errorf("couldn't check your address %s just now, and Ona sends only from a name it has checked: %s", address, res.Reason)
 	}
 	return "", fmt.Errorf("your address %s doesn't work now, so Ona won't send from it: %s", address, res.Reason)
 }

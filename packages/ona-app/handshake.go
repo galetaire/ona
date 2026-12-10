@@ -97,7 +97,7 @@ func StartHandshakeTLDs(ctx context.Context, dir string, list []byte) (ona.Looku
 func startHandshake(ctx context.Context, dir string, tlds map[string]bool) (ona.LookupTXT, error) {
 	isICANN := func(name string) bool { return tlds[hns.TopLevel(name)] }
 	resolvers := NetworkResolvers
-	r, err := hns.New(hns.Config{DataDir: dir, IsICANN: isICANN, TrustSaved: true, Resolvers: resolvers,
+	r, err := hns.New(hns.Config{DataDir: dir, IsICANN: isICANN, TrustSaved: true, SaveProofs: true, Resolvers: resolvers,
 		Logf: func(f string, a ...any) { log.Printf("hns: "+f, a...) }})
 	if err != nil {
 		return nil, err

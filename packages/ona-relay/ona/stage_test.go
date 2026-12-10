@@ -32,6 +32,10 @@ func TestRefreshStage(t *testing.T) {
 	var synced atomic.Bool
 	in.HandshakeSynced = synced.Load
 
+	// Its record isn't saved yet, as on a new device
+	in.mu.Lock()
+	in.saved = map[string]savedName{}
+	in.mu.Unlock()
 	holding.Store(true)
 	done := in.StartRefresh(true)
 	waitStage := func(want string) {

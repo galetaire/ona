@@ -186,8 +186,8 @@ func TestNaming(t *testing.T) {
 	if soon > namingSoon {
 		t.Errorf("alice is checked again in %v, want within %v", soon, namingSoon)
 	}
-	// And I can't send from a name Ona can't check
-	if _, err := in.Send(ctx, SendRequest{To: "alice@test", Text: "x"}); err == nil || !strings.Contains(err.Error(), "couldn't check your address") {
+	// And I can write to a name checked today (savednames_test.go)
+	if _, err := in.Send(ctx, SendRequest{To: "alice@test", Text: "x"}); err != nil {
 		t.Errorf("sending while the resolver was down: %v", err)
 	}
 	mu.Lock()

@@ -41,6 +41,8 @@ const (
 	namingRetry = 24 * time.Hour
 	// After a lookup that failed (no answer, or none validated)
 	namingSoon = 5 * time.Minute
+	// and after the first such, which often is the network just coming up
+	namingSooner = 20 * time.Second
 	// The most senders checked per refresh, so a flood of strangers can't
 	// turn into a flood of lookups
 	namingPerRefresh = 16
@@ -66,6 +68,8 @@ type senderCheck struct {
 	Next int64 `json:"next"` // when to check again
 	// Why they have no name ("" when they have one)
 	Why string `json:"why,omitempty"`
+	// The lookup failed, so it's tried again soon
+	Failed bool `json:"failed,omitempty"`
 	// The addresses their messages gave then: a new one is tried at once
 	Claims []string `json:"claims,omitempty"`
 }
@@ -93,9 +97,9 @@ func transientLookup(code string) bool {
 // the address as Ona writes it, or why not, and whether that's only a
 // lookup that failed.
 func (in *Inbox) checkName(ctx context.Context, pubkey, address string) (name, why string, transient bool) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, lookupFor)
 	defer cancel()
-	res := Resolve(ctx, in.lookup, address)
+	res := in.resolve(ctx, address)
 	in.noteLookup(pubkey, res)
 	switch {
 	case res.OK && res.PubKey == pubkey:
@@ -103,7 +107,7 @@ func (in *Inbox) checkName(ctx context.Context, pubkey, address string) (name, w
 	case res.OK:
 		return "", fmt.Sprintf("%s names another key (%s), not theirs.", res.Address, shortKey(res.PubKey)), false
 	case transientLookup(res.Code):
-		return "", fmt.Sprintf("Couldn't check %s just now: %s Ona tries again in a few minutes.", strings.TrimSpace(address), res.Reason), true
+		return "", lookupProblem(strings.TrimSpace(address), res) + " Ona tries again soon.", true
 	}
 	return "", res.Reason, false
 }
@@ -118,6 +122,7 @@ func (in *Inbox) checkSenders(ctx context.Context, signer Signer) {
 		newest int64
 		named  string   // their name now, to check again
 		claims []string // the addresses their messages give, the newest first
+		failed bool     // their last lookup failed
 	}
 	in.mu.Lock()
 	in.loadChecks()
@@ -145,6 +150,7 @@ func (in *Inbox) checkSenders(ctx context.Context, signer Signer) {
 		}
 		sort.Slice(s.claims, func(i, j int) bool { return claimAt[s.pubkey][s.claims[i]] > claimAt[s.pubkey][s.claims[j]] })
 		c := in.checks[s.pubkey]
+		s.failed = c.Failed
 		due := now.Unix() >= c.Next
 		if s.named == "" {
 			due = due || c.Why == "" // never checked, or their name was forgotten
@@ -185,7 +191,10 @@ func (in *Inbox) checkSenders(ctx context.Context, signer Signer) {
 			name, why, soon := in.findName(ctx, s.pubkey, s.named, s.claims)
 			c := senderCheck{At: now.Unix(), Next: now.Add(namingRetry).Unix(), Why: why, Claims: s.claims}
 			if soon {
-				c.Next = now.Add(namingSoon).Unix()
+				c.Failed, c.Next = true, time.Now().Add(namingSoon).Unix()
+				if !s.failed {
+					c.Next = time.Now().Add(namingSooner).Unix()
+				}
 			}
 			mu.Lock()
 			results[s.pubkey] = outcome{name, c}
