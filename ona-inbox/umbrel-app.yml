@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.56"
+version: "0.2.57"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,9 +33,8 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Aliases: give anyone in People a name of your own, such as "Marc Nadal" for
-  hi@marcnadal. Only you see it. Your devices share it, encrypted, and the
-  search and To find people by it.
+  The Inbox and your other mail lists show someone's alias instead of their
+  address. Open a message to see both.
 
 dependencies: []
 path: ""

@@ -193,8 +193,8 @@ Settings forgets both. Then:
   have an alias, a name of your own for them ("Marc Nadal" for
   `hi@marcnadal`) which only you see: click it in the list, or on their page,
   to change it. It's kept by their key and shared by your devices, encrypted
-  to you; People, the search and To find them by it. From
-  there you can write to them (if they have a name), find their
+  to you; People, the search and To find them by it. The mail lists show it
+  instead of their address, and a message shows both. From there you can write to them (if they have a name), find their
   conversations, accept, move back to Requests, block or unblock, check
   their address, or check their name again. The blocked stay folded away
   until you open them.
