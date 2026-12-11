@@ -6,7 +6,8 @@ package ona
 // yourself through the signer, so the Umbrel and your phone agree.
 //
 // The state is a set of entries ("m:<id>" is a message's marks, "c:<key>"
-// a contact, "a:" accepted, "b:" blocked, "f:" forgotten, "folder:" and
+// a contact, "alias:<key>" your alias for someone (aliases.go), "a:" accepted,
+// "b:" blocked, "f:" forgotten, "folder:" and
 // "box:" your folders in Archive, "bcc:" who you Bcc'd on a message,
 // "address" your address), each with
 // the time it last changed. Merging takes, entry by entry, the newer change,
@@ -32,6 +33,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nbd-wtf/go-nostr"
 )
@@ -106,7 +108,7 @@ type shardKnown struct {
 
 // flatten: the state as entries (key -> canonical JSON value).
 func flatten(s inboxState) map[string]string {
-	out := make(map[string]string, len(s.Marks)+len(s.Contacts)+len(s.Accepted)+len(s.Blocked)+len(s.Forgotten)+len(s.Extra)+2)
+	out := make(map[string]string, len(s.Marks)+len(s.Contacts)+len(s.Aliases)+len(s.Accepted)+len(s.Blocked)+len(s.Forgotten)+len(s.Extra)+2)
 	put := func(k string, v any) {
 		b, _ := json.Marshal(v)
 		out[k] = string(b)
@@ -120,6 +122,9 @@ func flatten(s inboxState) map[string]string {
 	}
 	for k, v := range s.Contacts {
 		put("c:"+k, v)
+	}
+	for k, v := range s.Aliases {
+		put("alias:"+k, v)
 	}
 	for k, v := range s.Accepted {
 		put("a:"+k, v)
@@ -158,7 +163,7 @@ func flatten(s inboxState) map[string]string {
 // unflatten: the state from entries. Entries this version doesn't know are
 // kept as they are, for the devices that do.
 func unflatten(flat map[string]string, changed map[string]int64) inboxState {
-	s := inboxState{Contacts: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{},
+	s := inboxState{Contacts: map[string]string{}, Aliases: map[string]string{}, Marks: map[string]Mark{}, Accepted: map[string]int64{},
 		Blocked: map[string]int64{}, Forgotten: map[string]int64{}, Folders: map[string]string{}, Bcc: map[string][]string{}, Changed: changed}
 	boxes := map[string]string{}
 	for k, v := range flat {
@@ -173,6 +178,11 @@ func unflatten(flat map[string]string, changed map[string]int64) inboxState {
 			var a string
 			if ok = hexKeyRE.MatchString(key) && json.Unmarshal([]byte(v), &a) == nil && a != ""; ok {
 				s.Contacts[key] = a
+			}
+		case "alias":
+			var a string
+			if ok = hexKeyRE.MatchString(key) && json.Unmarshal([]byte(v), &a) == nil && a != "" && utf8.RuneCountInString(a) <= maxAlias && cleanAlias(a) == a; ok {
+				s.Aliases[key] = a
 			}
 		case "folder":
 			var name string

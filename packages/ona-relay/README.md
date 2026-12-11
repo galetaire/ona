@@ -189,14 +189,18 @@ Settings forgets both. Then:
   The address check tells whether your picture loads.
 - **People.** Everyone Ona knows about, in one place: the people you know,
   those waiting in Requests, those without a confirmed name, and the ones
-  you blocked, with their names, keys and how their mail is treated. From
+  you blocked, with their names, keys and how their mail is treated. Each can
+  have an alias, a name of your own for them ("Marc Nadal" for
+  `hi@marcnadal`) which only you see: click it in the list, or on their page,
+  to change it. It's kept by their key and shared by your devices, encrypted
+  to you; People, the search and To find them by it. From
   there you can write to them (if they have a name), find their
   conversations, accept, move back to Requests, block or unblock, check
   their address, or check their name again. The blocked stay folded away
   until you open them.
 - **Forgetting someone.** "Forget", on their page in People, moves every
-  conversation they're in (group ones too) to Trash and forgets their name
-  and that you accepted them, on all your devices. Their mail from before
+  conversation they're in (group ones too) to Trash and forgets their name,
+  your alias for them and that you accepted them, on all your devices. Their mail from before
   then no longer counts for them, wherever it is, so if they write again
   they're a stranger, in Requests. Undo puts it all back. Someone blocked
   must be unblocked first, since forgetting them would forget the block.

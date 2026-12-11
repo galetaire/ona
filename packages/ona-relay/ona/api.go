@@ -87,6 +87,7 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 		Address   string `json:"address"`
 		PubKey    string `json:"pubkey"`
 		Signature string `json:"signature"`
+		Alias     string `json:"alias"`
 		SendRequest
 		MarkRequest
 		SendersRequest
@@ -140,6 +141,12 @@ func (in *Inbox) ServeAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, in.Status())
 	case "POST /api/inbox/contacts":
 		if _, err := in.NameContact(r.Context(), body.PubKey, body.Address); err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, http.StatusOK, in.Status())
+	case "PUT /api/inbox/alias":
+		if err := in.SetAlias(body.PubKey, body.Alias); err != nil {
 			fail(err)
 			return
 		}

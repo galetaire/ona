@@ -123,6 +123,8 @@ type inboxState struct {
 	Signature string `json:"signature,omitempty"`
 	// Public key (hex) -> the Handshake address it was confirmed for
 	Contacts map[string]string `json:"contacts"`
+	// Public key (hex) -> your alias for that person (aliases.go)
+	Aliases map[string]string `json:"aliases,omitempty"`
 	// Rumor id -> its marks
 	Marks map[string]Mark `json:"marks,omitempty"`
 	// Senders accepted out of Requests -> when
@@ -259,6 +261,11 @@ func NewInbox(dataDir string, lookup LookupTXT, home Home, ownURL string) (*Inbo
 	}
 	if in.state.Changed == nil {
 		in.state.Changed = map[string]int64{}
+	}
+	// Entries another device's newer Ona sent before this one knew them: it
+	// may know them now
+	if len(in.state.Extra) > 0 {
+		in.state = unflatten(flatten(in.state), in.state.Changed)
 	}
 	in.savedFlat = flatten(in.state)
 	return in, nil
@@ -772,6 +779,8 @@ type InboxStatus struct {
 	Failed      int               `json:"failed"`
 	RelayErrors map[string]string `json:"relayErrors"`
 	Contacts    map[string]string `json:"contacts"`
+	// Your aliases for people, by key (aliases.go)
+	Aliases map[string]string `json:"aliases"`
 	// Senders whose mail goes to the Inbox; the rest goes to Requests
 	Known map[string]bool `json:"known"`
 	// Blocked senders, whose mail goes to Trash
@@ -836,7 +845,7 @@ func (in *Inbox) Status() InboxStatus {
 	defer in.mu.Unlock()
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address, Signature: in.state.Signature,
 		Refreshing: in.refreshing, Stage: in.stage, Relays: in.relaysRead, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
-		Contacts: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Forgotten: map[string]int64{}, Folders: map[string]string{}, Unverified: map[string]string{}, Messages: []Message{}, Reactions: []Reaction{}, Avatars: map[string]string{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
+		Contacts: map[string]string{}, Aliases: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Forgotten: map[string]int64{}, Folders: map[string]string{}, Unverified: map[string]string{}, Messages: []Message{}, Reactions: []Reaction{}, Avatars: map[string]string{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}
@@ -868,6 +877,9 @@ func (in *Inbox) Status() InboxStatus {
 		}
 		for k, name := range in.state.Folders {
 			s.Folders[k] = name
+		}
+		for k, alias := range in.state.Aliases {
+			s.Aliases[k] = alias
 		}
 		s.Reactions = in.liveReactions(s.PubKey)
 		senders = in.pictureSenders(s.PubKey)

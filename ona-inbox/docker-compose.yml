@@ -8,7 +8,7 @@ services:
       APP_PORT: 3000
 
   relay:
-    image: ghcr.io/galetaire/ona-relay:0.2.55
+    image: ghcr.io/galetaire/ona-relay:0.2.56
     # Changing the relay address on the setup page exits with code 3 to apply
     # it, and this policy starts the relay again
     restart: on-failure

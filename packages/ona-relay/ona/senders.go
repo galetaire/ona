@@ -7,7 +7,8 @@ package ona
 // accepted, kept in inbox.json.
 //
 // Forgetting someone takes them out of People: their conversations go to
-// Trash, and Ona forgets their name and that you accepted them. Mail from
+// Trash, and Ona forgets their name, your alias for them and that you
+// accepted them. Mail from
 // before that moment no longer counts for them (you wrote to them, the name
 // it gives, whether it waits in Unverified), wherever it is; so if they
 // write again, they're a stranger, in Requests.
@@ -112,6 +113,7 @@ func (in *Inbox) Forget(keys, ids []string, on bool) error {
 	for _, k := range keys {
 		in.state.Forgotten[k] = now
 		delete(in.state.Contacts, k)
+		delete(in.state.Aliases, k)
 		delete(in.state.Accepted, k)
 		delete(in.checks, k)
 		if _, ok := in.avatars[k]; ok {
