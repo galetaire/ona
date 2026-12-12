@@ -95,6 +95,21 @@ tests the engine, and builds it for arm64 phones and x86_64 emulators into
 A release build is arm64 only and is signed with the key named in
 `keystore.properties`. That file and the keystore are never committed.
 
+## Publish on Zapstore
+
+[Zapstore](https://zapstore.dev/) lists the app from its `android-v` GitHub
+releases; `zapstore.yaml` holds the listing (text and `zapstore/icon.png`;
+the release notes come from the GitHub release). `scripts/zapstore.ps1`
+runs zsp, Zapstore's tool, in Docker; run it yourself in a terminal, from
+this folder, since it asks for your Nostr signer:
+
+- once, `.\scripts\zapstore.ps1`: the wizard, which proves the APK's signing
+  key belongs to your Nostr key (it asks for `/keys/ona-android-release.p12`
+  and its `storePassword`, from `ona-android-keystore.properties`);
+- `.\scripts\zapstore.ps1 check`: what Zapstore would publish;
+- after each Android release, `.\scripts\zapstore.ps1 publish`, then
+  Approve on http://localhost:17008/.
+
 ## Testing without Clau
 
 Debug builds only: a key in the app's files signs instead of Clau, the same

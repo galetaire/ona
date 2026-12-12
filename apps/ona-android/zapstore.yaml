@@ -1,0 +1,33 @@
+# Zapstore listing for Ona for Android. zsp reads this; run it with
+# scripts/zapstore.ps1 (see README.md, "Publish on Zapstore").
+
+# The signed APK is attached to each android-vX.Y.Z GitHub release (the
+# repository's windows-v releases are left out)
+repository: https://github.com/galetaire/ona
+release_filter: '^android-v[0-9]+\.[0-9]+\.[0-9]+$'
+match: 'Ona-.*-arm64-v8a\.apk$'
+
+name: Ona
+summary: Private mail between Handshake names, over Nostr
+description: |
+  Ona is private mail for **Handshake** names: write to `alice/` or
+  `shop.bob/` as you would to an email address, and only they can read it.
+
+  - Messages are Nostr private messages (NIP-17): end-to-end encrypted, and
+    sealed so relays see neither the sender nor the subject.
+  - Names are checked against the Handshake chain on your phone, so no
+    server tells Ona who a name belongs to.
+  - Sign with a remote signer (a `bunker://` link) or a signer app such as
+    Amber, so your key stays there; or let Ona keep it, sealed on the phone.
+  - Inbox, Archive and Trash, starred and pinned mail, attachments, aliases
+    for the people you write to, and a notification when new mail arrives,
+    checked every 15 minutes even with Ona closed.
+
+  Ona is also on Umbrel and Windows; all three share the same mailbox
+  through your own relay.
+website: https://github.com/galetaire/ona
+license: MIT
+tags: [nostr, handshake, mail, messaging, privacy]
+
+icon: ./zapstore/icon.png
+metadata_sources: [github]
