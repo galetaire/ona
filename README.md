@@ -5,8 +5,8 @@ Private mail between **Handshake** names, over **Nostr**. You write to
 only they can read it. There's no mail server, no port 25 and no provider
 holding your address: the name itself says where your mail goes.
 
-Ona runs on your **Umbrel** (with an inbox relay of its own), on **Windows**
-and on **Android**, and all three share one mailbox.
+Ona runs on your **Windows**, on **Android** and on **Umbrel** (with an inbox
+relay of its own), and all three share one mailbox.
 
 ## Why
 
@@ -42,8 +42,7 @@ flowchart LR
 
 1. **Look up the name.** The sender reads the `_nostr` TXT record of the
    address and checks it with DNSSEC. Ona's apps prove it from the Handshake
-   chain themselves; on the Umbrel, [Dit](https://github.com/galetaire/dit)
-   validates it.
+   chain themselves.
 2. **Send.** The message is a standard Nostr private message
    ([NIP-17](https://github.com/nostr-protocol/nips/blob/master/17.md)):
    encrypted (NIP-44), sealed, then wrapped in an envelope signed by a
@@ -79,9 +78,7 @@ SHA-256 to check first.
 
 ## Get an address
 
-An address is one TXT record on your Handshake name, in the `nostr1` format
-of Castell's
-[NOSTR-RECORD.md](https://github.com/galetaire/castell/blob/main/NOSTR-RECORD.md):
+An address is one TXT record on your Handshake name, in the `nostr1` format:
 
 | Address | Record name | Value |
 |---|---|---|
@@ -95,9 +92,7 @@ of Castell's
   Umbrel is off.
 - An optional `pic=` gives your picture.
 
-[Castell](https://github.com/galetaire/castell) serves and signs the record
-in your name's zone (its *Nostr identities* card writes it for you). A name
-without a nameserver can carry the record for `_@name` on the Handshake chain
+A name without a nameserver can carry the record for `_@name` on the Handshake chain
 instead. Ona's **Settings** checks the whole path a message takes to you and
 says what's missing.
 
