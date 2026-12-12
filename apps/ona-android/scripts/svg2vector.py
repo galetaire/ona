@@ -1,6 +1,7 @@
-# Ona's Android icons, as VectorDrawables, from SVG drawings. Today only the
-# notification icon is one; the launcher icon is a PNG (scripts/png2icons.py).
+# Ona's Android icons, as VectorDrawables, from the drawings in icons/:
 #
+#   python scripts/svg2vector.py foreground icons/launcher.svg app/src/main/res/drawable/ic_launcher_foreground.xml
+#   python scripts/svg2vector.py logo icons/launcher.svg app/src/main/res/drawable/ic_logo.xml
 #   python scripts/svg2vector.py notification icons/notification.svg app/src/main/res/drawable/ic_notification.xml
 #
 # foreground: the launcher icon's drawing without its rounded square (whose
