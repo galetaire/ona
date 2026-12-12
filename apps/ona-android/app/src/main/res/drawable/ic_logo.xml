@@ -23,45 +23,45 @@
         <path
             android:pathData="M3267.16 1529.65C3120.83 1665.49 3020.59 1631.09 3043.26 1452.82 3065.93 1274.55 3202.93 1019.92 3349.25 884.083 3495.58 748.246 3595.82 782.644 3573.15 960.913 3572.05 969.542 3570.67 978.432 3569.01 987.559"
             android:strokeColor="#203864"
-            android:strokeWidth="114.583"
+            android:strokeWidth="91.6667"
             android:strokeMiterLimit="8"
             android:strokeLineCap="round"
             android:fillType="evenOdd" />
         <path
             android:pathData="M2833.83 1744.81C2626.11 1616.27 2584.39 1256.13 2740.62 940.41 2896.86 624.689 3191.9 472.948 3399.61 601.487 3484.85 654.234 3545.78 749.428 3572.41 871.466"
             android:strokeColor="#203864"
-            android:strokeWidth="114.583"
+            android:strokeWidth="91.6667"
             android:strokeMiterLimit="8"
             android:strokeLineCap="round"
             android:fillType="evenOdd" />
         <path
-            android:pathData="M2624.5 1090.5 L3756.5 1090.5 L3756.5 1764.5 L2624.5 1764.5 Z"
+            android:pathData="M2624.0 1090.0 L3756.0 1090.0 L3756.0 1764.0 L2624.0 1764.0 Z"
             android:fillColor="#FFFFFF"
             android:strokeColor="#203864"
-            android:strokeWidth="68.75"
+            android:strokeWidth="91.6667"
             android:strokeMiterLimit="8" />
         <path
-            android:pathData="M2652.5 1115.5 3232.69 1506.31"
+            android:pathData="M2652 1115 3223.65 1504.76"
+            android:strokeColor="#203864"
+            android:strokeWidth="91.6667"
+            android:strokeMiterLimit="8"
+            android:fillType="evenOdd" />
+        <path
+            android:pathData="M3746.65 1113.00 L3175.00 1502.76"
+            android:strokeColor="#203864"
+            android:strokeWidth="91.6667"
+            android:strokeMiterLimit="8"
+            android:fillType="evenOdd" />
+        <path
+            android:pathData="M2652.50 1754.58 L3066.53 1431.50"
             android:strokeColor="#203864"
             android:strokeWidth="68.75"
             android:strokeMiterLimit="8"
             android:fillType="evenOdd" />
         <path
-            android:pathData="M3728.76 1115.50 L3190.51 1506.31"
+            android:pathData="M3328.5 1417.5 3746.72 1755.41"
             android:strokeColor="#203864"
             android:strokeWidth="68.75"
-            android:strokeMiterLimit="8"
-            android:fillType="evenOdd" />
-        <path
-            android:pathData="M2652.00 1740.09 L3130.24 1443.00"
-            android:strokeColor="#203864"
-            android:strokeWidth="45.8333"
-            android:strokeMiterLimit="8"
-            android:fillType="evenOdd" />
-        <path
-            android:pathData="M3292 1443 3746.46 1752.01"
-            android:strokeColor="#203864"
-            android:strokeWidth="45.8333"
             android:strokeMiterLimit="8"
             android:fillType="evenOdd" />
     </group>
