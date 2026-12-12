@@ -79,7 +79,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(navy)
-            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_launcher_foreground) },
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_logo) },
                 LinearLayout.LayoutParams(dp(160), dp(160)))
             coverText = TextView(this@MainActivity).apply {
                 setTextColor(Color.parseColor("#E8EEF8"))

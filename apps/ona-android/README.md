@@ -134,4 +134,8 @@ adb shell cmd jobscheduler run -f io.github.galetaire.ona 1
 - `app/src/main/java/io/github/galetaire/ona/`: `MainActivity.kt` (the
   screen), `Engine.kt` (running `onad`), `Keys.kt` (the cache key),
   `CheckJob.kt` (the 15-minute check), `SignerApp.kt` (Amber) and `Npub.kt`.
-- `scripts/svg2vector.py` makes the launcher icon from Ona's logo.
+- `icons/`: the drawings of the launcher icon (`launcher.svg`) and the
+  notification icon (`notification.svg`). `scripts/svg2vector.py` makes the
+  app's icons from them: the launcher icon's drawing, the whole logo for the
+  screen while Ona starts, and the notification icon (its comments give the
+  commands).

@@ -21,7 +21,7 @@ and its phases are in `docs/ona-desktop.md`.
 | `version.go` | Ona for Windows' version, read by the build |
 | `internal/release` | The release manifest, its Ed25519 signature and Ona's public key |
 | `build/` | The release: the `.exe`'s resources (`syso`), the installer (`installer.nsi`), `release.sh`, the manifest's signing (`manifest`), the key maker (`updatekey`), the release notes |
-| `icons/` | Ona's wave for the window, the tray and notifications, drawn from `ona.svg` |
+| `icons/` | Ona's icon: the drawing (`icon.svg`), and the PNGs `build/icons.py` makes from it: `icon256.png` for the window, notifications, the `.exe` and the installer, `icon32.png` for the tray |
 | `world.go` | `-offline`: a relay on 127.0.0.1 and two made-up names, `me` and `pal`, to try it without the real network |
 | `icann-tlds.txt` | IANA's TLD list, built in (the same as the Android app's) |
 
