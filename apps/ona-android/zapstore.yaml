@@ -10,8 +10,9 @@ match: 'Ona-.*-arm64-v8a\.apk$'
 name: Ona
 summary: Private mail between Handshake names, over Nostr
 description: |
-  Ona is private mail for **Handshake** names: write to `alice/` or
-  `shop.bob/` as you would to an email address, and only they can read it.
+  Ona is private mail for **Handshake** names: write to `hola@galetaire`,
+  or just `galetaire`, as you would to an email address, and only they can
+  read it.
 
   - Messages are Nostr private messages (NIP-17): end-to-end encrypted, and
     sealed so relays see neither the sender nor the subject.
