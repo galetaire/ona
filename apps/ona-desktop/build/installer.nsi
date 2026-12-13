@@ -115,6 +115,11 @@ Section "Ona"
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" 21000
+
+  ; Windows keeps the shortcut's icon cached (the taskbar button shows it),
+  ; so a new icon in Ona.exe wouldn't show until that cache was rebuilt:
+  ; SHCNE_ASSOCCHANGED (0x08000000) with SHCNF_FLUSH (0x1000) asks for it now
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'
 SectionEnd
 
 Section "Uninstall"
