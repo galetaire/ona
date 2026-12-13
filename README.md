@@ -1,7 +1,7 @@
 # Ona 🌊
 
 Private mail between **Handshake** names, over **Nostr**. You write to
-`hola@galetaire`, or just `galetaire`, as you would to an email address, and
+`hi@galetaire`, or just `galetaire`, as you would to an email address, and
 only they can read it. There's no mail server, no port 25 and no provider
 holding your address: the name itself says where your mail goes.
 
