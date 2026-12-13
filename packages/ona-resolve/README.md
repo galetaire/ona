@@ -25,8 +25,7 @@ It's read only when the `_nostr` record gives no key, so a `_nostr` record
 always wins.
 
 **Only DNSSEC-validated answers count.** If the resolver doesn't vouch for the
-answer, the address doesn't resolve, even when the record looks right. hnsd
-(and Dit) answer a name's on-chain TXT from the chain even when the name has
+answer, the address doesn't resolve, even when the record looks right. hnsd answer a name's on-chain TXT from the chain even when the name has
 nameservers; hsd only when it has none.
 
 No dependencies; Node 18 or later.
