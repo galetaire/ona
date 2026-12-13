@@ -214,15 +214,9 @@ func TestAdminOnlyThroughUmbrel(t *testing.T) {
 	}
 }
 
-// The logo the pages show is the store icon
-func TestLogoMatchesStoreIcon(t *testing.T) {
-	icon, err := os.ReadFile(filepath.Join("..", "..", "ona-inbox", "ona.svg"))
-	if err != nil {
-		t.Skip("ona-inbox/ona.svg isn't here (building outside the repository)")
-	}
-	if string(icon) != string(logo) {
-		t.Fatal("packages/ona-relay/web/ona.svg differs from ona-inbox/ona.svg: copy the store icon over")
-	}
+// The pages' logo and the empty Inbox's picture are served (the Umbrel
+// menu's icon, ona-inbox/ona.svg, is another drawing since 0.2.59)
+func TestLogos(t *testing.T) {
 	f := newAdmin(t, true)
 	req := httptest.NewRequest("GET", "/ona.svg", nil)
 	req.RemoteAddr = "127.0.0.1:5555"

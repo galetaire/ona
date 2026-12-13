@@ -28,8 +28,9 @@ func ForApp(page []byte, app string) []byte {
 	return bytes.Replace(page, []byte(`<html lang="en">`), []byte(`<html lang="en" data-app="`+app+`">`), 1)
 }
 
-// Logo is the app's logo, the same file as the store icon (ona-inbox/ona.svg;
-// a test checks they match).
+// Logo is the pages' logo, Windows' drawing (apps/ona-desktop/icons/icon.svg)
+// centred in a square. The Umbrel menu's icon, ona-inbox/ona.svg, is the
+// Android launcher's instead, on its peach square.
 //
 //go:embed ona.svg
 var Logo []byte
