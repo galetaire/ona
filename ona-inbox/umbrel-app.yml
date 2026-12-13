@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.58"
+version: "0.2.59"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,7 +33,7 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  A new logo.
+  A new logo: an envelope on a wave.
 
 dependencies: []
 path: ""

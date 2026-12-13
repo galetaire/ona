@@ -14,13 +14,15 @@
 #   its shape.
 #
 # It reads what the drawings use: <path> and <rect>, M/L/C/Z with absolute
-# coordinates, and transform="matrix(...)" on straight lines.
+# coordinates, and transform="matrix(...)" on lines and curves. A clipPath in
+# <defs> (PowerPoint adds one the size of the picture) is left out.
 import math, re, sys
 
 mode, src, out = sys.argv[1:4]
 svg = open(src, encoding="utf-8").read()
 w, h = (float(x) for x in re.match(r'<svg width="(\d+)" height="(\d+)"', svg).groups())
-gx, gy = (float(x) for x in re.search(r'<g transform="translate\(([-\d.]+) ([-\d.]+)\)">', svg).groups())
+gx, gy = (float(x) for x in re.search(r'<g\b[^>]*\btransform="translate\(([-\d.]+) ([-\d.]+)\)"[^>]*>', svg).groups())
+svg = re.sub(r"<defs>.*?</defs>", "", svg, flags=re.S)
 
 
 def attr(a, name):
@@ -57,12 +59,21 @@ def points(d):
 
 
 def moved(d, transform):
-    """A straight line's points through its matrix: VectorDrawable has none"""
+    """A path's points through its matrix (VectorDrawable paths have none).
+    With absolute M, L and C every number pair is a point, so each moves."""
     m = list(map(float, re.match(r"matrix\(([^)]*)\)", transform).group(1).replace(",", " ").split()))
-    assert re.fullmatch(r"[ML0-9.\s-]+", d), d
-    nums = list(map(float, re.findall(r"-?[\d.]+", d)))
-    pts = [(m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]) for x, y in zip(nums[::2], nums[1::2])]
-    return "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in pts)
+    assert re.fullmatch(r"[MLCZ0-9.e\s-]+", d), d
+    out, nums = [], []
+    for t in tokens(d):
+        if t.isalpha():
+            out.append(t)
+        else:
+            nums.append(float(t))
+            if len(nums) == 2:
+                x, y = nums
+                out.append(f"{m[0] * x + m[2] * y + m[4]:.2f} {m[1] * x + m[3] * y + m[5]:.2f}")
+                nums = []
+    return " ".join(out)
 
 
 shapes = []  # (pathData, attributes), in the drawing's coordinates

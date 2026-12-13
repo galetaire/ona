@@ -129,6 +129,10 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("Cache-Control", "max-age=3600")
 		w.Write(logo)
+	case r.URL.Path == "/clear.svg" && r.Method == http.MethodGet:
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Header().Set("Cache-Control", "max-age=3600")
+		w.Write(web.Clear)
 	case (r.URL.Path == "/setup" || r.URL.Path == "/") && r.Method == http.MethodGet:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(adminPage)

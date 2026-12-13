@@ -33,3 +33,9 @@ func ForApp(page []byte, app string) []byte {
 //
 //go:embed ona.svg
 var Logo []byte
+
+// Clear is the picture on an empty Inbox ("Everything clear!"): Ona's logo
+// before 0.2.59, kept for that one place.
+//
+//go:embed clear.svg
+var Clear []byte

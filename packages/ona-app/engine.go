@@ -344,6 +344,9 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case (path == "/ona.svg" || path == "/favicon.ico") && r.Method == http.MethodGet:
 		h.Set("Content-Type", "image/svg+xml")
 		w.Write(web.Logo)
+	case path == "/clear.svg" && r.Method == http.MethodGet:
+		h.Set("Content-Type", "image/svg+xml")
+		w.Write(web.Clear)
 	case strings.HasPrefix(path, "/api/phone"):
 		e.servePhone(w, r)
 	case path == "/api/inbox" || strings.HasPrefix(path, "/api/inbox/"):

@@ -18,6 +18,7 @@ import (
 
 	"github.com/galetaire/ona/packages/ona-relay/ona"
 	"github.com/galetaire/ona/packages/ona-relay/relay"
+	"github.com/galetaire/ona/packages/ona-relay/web"
 )
 
 func TestSettingsStore(t *testing.T) {
@@ -229,6 +230,14 @@ func TestLogoMatchesStoreIcon(t *testing.T) {
 	f.admin.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" {
 		t.Fatalf("GET /ona.svg: %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	// The empty Inbox's picture, the logo before 0.2.59
+	req = httptest.NewRequest("GET", "/clear.svg", nil)
+	req.RemoteAddr = "127.0.0.1:5555"
+	rec = httptest.NewRecorder()
+	f.admin.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != string(web.Clear) || string(web.Clear) == string(logo) {
+		t.Fatalf("GET /clear.svg: %d, %d bytes", rec.Code, rec.Body.Len())
 	}
 }
 

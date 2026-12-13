@@ -170,7 +170,7 @@ function themeToggle(button) {
   .thread.unread::before { content: ""; position: absolute; left: 4px; top: calc(50% - 3.5px); width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
   .group { padding: 0 24px; }
   .empty { color: var(--muted); text-align: center; padding: 48px 24px; }
-  /* An empty Inbox: the logo's disc (ona.svg cut round) and a word */
+  /* An empty Inbox: the old logo's disc (clear.svg cut round) and a word */
   .empty.clear { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 14vh; }
   .empty.clear img { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; }
   .empty.clear b { font-size: 20px; font-weight: 600; color: var(--ink); }
@@ -4554,7 +4554,7 @@ function renderList(all) {
   }).join('') : V.folder !== 'inbox' ? `<p class="empty">${EMPTY[isBox(V.folder) ? 'box' : V.folder]}</p>`
     // The first look takes a moment; after that, Ona looking again doesn't need saying
     : !V.looked ? `<p class="empty">${esc(APPS ? syncing() : 'Looking for mail…')}</p>`
-    : '<div class="empty clear"><img src="ona.svg" alt=""><b>Everything clear!</b></div>';
+    : '<div class="empty clear"><img src="clear.svg" alt=""><b>Everything clear!</b></div>';
   const [cWho, cWhat, cWhen] = V.folder === 'people' ? ['Name', 'Conversations', 'Last mail']
     : V.folder === 'sent' || V.folder === 'drafts' ? ['To', 'Subject', V.folder === 'drafts' ? 'Saved' : 'Sent'] : ['From', 'Subject', 'Received'];
   const cols = `<div class="cols-in${V.folder === 'people' ? ' people' : ''}">${pickable ? '<label class="pick-all" title="Select all"><input type="checkbox" id="pick-all" aria-label="Select all"></label>' : ''}<span class="c-who" aria-hidden="true">${cWho}</span>${V.folder === 'people' ? '<span class="c-alias" aria-hidden="true">Alias</span>' : ''}<span class="c-what" aria-hidden="true">${cWhat}</span><span class="c-when" aria-hidden="true">${cWhen}</span></div>`;
