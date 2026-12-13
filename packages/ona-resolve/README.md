@@ -5,9 +5,7 @@ and inbox relays its name publishes. It's phase 1 of
 [Ona](../../docs/ona-design.md): every later part (the command line, the Umbrel
 app, Android) finds recipients with it.
 
-The address's name publishes a `_nostr` TXT record, version `nostr1`
-([NOSTR-RECORD.md](https://github.com/galetaire/castell/blob/main/NOSTR-RECORD.md)
-in Castell):
+The address's name publishes a `_nostr` TXT record, version `nostr1`:
 
 ```
 hola._nostr.galetaire.  TXT  "v=nostr1;pk=<64 hex>;inbox=wss://ona.galetaire,wss://nos.lol"
