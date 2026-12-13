@@ -12,7 +12,7 @@ summary: Private mail between Handshake names, over Nostr
 description: |
   Ona is private mail for **Handshake** names: write to `hola@galetaire`,
   or just `galetaire`, as you would to an email address, and only they can
-  read it.
+  read it. Visit the website for the setup guide (5 minutes).
 
   - Messages are Nostr private messages (NIP-17): end-to-end encrypted, and
     sealed so relays see neither the sender nor the subject.
@@ -26,7 +26,7 @@ description: |
 
   Ona is also on Umbrel and Windows; all three share the same mailbox
   through your own relay.
-website: https://github.com/galetaire/ona
+website: https://galetaire.github.io/hnsguides/ona.html
 license: MIT
 tags: [nostr, handshake, mail, messaging, privacy]
 
