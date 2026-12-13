@@ -101,21 +101,13 @@ The library trusts the resolver's AD flag, the "I validated this" bit, as
 Clau does with `requireDnssec`. That flag is only as good as the path to the
 resolver:
 
-- **Good:** Dit or hnsd on the same machine or on your own network, or a DoH
+- **Good:** hnsd on the same machine or on your own network, or a DoH
   URL (`https://…`) you trust.
 - **Not good:** plain DNS to a resolver across the internet. Anyone on the path
   can fake the flag.
 
 Checking the DNSSEC chain itself, as Dit does for DANE, would remove that
 trust; it isn't needed while Ona runs next to Dit.
-
-## Not in this version
-
-- The `nostr.json` (NIP-05) fallback over DANE, and the kind `10050` fallback
-  from the design doc. They need an HTTPS client that checks DANE and a relay
-  client, so they come with phase 2.
-- nostr.name's `nostr:<npub>` record at the name itself, which NOSTR-RECORD.md
-  says readers *may* accept.
 
 ## Development
 
