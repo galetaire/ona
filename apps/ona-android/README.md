@@ -99,7 +99,9 @@ A release build is arm64 only and is signed with the key named in
 
 [Zapstore](https://zapstore.dev/) lists the app from its `android-v` GitHub
 releases; `zapstore.yaml` holds the listing (text and `zapstore/icon.png`;
-the release notes come from the GitHub release). `scripts/zapstore.ps1`
+the release notes come from the GitHub release). The icon is a 512-pixel
+picture of `icons/launcher.svg`: make it again whenever that drawing
+changes. `scripts/zapstore.ps1`
 runs zsp, Zapstore's tool, in Docker; run it yourself in a terminal, from
 this folder, since it asks for your Nostr signer:
 
