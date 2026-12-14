@@ -29,7 +29,7 @@ What the spike also showed:
 
 - **The phone app already is a desktop app in disguise.** Its engine (`packages/ona-app` since phase 2) is plain Go: Ona's inbox (`package ona`), ShakePortal's Handshake engine (`hns`), your relay or public relays as the home, Clau or your nsec as the signer, and the inbox page served to a web view. Only a few pieces are Android's: the Keystore, Amber (NIP-55), the screen lock, notifications. The spike in `ona-android.md` already ran this engine on the PC.
 - **So the Windows app is that engine plus a thin Windows shell**, both in Go, in one `.exe`: a WebView2 window showing the same inbox page, with the Windows equivalents of the Android pieces (DPAPI for the Keystore, Windows Hello for the screen lock, toasts for notifications, a tray icon for staying connected).
-- **The work is mostly moving code, not writing it.** The engine moves out of `apps/ona-android/go` into a shared package both apps import; the Windows-only code is small.
+- **The work was mostly moving code, not writing it.** The engine moved out of `apps/ona-android/go` into a shared package both apps import (phase 2); the Windows-only code is small.
 
 ## What carries over
 
@@ -43,9 +43,9 @@ What the spike also showed:
 | Home (where your mail is kept) | this relay, or public relays | your relay over the network (`RelayHome`), or public relays (`PublicHome`) | same as Android |
 | Signer | Clau, or your nsec (`key.json`) | Clau, Amber, or your nsec | Clau, or your nsec. Amber has no Windows version; Amber's own bunker links work through the Clau path |
 | Keeping secrets | file readable only by Ona | Android Keystore | **DPAPI** (Windows' per-user data protection) |
-| "Show your secret key" | — | screen lock (BiometricPrompt) | **Windows Hello**, or the Windows password |
-| New mail | — | WorkManager or a foreground service | the app keeps running in the **tray**, connected; **toast** notifications |
-| Packaging | Docker image, Umbrel store | APK, Zapstore | installer `.exe` (later MSIX), signed; winget |
+| "Show your secret key" | — | screen lock (BiometricPrompt) | **Windows Hello** (the Windows password as a fallback is for later) |
+| New mail | — | a check every 15 minutes (JobScheduler) | the app keeps running in the **tray**, connected; **toast** notifications |
+| Packaging | Docker image, Umbrel store | APK, GitHub and Zapstore | installer `.exe` on GitHub, unsigned with its SHA-256 and a signed update manifest (MSIX, a signature and winget later) |
 
 ## The shell: how the window is made
 
@@ -73,12 +73,12 @@ The spike used the first, and it worked; the second stays as the fallback.
 Until phase 2 the phone's engine was `package main` in `apps/ona-android/go`: `engine.go` (the `/api/phone/*` API, switching home and signer), `handshake.go`, `nsec.go`, `nip55.go`, `main.go` (the stdin start-up line, the `@listening` line).
 
 **Done in phase 2 (9 December 2026):** the engine is `packages/ona-app` (`package onaapp`, its own Go module), and the phone and the spike both run it.
-- `onaapp.New(Config{DataDir, Lookup, CacheKey, Token, NativeToken, App, Bridge})` opens it; `App` marks the page (`android`, `desktop`); `Bridge` is the phone's pipes for a signer app, nil on Windows.
+- `onaapp.New(Config{DataDir, Lookup, CacheKey, Token, NativeToken, App, Bridge, Head})` opens it; `App` marks the page (`android`, `desktop`); `Bridge` is the phone's pipes for a signer app, nil on Windows; `Head` is what the app adds to the page's head.
 - **No `Platform` interface was needed.** The engine already seals your secret key under the cache key the app passes in, so each app only supplies that key from its own store (the Keystore, DPAPI). Showing your key already goes through `NativeToken`, which the app sends after the device's unlock (BiometricPrompt, Windows Hello). Notifications stay in each app's shell.
 - `apps/ona-android/go/main.go` is only the stdin start-up, the pipes and DNS from `dns.txt`. Its tests moved with the engine and pass from the new package; the rebuilt APK starts, syncs Handshake, and shows the inbox, the menu and Settings as before.
 - The desktop spike signs in to the engine with its token as the phone's web view does (`/?t=<token>`, then a cookie), and that works in Wails' asset server too.
 
-What the plan was:
+What the plan was (kept for the record; the interface in step 2 wasn't needed, see above):
 
 1. **Move everything but the Android glue into a package**, say `packages/ona-app` (`package onaapp`): the engine, its API, the home and signer switching, Handshake, and keeping the nsec. The phone's tests move with it.
 2. **Put the platform behind a small interface**, which each app fills in:
@@ -106,7 +106,7 @@ What the plan was:
  │      │ http.Handler, in process (no port)                         │
  │ packages/ona-app: the engine (as on the phone)                    │
  │      Ona inbox (package ona) ── Handshake engine (hns)            │
- │      opened-mail cache and nsec sealed with DPAPI                 │
+ │      opened-mail cache and nsec, under a key DPAPI seals          │
  └───────┬───────────────────────┬─────────────────────┬────────────┘
          │ signs, decrypts       │ reads, sends        │ proofs, headers
          ▼                       ▼                     ▼
@@ -128,33 +128,33 @@ What the plan was:
   | Health check | same | the phone's check (`CheckPhone`) |
   | Handshake | | whether the chain's headers are synced, and the verified block height (ShakePortal's `hns` doesn't report its peers) |
 
-  What the desktop has now (phase 4): Settings (your name, your public key, signing with Clau or your secret key, Show your secret key behind Windows Hello), Signature and Picture, Relay (where your mail is kept, your relay, public relays) and Health check (the address check, and Handshake with its sync state, which the phone shows too).
-- **Windows touches:** the window's title bar follows the light or dark theme; the window remembers its size; `Ctrl+N`, `Ctrl+Enter` and the page's existing shortcuts work as they do in the browser.
+  What the desktop has now: Settings (your name, your public key, signing with Clau or your secret key, Show your secret key behind Windows Hello), Signature and Picture, Relay (where your mail is kept, your relay, public relays), Health check (the address check with what each relay keeps, and Handshake with its sync state, which the phone shows too) and, the desktop's own, Notifications (the tray, new mail, start with Windows, updates).
+- **Windows touches:** the window remembers its size and place; the page's own shortcuts work as they do in the browser (`c` write, `/` search, `j`/`k` next and previous, `e` archive, `r` reply, `Esc` back; `Ctrl+B`, `Ctrl+I`, `Ctrl+K` while writing).
 
 ## Keys and secrets on Windows
 
 - **DPAPI** (`CryptProtectData`, per user) seals the opened-mail cache key and your nsec, as the Keystore does on the phone. A copy of Ona's files on another PC, or another Windows user, can't open them. It doesn't stop a program running as you; nothing on a desktop does, which the page says as the phone's does.
 - **Show your secret key** asks Windows Hello (face, fingerprint or PIN) first, through Windows' `UserConsentVerifier` (its interface for desktop apps, so the prompt sits over Ona's window). Where Hello isn't set up, Ona says how to set it up (a PIN is enough), as the phone asks for a screen lock; the Windows password prompt as a fallback is left for later. Like the phone, the page alone can't ask for the key: only the shell can, after the check. While the key is on the screen the window is kept out of screenshots, recordings and screen sharing; a copied key stays out of the clipboard history (Win+V) and the cloud clipboard, and is cleared a minute later.
-- **Clau** works as it does on the phone: a bunker link, and Ona is one more app in Clau. With the PC away from home, Clau must be reachable from outside, as for the phone.
+- **Clau** works as it does on the phone: a bunker link, and Ona is one more app in Clau. They talk through the public relays the link names, so it works away from home too, as on the phone.
 - **Create your keys** works as on the phone.
 
 ## Living on the desktop
 
-- **Tray icon:** closing the window keeps Ona running in the tray, connected to your relays, so mail arrives at once (the relays' live subscriptions; the engine already refreshes every 10 s while it runs). The tray menu: Open Ona, Write, Check for mail, Quit. A choice in Settings to quit on close instead.
-- **Start with Windows:** off by default, a switch in Settings (the per-user Run key, or MSIX's startup task).
-- **Notifications:** a Windows toast per new conversation, with the sender's name and the subject only when the settings allow it (the phone's rule). Clicking it opens the conversation.
+- **Tray icon:** closing the window keeps Ona running in the tray, so mail arrives within seconds (the engine refreshes every 10 s while it runs). The tray menu: Open Ona, Write, Check for mail, Quit Ona. A choice in Settings to quit on close instead (done in phase 5).
+- **Start with Windows:** off by default, a switch in Settings (the per-user Run key; MSIX's startup task if the Store comes).
+- **Notifications:** a Windows toast per sender, with the sender's name and the subject only when the settings allow it (the phone's rule). Clicking it opens the conversation (done in phase 5).
 - **One copy:** opening Ona again brings the running window forward (done in phase 4).
 - **Links:** links in mail open in the default browser, never inside Ona (done in phase 4); `nostr:` and later `ona:` links could open Ona.
-- **Files:** attachments are saved with Windows' Save dialog; dropping files onto Write attaches them (the page already takes drops).
+- **Files:** attachments are saved with Windows' Save dialog (done in phase 5); dropping files onto Write attaches them (the page takes drops).
 
 ## Data
 
-Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, the sealed cache and key, the Handshake headers (`hns\`), the settings. Uninstalling asks whether to keep it. The headers make later starts quick; a release refreshes ShakePortal's checkpoint, as on Android.
+Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, the sealed cache and key, files, the Handshake headers (`hns\`), the settings; `apps/ona-desktop/README.md` lists every file. Uninstalling asks whether to keep it. The headers make later starts quick; a release refreshes ShakePortal's checkpoint, as on Android.
 
 ## Packaging, signing, updates
 
-- **Build:** `GOOS=windows`, `amd64` first, `arm64` later, built with the Windows GUI flag (no console window). Ona needs no C compiler, so the release is cross-built on Linux (`build/release.sh`), by GitHub Actions after the tests pass on a Windows runner (`.github/workflows/windows-release.yml`).
-- **Installer:** a per-user installer `.exe` made with NSIS (`build/installer.nsi`), installing to `%LOCALAPPDATA%\Programs\Ona` without asking for administrator rights; in the rare case the WebView2 runtime is missing, it says so and offers Microsoft's page. Later an **MSIX** for the Microsoft Store, which also gives Windows a proper app identity for toasts and start-up.
+- **Build:** `GOOS=windows`, `amd64` (`arm64` parked), built with the Windows GUI flag (no console window). Ona needs no C compiler, so the release is cross-built on Linux (`build/release.sh`), by GitHub Actions after the tests pass on a Windows runner (`.github/workflows/windows-release.yml`).
+- **Installer:** a per-user installer `.exe` made with NSIS (`build/installer.nsi`), installing to `%LOCALAPPDATA%\Programs\Ona` without asking for administrator rights; in the rare case the WebView2 runtime is missing, it says so and offers Microsoft's page. An **MSIX** for the Microsoft Store, which would also give Windows a proper app identity for toasts and start-up, is parked.
 - **Signing:** unsigned apps get SmartScreen's "Windows protected your PC" warning, and Go programs are a common antivirus false positive; a signature reduces both. Ways, for an individual in Spain:
   - **The Microsoft Store:** it signs what it distributes; free for individual developers. Store review and the MSIX packaging are the cost.
   - **A code-signing certificate** from a certificate authority, kept on a token or in the CA's cloud signing service; Certum offers one for open-source developers at a low price. Its reputation with SmartScreen builds over downloads.
@@ -205,7 +205,7 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
    - The key was made once with `build/updatekey`, its private half written to `%USERPROFILE%\.ona-release\windows-update.key` (outside the repo, never printed); `build/manifest` signs in the release job and checks the signature against Ona's key before keeping it.
    - CI: a tag `windows-vX.Y.Z` (it must match `version.go`) tests on Windows, builds on Linux with NSIS, signs the manifest and leaves a draft release with the installer, the program alone (`Ona-X.Y.Z-standalone.exe`, from 0.1.3; plain `Ona.exe` before), `SHA256SUMS`, the manifest and its signature, and notes on SmartScreen's warning and checking the SHA-256 (`build/release-notes.md`). Publishing the draft is a person's step.
    - Tested: Go tests for signing (a changed byte, another key, a manifest naming another path refused; version order), the update check against a stand-in for GitHub (the newest Windows tag, drafts and the Umbrel's tags left alone, another key's release disbelieved, a changed installer never run) and the Settings route; the release built in Docker on Linux and signed with the real key; installed on this PC from the installer (shortcut, Apps entry, notifications' activator now the installed copy, the data carried over); Settings' Updates part in the window.
-   - Released: 0.1.0 and 0.1.1 on GitHub, built by the release job (tests on Windows, build, signed manifest, draft), checked (SHA-256 sums, the manifest's signature with Ona's own code) and published.
+   - Released: 0.1.0 and 0.1.1 on GitHub, built by the release job (tests on Windows, build, signed manifest, draft), checked (SHA-256 sums, the manifest's signature with Ona's own code) and published; every release since the same way, up to 0.1.14 (the relay check in Health check, December 2026). Only the latest stays on the Releases page; the tags are kept.
    - An update end to end (9 December 2026): this PC's Ona 0.1.0, from the release, found 0.1.1 with Check now ("Ona 0.1.1 is out", What's new linked); Update downloaded and checked the installer, ran it and quit; the installer finished and reopened Ona as 0.1.1 (the release's file byte for byte, Settings → Apps 0.1.1, the data and choices kept). The downloaded installer was left in the temporary folder, so Ona now clears its old `ona-update-*` folders a minute after start.
    - Connecting Clau stayed on "Waiting for Clau…" for 3 minutes on a fresh install (9 December 2026). Ona sent "connect" only to the relays up when the first one was, usually `relay.primal.net`, and Clau hears nothing through primal (a ping through it went unanswered; through `nos.lol` and `relay.snort.social`, answered at once). A request still waiting now goes to each relay as it connects, once, and only every relay refusing ends it early; tested with a signer heard only on the slower of two relays, and on this PC (connected at once). Connecting Clau is logged now: its relays, their errors, an approval asked for, and the result. Shared code, so the Umbrel and Android have it with their next release.
    - Still to see: uninstalling; a clean Windows 11, with the browser download's SmartScreen warning.
@@ -217,8 +217,8 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
 |---|---|---|
 | The engine is `package main` | The phone's engine can't be imported | Done in phase 2 |
 | SmartScreen and antivirus | Unsigned, new Go programs get warned about or quarantined | Signing (above), a stable publisher name, releases built only by CI |
-| Windows APIs from Go | Hello and toasts are WinRT APIs, awkward from Go | Wails' notifications; Hello through a small WinRT call, or the Windows password prompt as the fallback |
-| Being always on | A desktop app that keeps relays open uses a little power and network | Only while the tray icon runs; Quit stops it; a setting to quit on close |
+| Windows APIs from Go | Hello and toasts are WinRT APIs, awkward from Go | Done: Wails' notifications; Hello through WinRT's COM interfaces directly (phase 4) |
+| Being always on | A desktop app that keeps reading relays uses a little power and network | Only while the tray icon runs; Quit stops it; a setting to quit on close |
 | The key on a PC | A PC is shared and runs more software than a phone | Clau recommended, as everywhere; DPAPI for the nsec; the page says plainly what it protects against |
 | Three settings pages | The Umbrel, the phone and the desktop would drift | Phase 3: one page, three flavours |
 | Wails' maturity | v3 was in beta for most of 2026 | Final since November (v3.1.0), and the spike ran on it; `go-webview2` by hand stays the fallback |
