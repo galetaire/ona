@@ -195,6 +195,32 @@ object Engine {
         }
     }
 
+    /**
+     * A file from a message, opened by the engine: its bytes and the type
+     * the sender gave, or the engine's error.
+     */
+    class Fetched(val code: Int, val bytes: ByteArray, val type: String?, val error: String?)
+
+    fun fetchFile(r: Running, id: String): Fetched {
+        val conn = URL("${r.base}/api/inbox/files/$id").openConnection() as HttpURLConnection
+        conn.connectTimeout = 5_000
+        conn.readTimeout = 120_000
+        conn.setRequestProperty("X-Ona-Token", r.token)
+        conn.setRequestProperty("X-Ona", "1")
+        return try {
+            val code = conn.responseCode
+            if (code == 200) {
+                Fetched(code, conn.inputStream.use { it.readBytes() }, conn.getHeaderField("X-File-Type"), null)
+            } else {
+                val body = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                val why = try { org.json.JSONObject(body).optString("error") } catch (_: Exception) { "" }
+                Fetched(code, ByteArray(0), null, why.ifEmpty { "Error $code" })
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private fun randomHex(bytes: Int): String = ByteArray(bytes).also { SecureRandom().nextBytes(it) }.toHex()
 }
 

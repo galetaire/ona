@@ -822,7 +822,10 @@ function fileCard(m, auto) {
 // Pictures show themselves; other files download on a click
 function wireFiles(root) {
   for (const b of root.querySelectorAll('[data-file]')) {
+    const sz = b.querySelector('.sz'), was = sz ? sz.innerHTML : '';
     const show = async () => {
+      // An earlier try's error goes when you try again
+      if (sz && sz.querySelector('.bad')) sz.innerHTML = was;
       try {
         const url = await loadFile(b.dataset.file);
         if (b.dataset.pic !== undefined) {

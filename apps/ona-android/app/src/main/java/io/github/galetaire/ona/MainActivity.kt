@@ -54,6 +54,8 @@ class MainActivity : Activity() {
     private var pendingLink: String? = null
     private var filePicked: ValueCallback<Array<Uri>>? = null
     private val main = Handler(Looper.getMainLooper())
+    /** A file from a message, opened and waiting for where to save it */
+    private var toSave: Engine.Fetched? = null
     /** A secret key copied from the page, until it's cleared from the clipboard */
     private var copiedSecret: String? = null
 
@@ -74,6 +76,7 @@ class MainActivity : Activity() {
             webViewClient = Client()
             webChromeClient = Chrome()
             addJavascriptInterface(Secret(), "OnaSecret")
+            addJavascriptInterface(Files(), "OnaFiles")
         }
         cover = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -216,6 +219,61 @@ class MainActivity : Activity() {
     }
 
     /**
+     * Files sent to you: the page hands over a message's file, and it's saved
+     * where you choose, with Android's Save dialog (as the Windows app does).
+     * A web view ignores the page's own download links.
+     */
+    private inner class Files {
+        @JavascriptInterface
+        fun save(id: String, name: String) {
+            if (!Regex("^[0-9a-f]{64}$").matches(id)) return
+            val r = engine ?: return
+            thread(name = "ona-save") {
+                val file = try {
+                    Engine.fetchFile(r, id)
+                } catch (e: Exception) {
+                    Engine.Fetched(0, ByteArray(0), null, e.message ?: "Ona's engine didn't answer")
+                }
+                main.post {
+                    if (file.error != null) return@post say("Couldn't open ${name}: ${file.error}")
+                    toSave = file
+                    val type = file.type?.lowercase()?.takeIf { Regex("^[a-z0-9.+-]+/[a-z0-9.+-]+$").matches(it) } ?: "application/octet-stream"
+                    val ask = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        this.type = type
+                        putExtra(Intent.EXTRA_TITLE, fileName(name))
+                    }
+                    try {
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(ask, SAVE_FILE)
+                    } catch (_: Exception) {
+                        toSave = null
+                        say("This phone has no app to save files with.")
+                    }
+                }
+            }
+        }
+    }
+
+    /** Writes the file waiting to be saved where the Save dialog chose. */
+    private fun saved(uri: Uri?) {
+        val file = toSave ?: return
+        toSave = null
+        if (uri == null) return
+        thread(name = "ona-write") {
+            val error = try {
+                contentResolver.openOutputStream(uri, "w")?.use { it.write(file.bytes) } ?: throw Exception("Android didn't open it")
+                null
+            } catch (e: Exception) {
+                e.message ?: "unknown error"
+            }
+            main.post { say(if (error == null) "Saved" else "Couldn't save it: $error") }
+        }
+    }
+
+    private fun say(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
+
+    /**
      * Asks for the phone's unlock (fingerprint, face, or its PIN, pattern or
      * password), then for the key, with the token only this code holds. A
      * phone with no screen lock can't show it.
@@ -293,10 +351,14 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    @Deprecated("Files picked for an attachment, and the signer app's answers")
+    @Deprecated("Files picked for an attachment or saved, and the signer app's answers")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == SignerApp.REQUEST) {
             SignerApp.onResult(resultCode, data)
+            return
+        }
+        if (requestCode == SAVE_FILE) {
+            saved(if (resultCode == RESULT_OK) data?.data else null)
             return
         }
         if (requestCode == PICK_FILES) {
@@ -405,6 +467,14 @@ class MainActivity : Activity() {
 
     companion object {
         private const val PICK_FILES = 2
+        private const val SAVE_FILE = 4 // 3 is the signer app's (SignerApp.REQUEST)
+
+        /** A sender's name for a file, as a name in a folder: no folders, no control characters */
+        fun fileName(name: String): String {
+            val base = name.replace('\\', '/').substringAfterLast('/')
+                .map { if (it < ' ' || it in "<>:\"|?*") '_' else it }.joinToString("").trim().trimEnd('.', ' ')
+            return base.take(200).ifEmpty { "File" }
+        }
         private const val BACK_JS = """(function(){
             if (typeof closeDrawer === 'function' && closeDrawer()) return 'y';
             var c = document.getElementById('compose');
