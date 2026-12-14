@@ -5,7 +5,7 @@ Handshake addresses from the command line. It proves the whole path before any
 app exists:
 
 1. look up the recipient's `_nostr` record with [ona-resolve](../ona-resolve)
-   (DNSSEC-validated through Dit), which gives their key and inbox relays;
+   (DNSSEC-validated through the resolver), which gives their key and inbox relays;
 2. wrap the message as standard NIP-17 (kind 14, sealed and gift-wrapped),
    one copy for each recipient and one for you;
 3. publish each copy to its reader's inbox relays;
@@ -48,7 +48,7 @@ ona keygen
   Ona looks for your key's kind 10050 inbox list.
 - Where to deliver: the name's `inbox=` relays; if the record has none, the
   key's kind 10050 list (looked up on the record's `relays=`, or on
-  `nos.lol`, `relay.damus.io` and `relay.primal.net`).
+  `nos.lol`, `relay.snort.social/` and `relay.primal.net`).
 - The resolver comes from `--resolver host:port` or `ONA_RESOLVER`.
 
 ## Trying it with two names
