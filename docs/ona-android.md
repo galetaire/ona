@@ -286,4 +286,4 @@ Things that were difficulties in the earlier plan and no longer are:
 - **One app or two:** one app later, or keep ShakePortal and Ona as separate apps sharing the engine? *Parked:* two apps sharing the engine, for now.
 - **Where the shared Go engine lives:** in the ShakePortal repository as a package, or in its own repository? *Settled:* ShakePortal's `go/hns` package, imported by `packages/ona-app`.
 - **Notifications:** is a 15-minute check acceptable? *Settled (December 2026):* yes; instant notifications are dropped.
-- **How long public relays keep mail:** not measured yet.
+- **How long public relays keep mail:** measured from app 0.1.58 (Ona 0.2.60, Windows 0.1.14) on, in Health check (see ona-design.md's open questions).

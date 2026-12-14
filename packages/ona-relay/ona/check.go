@@ -25,7 +25,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
 )
 
@@ -210,7 +209,7 @@ func (in *Inbox) check(ctx context.Context, phone string) (rep CheckReport) {
 		wg.Add(1)
 		go func(i int, r string) {
 			defer wg.Done()
-			steps[i] = checkRelay(ctx, r, signer)
+			steps[i] = in.checkRelay(ctx, r, signer)
 		}(i, r)
 	}
 	wg.Wait()
@@ -227,13 +226,14 @@ func orPlaceholder(u string) string {
 	return u
 }
 
-// checkRelay signs in to an inbox relay and reads from it, as the inbox does.
-func checkRelay(ctx context.Context, relay string, signer Signer) CheckStep {
+// checkRelay signs in to an inbox relay and reads all your mail there, as
+// the inbox does, saying how much it keeps and whether any it had is gone
+// (relaykeep.go).
+func (in *Inbox) checkRelay(ctx context.Context, relay string, signer Signer) CheckStep {
 	step := CheckStep{Title: relay}
-	ctx, cancel := context.WithTimeout(ctx, checkWait)
+	ctx, cancel := context.WithTimeout(ctx, keepWait)
 	defer cancel()
-	me := signer.PublicKey()
-	wraps, err := fetchWraps(ctx, relay, signer, nostr.Filter{Kinds: []int{kindGiftWrap}, Tags: nostr.TagMap{"p": {me}}, Limit: 1})
+	k, err := in.keeps(ctx, relay, signer)
 	if err != nil {
 		step.Status, step.Detail = "fail", fmt.Sprintf("Couldn't read your mail there: %v.", err)
 		return step
@@ -241,8 +241,13 @@ func checkRelay(ctx context.Context, relay string, signer Signer) CheckStep {
 	// Mail kept there for you shows it takes mail from others; none yet
 	// proves nothing either way
 	step.Status, step.Detail = "ok", "Reachable; you signed in and read your mail there."
-	if len(wraps) == 0 {
+	if k.Count == 0 && len(k.Gone) == 0 {
 		step.Detail = "Reachable; you signed in, but it has no mail for you yet, so whether it takes mail from others isn't known."
+	} else {
+		step.Detail += " " + keepsDetail(k, time.Now())
+	}
+	if len(k.Gone) > 0 {
+		step.Status = "warn"
 	}
 	if pow := relayMinPow(ctx, relay); pow > 0 {
 		step.Detail += fmt.Sprintf(" It asks senders for %d bits of proof of work.", pow)

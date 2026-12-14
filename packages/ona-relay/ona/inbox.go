@@ -193,6 +193,8 @@ type Inbox struct {
 	pictureBytes  int
 	avatars       map[string]avatarSeen // key -> the picture its record gave (avatars.go)
 	avatarsDirty  bool
+	kept          keptWraps // what each public relay kept for you (relaykeep.go)
+	keptDirty     bool
 	opened        map[string]bool            // wrap ids already opened (or failed)
 	localWraps    map[string][]nostr.Event   // rumor id -> its wraps in this relay's store
 	drafts        map[string]Draft           // by draft id (drafts.go)
@@ -617,9 +619,13 @@ func (in *Inbox) refresh(signer Signer, remote bool) {
 				for _, ev := range events {
 					wraps[ev.ID] = ev
 				}
+				if err == nil {
+					in.noteKept(me, r, events)
+				}
 			}(r)
 		}
 		wg.Wait()
+		in.saveKept()
 		in.mu.Lock()
 		first := len(errs) > 0 && len(in.relayErrors) == 0
 		in.relayErrors, in.lastRemote = errs, time.Now()
