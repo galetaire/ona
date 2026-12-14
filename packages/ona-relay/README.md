@@ -141,7 +141,9 @@ Settings forgets both. Then:
   (`https://ona.<name>/<sha256>`, as Blossom servers do). The key travels
   only inside the sealed message, so the relay, and anyone who finds the
   link, sees only noise. That address is the relay address in Settings, so
-  sending files needs it set and published through Castell. Files people
+  sending files this way needs it set and reachable from outside; with
+  public relays (see Running it), they go to public Blossom servers instead,
+  encrypted the same way. Files people
   send you are downloaded when you open them, checked against their sha256,
   kept encrypted in `files/cache` and decrypted for the page. Pictures show
   in the message; for Requests they wait for a click, and files from
@@ -213,10 +215,17 @@ Settings forgets both. Then:
   reaches this relay and the files it serves. Some routers can't reach
   their own public address from inside; the check says so when it can't
   tell. A relay with no mail for you yet is reported as such: reading
-  there proves you can, not that it takes mail from others. Ona's Android
-  app runs the same check from its Settings (`CheckPhone`), without the
-  steps only the Umbrel has (Clau, the owner key, this relay from
-  outside), signing in to every inbox relay, its own relay included.
+  there proves you can, not that it takes mail from others. For each other
+  inbox relay it also says how much of your mail it keeps (how many sealed
+  envelopes, and the oldest one's date) and whether any it had before is
+  gone (`relaykeep.go`): each time Ona reads that relay it notes the
+  envelopes there, by id and date, in `relays-kept.json` (this device's
+  own), and one it no longer lists is asked for by id before it counts as
+  gone. This relay isn't followed, since emptying Trash deletes here. Ona's
+  Android and Windows apps run the same check from their Settings
+  (`CheckPhone`), without the steps only the Umbrel has (Clau, the owner
+  key, this relay from outside), signing in to every inbox relay, their own
+  relay included.
 - **Addresses on the chain.** An address resolves from its `_nostr` record
   or, when that gives no key, from the TXT record at the name itself, which
   can be on the Handshake chain, so a name needs no nameserver: `v=nostr1;
@@ -243,8 +252,10 @@ Settings forgets both. Then:
   a profile tells those relays whose profile Ona wants; an ICANN NIP-05 name
   (`bob@example.com`) only counts if it has a DNSSEC-signed `_nostr` record,
   since `/.well-known/nostr.json` alone proves only who runs the web server.
-- **Synced state.** Everything `inbox.json` keeps (folders, read and
-  starred marks, accepted and blocked senders, names and your address) is
+- **Synced state.** Everything `inbox.json` keeps (folders and your own
+  folders in Archive, read, starred and pinned marks, accepted and blocked
+  senders, names and your address, the signature, aliases, and who you
+  Bcc'd) is
   also kept on this relay as NIP-78 app data (kind 30078), NIP-44 encrypted
   to yourself through Clau, so Ona on your phone sees the same. Each entry
   carries the time it last changed, deletions too, and merging takes the
@@ -305,8 +316,9 @@ go run .
 
 The relay listens on two ports:
 
-- **4848, the relay** (`ONA_LISTEN`). The public one: Castell serves it over
-  TLS as `wss://ona.<your name>`.
+- **4848, the relay** (`ONA_LISTEN`). With senders delivering here, it's the
+  public one: Castell serves it over TLS as `wss://ona.<your name>`. With
+  public relays (below), only your devices use it.
 - **3000, the inbox and the setup page** (`ONA_ADMIN_LISTEN`). The setup page
   (`/setup`, "Settings" in the inbox) has the owner keys, the relay's address,
   proof of work, how many messages wait for each owner, and your name: the
@@ -322,7 +334,7 @@ The relay listens on two ports:
 
 **Public relays instead.** The Relay tab chooses where senders deliver:
 this relay, reached from outside through Castell (port forwarding needed),
-or public relays (none needed). With public relays (`usePublic`,
+or public relays (none needed, and the simpler way). With public relays (`usePublic`,
 `publicRelays` and `fileServers` in `settings.json`; empty lists mean
 relay.primal.net, nos.lol and relay.snort.social, and blossom.primal.net
 and nostr.download), the inbox's home is `ona/publichome.go`, shared with the
@@ -343,7 +355,7 @@ that file exists, they come from the environment:
 | `ONA_OWNERS` | none | Owner keys, npub or hex. With none, the relay accepts nothing |
 | `ONA_RELAY_URL` | from each request | The relay's public address, e.g. `wss://ona.galetaire`. Sign-in events must name it |
 | `ONA_MIN_POW` | `0` | NIP-13 difficulty required on gift wraps |
-| `ONA_DATA` | `data` (`/data` in Docker) | `settings.json`, the Badger store (`events/`), `signer.json` and `inbox.json` |
+| `ONA_DATA` | `data` (`/data` in Docker) | `settings.json`, the Badger store (`events/`), `signer.json` or `key.json`, `inbox.json`, the files (`files/`), and what Ona remembers about names, pictures and relays (`names.json`, `names-checked.json`, `avatars.json`, `relays-kept.json`) |
 | `ONA_LISTEN` | `:4848` | The relay |
 | `ONA_ADMIN_LISTEN` | `:3000` | The inbox and setup page |
 | `ONA_RESOLVER` | `host.docker.internal:5300` | The validating resolver for Handshake names (Dit on the Umbrel), `host:port` |
@@ -396,19 +408,25 @@ inbox relays). Mail to that name arrives through the record's public
 
 1. In umbrelOS, open the App Store, then **⋯ → Community App Stores**, and add
    `https://github.com/galetaire/ona`. Install **Ona** from the Ona App Store.
-2. Open Ona. Add your npub as an owner key (never your nsec: the key stays in
-   Clau), and the address you'll publish the relay at, e.g.
-   `wss://ona.galetaire`. Save.
-3. In Castell, add the site `ona.galetaire`, forward it to
-   `<your Umbrel's address>:4848`, and publish the A and TLSA records it gives
-   you.
-4. Forward port 443 of your router to Castell, so senders outside your network
-   can deliver.
-5. In your name's `_nostr` record, list the relay next to one public relay, for
-   senders that can't resolve Handshake names:
-   `v=nostr1;pk=<hex>;relays=…;inbox=wss://ona.galetaire,wss://nos.lol`
-6. Check: from outside your network, `ona send hola@<name> "test"`, then
-   `ona inbox` on your side; the setup page's count goes up as messages arrive.
+2. Open Ona and sign in: connect Clau with a bunker link from Clau's Nostr
+   page, or paste your secret key. In Settings, add your npub as an owner key
+   (never your nsec), so this relay keeps your drafts, your state and your
+   own copies.
+3. In Settings, Relay, choose public relays. Senders then deliver to
+   relay.primal.net, nos.lol and relay.snort.social (or the ones you list),
+   and nothing needs to reach your Umbrel from outside.
+4. In your name's `_nostr` record, list those relays as inbox relays, as the
+   Relay tab shows:
+   `v=nostr1;pk=<hex>;inbox=wss://relay.primal.net,wss://nos.lol,wss://relay.snort.social`
+5. In the inbox, add your address (such as `hola@galetaire`), then run
+   Health check in Settings: every step should pass.
+
+To have senders deliver to this relay instead, choose it in the Relay tab and
+follow the steps there: give it a public address (such as
+`wss://ona.galetaire`), add that site in Castell forwarded to
+`<your Umbrel's address>:4848` with the A and TLSA records it gives you, make
+port 443 of your network reach Castell, and list the relay in your record next
+to one public relay (`inbox=wss://ona.galetaire,wss://nos.lol`).
 
 ## Versions
 
@@ -416,7 +434,8 @@ khatru is pinned at **v0.19.1** (September 2025), the last tag of
 `github.com/fiatjaf/khatru`, which was archived in January 2026. Development
 continues untagged as `fiatjaf.com/nostr/khatru`, whose API still changes.
 The relay uses only a few hooks (`RejectEvent`, `RejectFilter`,
-`PreventBroadcast`, `OnConnect`, `RequestAuth`), so moving later is small.
+`RejectConnection`, `PreventBroadcast`, `OnConnect` with `RequestAuth`, and
+the store's), so moving later is small.
 Upgrade on purpose, and re-run the tests. Since 0.2.12 the relay builds
 from a copy with one fix, in `third_party/khatru` (see Development).
 
@@ -443,11 +462,17 @@ Four packages:
     `ona.Net` at Dit, so a Handshake relay's certificate (Castell's) is
     accepted when it matches a TLSA record Dit validated. Other hosts keep the
     system's certificate authorities.
-  - `marks.go`, `folders.go`, `senders.go`, `drafts.go`, `files.go`,
-    `reactions.go`, `emoji.go`, `avatars.go` and `check.go`: folders, your
-    folders in Archive, trusted and blocked
-    senders, drafts, attachments, reactions, custom emoji, pictures, and the
-    address check.
+  - `marks.go`, `folders.go`, `senders.go`, `aliases.go`, `cc.go`,
+    `drafts.go`, `files.go`, `reactions.go`, `emoji.go`, `avatars.go`,
+    `check.go` and `relaykeep.go`: folders, your folders in Archive, trusted
+    and blocked senders, aliases, Cc, Bcc and a message's font, drafts,
+    attachments, reactions, custom emoji, pictures, the address check, and
+    what each public relay keeps.
+  - `savednames.go`: the records of names already checked, kept on this
+    device (`names.json`), so opening Ona doesn't wait for the Handshake
+    network.
+  - `seckey.go` and `kinds.go`: reading a pasted secret key, and the event
+    kinds Ona uses.
   - `state.go`: the state synced between your devices (NIP-78).
   - `naming.go`: naming senders from the address in their messages or
     their profile. Tests set `ProfileRelays = nil` (in `TestMain`), so they
@@ -457,6 +482,8 @@ Four packages:
     (`Inbox.UploadTo`).
   - `relayhome.go`: your relay over the network as the inbox's home, for an
     app: one signed-in connection, kept between refreshes.
+  - `publichome.go`: public relays as the inbox's home (Settings, Relay),
+    shared by the Umbrel and the apps.
   - `cache.go`: an app's cache of opened mail, AES-GCM encrypted with a key
     the app keeps, so Clau isn't asked to open the same message twice.
   - `api.go`: the JSON API that `inbox.html` uses.
@@ -467,11 +494,13 @@ Four packages:
 - **The program** (package `main`).
   - `main.go`: storage, wiring and the two listeners.
   - `settings.go`: `settings.json` and parsing owner keys.
+  - `key.go`: your secret key, when you keep it here (`key.json`).
   - `admin.go`: the setup page behind the Umbrel login (`web/settings.html`),
     which also serves the inbox page.
   - `source.go`: who may reach those pages.
-- **`web/`, the pages** (package `web`): `inbox.html`, `settings.html` and the
-  logo, shared by the Umbrel and the apps (`packages/ona-app`). An app marks
+- **`web/`, the pages** (package `web`): `inbox.html`, `settings.html`, the
+  logo (`ona.svg`) and the empty Inbox's picture (`clear.svg`), shared by the
+  Umbrel and the apps (`packages/ona-app`). An app marks
   a page as its own with `data-app` (`android`, `desktop`); `settings.html`
   holds every flavour's sections, each tagged with `data-only`.
 
@@ -508,6 +537,11 @@ Tests:
   over TLS with a certificate no authority signed, through a fake validating
   resolver. It's accepted with a matching validated record, and refused with
   another key, with no record, or with a record that wasn't validated.
+- Each feature has its own tests beside it: folders, aliases, Cc and Bcc,
+  reactions, custom emoji, pictures, naming senders, saved names, public
+  relays (`publichome_test.go`) and what each relay keeps
+  (`relaykeep_test.go`, against a relay that answers a few at a time and
+  hides older mail from lists).
 - **`admin_test.go`** tests settings, saving owners (applied without a
   restart), the restart for a new address, the pages, and refusing
   connections from outside Umbrel.

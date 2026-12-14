@@ -17,13 +17,14 @@ answer them.
 
 ## Keys
 
-Ona never needs your main key on disk:
+The command line never needs your main key on disk:
 
 - **Clau** (recommended). Clau's Nostr signer keeps the key on your Umbrel;
   Ona asks it to sign, encrypt and decrypt (NIP-46). On Clau's Nostr page,
   create a `bunker://` link (approve with your passkey), then within 10 minutes:
   `ona connect "bunker://…"`. The session is saved in `~/.ona/bunker.json`
-  (or `ONA_HOME`); remove the app on Clau's Nostr page to revoke it.
+  (or `ONA_HOME`). `ona disconnect` forgets it on this computer; removing the
+  app on Clau's Nostr page revokes it everywhere.
 - **A test key** in `ONA_NSEC` (nsec or hex). Used instead of Clau while it's
   set. `ona keygen` makes one.
 
@@ -71,9 +72,9 @@ node bin/ona.js inbox --as belikebill
 ## Not yet
 
 - Proof of work on wraps (NIP-13), and the Requests folder: phase 6.
-- Showing senders by Handshake name: the inbox shows npubs. A sender's name
-  could be checked against their key, but nothing in the message says which
-  name to check.
+- Showing senders by Handshake name: the inbox shows npubs. Since Ona 0.2.16
+  each message carries its sender's address, which the apps check against
+  the sender's key; the command line doesn't check it yet.
 - The NIP-05 fallback over DANE.
 
 ## Development

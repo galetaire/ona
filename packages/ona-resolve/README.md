@@ -2,8 +2,9 @@
 
 Turns a Handshake address such as `hola@galetaire` into the Nostr public key
 and inbox relays its name publishes. It's phase 1 of
-[Ona](../../docs/ona-design.md): every later part (the command line, the Umbrel
-app, Android) finds recipients with it.
+[Ona](../../docs/ona-design.md). The command line finds recipients with it;
+the Umbrel, Windows and Android apps use its Go port
+(`packages/ona-relay/ona/resolve.go`), which runs the same test cases.
 
 The address's name publishes a `_nostr` TXT record, version `nostr1`:
 
@@ -25,7 +26,8 @@ It's read only when the `_nostr` record gives no key, so a `_nostr` record
 always wins.
 
 **Only DNSSEC-validated answers count.** If the resolver doesn't vouch for the
-answer, the address doesn't resolve, even when the record looks right. hnsd answer a name's on-chain TXT from the chain even when the name has
+answer, the address doesn't resolve, even when the record looks right. hnsd
+and Dit answer a name's on-chain TXT from the chain even when the name has
 nameservers; hsd only when it has none.
 
 No dependencies; Node 18 or later.
@@ -101,7 +103,7 @@ The library trusts the resolver's AD flag, the "I validated this" bit, as
 Clau does with `requireDnssec`. That flag is only as good as the path to the
 resolver:
 
-- **Good:** hnsd on the same machine or on your own network, or a DoH
+- **Good:** Dit or hnsd on the same machine or on your own network, or a DoH
   URL (`https://…`) you trust.
 - **Not good:** plain DNS to a resolver across the internet. Anyone on the path
   can fake the flag.
