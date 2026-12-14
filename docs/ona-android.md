@@ -92,7 +92,7 @@ Everything above is independent of the Umbrel's Ona. The key decides the rest:
 | Setup | Approve the phone as a second client in Clau (passkey), from a bunker QR code | Import the key into Amber | Paste the nsec, or let Ona create one |
 | If the phone is lost | Revoke it in Clau; the key is safe | The key is exposed as far as Amber protects it | The key is exposed as far as Android protects Ona's files and Keystore |
 
-The engine already takes any signer (Ona's `Signer` interface). So the app can start with Clau and add Amber as an option, and you pick per phone. Clau can be reached from outside the home network, so Clau mode works anywhere.
+The engine already takes any signer (Ona's `Signer` interface). So the app can start with Clau and add Amber as an option, and you pick per phone. Clau and Ona talk through the public relays the bunker link names, so Clau mode works anywhere, with nothing at home reachable from outside.
 
 ### ShakePortal: share the engine, then maybe one app
 
@@ -105,7 +105,7 @@ The engine already takes any signer (Ona's `Signer` interface). So the app can s
 ### Notifications without depending on anything
 
 Two modes, and you choose:
-- **Check every 15 minutes:** Android's WorkManager does this, battery-friendly and fully independent, but late.
+- **Check every 15 minutes:** Android's JobScheduler does this (`CheckJob.kt`), battery-friendly and fully independent, but late.
 - **Stay connected:** a foreground service keeps the relay subscriptions open. Mail arrives at once, but Android shows a permanent "Ona is connected" notification and it uses some battery.
 
 Later, as an option: your relay pings the phone through UnifiedPush when a wrap arrives for you. The ping carries no content.
@@ -116,13 +116,13 @@ Later, as an option: your relay pings the phone through UnifiedPush when a wrap 
 
 | Difficulty | Why it's hard | Plan |
 |---|---|---|
-| The key | Real independence needs the key on the phone, and that's a risk | Clau first (key stays home), Amber as an opt-in; the engine supports both |
+| The key | Real independence needs the key on the phone, and that's a risk | Clau first (key stays home); Amber or your own nsec as opt-ins. The engine supports all three |
 | Clau's speed | First sync opens every message: two Clau round trips each, up to 45 s timeouts | Encrypted local cache of opened mail, newest first, opened in the background |
 | Shared state | Ona and the phone both change folders and blocks, sometimes offline | Done in 0.2.11: a change time per entry, the newer wins, deletions included; shards small enough for Clau to sign |
-| Both codebases are `package main` | Neither Ona's inbox nor ShakePortal's engine can be imported today | Move Ona's inbox core into its own package (used by the relay and the phone) and ShakePortal's resolver into one. The existing tests cover the move |
+| Both codebases were `package main` | Neither Ona's inbox nor ShakePortal's engine could be imported | Done in phase 2: Ona's inbox core is its own package (`ona`) and ShakePortal's resolver is `go/hns`; the phone's engine is `packages/ona-app`, shared with Windows |
 | Handshake on the phone | Absence isn't proven (ShakePortal doesn't check NSEC), the first header sync takes ~30 s, and proof services are a fallback | Missing records show as "couldn't verify" rather than "no record"; headers kept between runs; ShakePortal's checkpoint refreshes in each release |
 | Uploading files | Ona only took uploads through the Umbrel-login web page | Done in 0.2.11: Blossom uploads with an owner signature on your relay |
-| Running in the background | Android stops idle apps (Doze) | WorkManager polling or a foreground service, your choice |
+| Running in the background | Android stops idle apps (Doze) | A check every 15 minutes with JobScheduler; staying connected was dropped (above) |
 | Local data | Opened mail on a phone that can be lost | App-private storage encrypted with a key in the Android Keystore; clearing the app clears it |
 | Proof of work | Some relays ask senders for it | NIP-13 on the phone: fine for the small amounts relays ask |
 
@@ -162,7 +162,7 @@ Things that were difficulties in the earlier plan and no longer are:
      - The relay takes kind 30078 only from owners, with `d` starting `ona/`, and shows it only to its author, signed in.
    - **Blossom uploads** (`ona/blossom.go`): `PUT /upload` with a kind 24242 authorization signed by an owner key, its `x` tag matching the file. The file joins `files/sent` and is served at `/<sha256>`. `UploadBlob` is the client, and `Inbox.UploadToRelay` makes the inbox send its files that way.
    - Tests: two inboxes with one key and one relay converge, including changes made on both at once and a trash emptied on one; uploads are refused to strangers and to expired, tampered or mismatched authorizations.
-4. **App 0.1: built (4 December 2026); first released as 0.1.44 on GitHub (9 December 2026), not yet on Zapstore.** In `apps/ona-android`.
+4. **App 0.1: built (4 December 2026); first released as 0.1.44 on GitHub (9 December 2026), on Zapstore since (see the end of this phase).** In `apps/ona-android`. Its Go files (`engine.go`, `publichome.go`, `nip55.go`, `nsec.go`) moved later: the engine to `packages/ona-app`, shared with Windows, and public relays to `packages/ona-relay/ona/publichome.go`, shared with the Umbrel.
    - **The engine, `onad`** (`apps/ona-android/go`): Ona's inbox and ShakePortal's `hns`, built as a static Linux program and shipped in the APK as `libonad.so`. The app starts it as a child process; it serves the inbox page, the same `web.Inbox` as the Umbrel's, on the loopback, to whoever has the token the app made.
    - **Your relay is the inbox's home** (`ona/relayhome.go`): drafts, marks and the synced state are kept there, mail you send is stored there, and files go there by Blossom. The phone finds it among the inbox relays your address lists (the first one whose NIP-11 says it's Ona), or you give it in Settings.
    - **Opened mail is cached** (`ona/cache.go`), AES-GCM encrypted with a random key the Android Keystore wraps, so Clau opens each message once.
@@ -174,10 +174,10 @@ Things that were difficulties in the earlier plan and no longer are:
    - **Without a relay of your own (5 December 2026):** the phone can keep everything on public relays instead (`apps/ona-android/go/publichome.go`).
      - Your copies, drafts and the synced state are written to every relay chosen, and it's enough that one takes them. Reading merges them all, each event once, and of a replaceable event (a draft, a piece of the state) only the newest, since a relay that missed an update still has the old one.
      - Files go to public Blossom servers, the first that takes them (`Inbox.UploadTo`, which also accepts a 201 now).
-     - The defaults are nos.lol, bitcoiner.social and relay.primal.net, and blossom.primal.net and nostr.download for files; Settings can change them. The Blossom servers were checked to take an upload from any key with a signed preflight, uploading nothing.
+     - The defaults were nos.lol, bitcoiner.social and relay.primal.net (now relay.primal.net, nos.lol and relay.snort.social, see apps 0.1.35 and 0.1.40 below), and blossom.primal.net and nostr.download for files; Settings can change them. The Blossom servers were checked to take an upload from any key with a signed preflight, uploading nothing.
      - Until Ona finds your relay from your address, it uses public relays. Choosing them in Settings keeps it there, even if your address lists an Ona relay; giving a relay goes back.
      - Tested in Go with local relays standing in for public ones: mail that reached one relay arrives, a file falls back past a dead server, your copies reach every relay, and a second phone with the same key sees the sent mail, the star and the draft. On the emulator, Settings switched to two relays on the computer, and mail delivered to the second showed as a request.
-     - Not yet tried against the real public relays: whether they keep gift wraps, drafts and app data from any key for long.
+     - Not yet tried against the real public relays: whether they keep gift wraps, drafts and app data from any key for long. Since app 0.1.58 (Ona 0.2.60, Windows 0.1.14), Health check measures it for gift wraps: how many each relay keeps for you, the oldest, and whether any it had is gone (`relaykeep.go`).
    - **Amber beside Clau (5 December 2026):** a NIP-55 signer app such as Amber can hold the key on the phone instead (`apps/ona-android/go/nip55.go`, `SignerApp.kt`).
      - onad can't call another app, so it asks the Ona app over its own pipes: a line `@nip55 {request}` on its stdout, the answer as a line on its stdin. Only the app holds those pipes. The log moved to stderr.
      - The app asks the signer's content provider first, which answers in the background for what you told the signer to remember. Otherwise it opens the signer for you to approve, one request at a time, if Ona is on the screen. The 15-minute check can only use what's remembered.
