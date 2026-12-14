@@ -11,8 +11,8 @@ and its phases are in `docs/ona-desktop.md`.
 | `dpapi_windows.go` | The engine's cache key, sealed with DPAPI for your Windows account |
 | `hello_windows.go` | Windows Hello's prompt before Ona shows your secret key (WinRT's `UserConsentVerifier`) |
 | `secret_windows.go` | The key kept out of screenshots while shown, and out of the clipboard history when copied |
-| `shell.go` | The page's `window.OnaSecret`, answered by the app: only it asks the engine for your key, after Windows Hello. Also links out of Ona, opened in your browser |
-| `place.go` | The window opens where you left it (`window.json`) |
+| `shell.go` | What the page asks of the app, under `/app/`: your key (`window.OnaSecret`; only the app asks the engine for it, after Windows Hello), saving a file sent to you with Windows' Save dialog (`window.OnaFiles`), Settings' choices and updates, and links out of Ona, opened in your browser |
+| `place.go`, `place_windows.go` | The window opens where you left it (`window.json`), or on screen if that monitor is gone |
 | `desktop.go` | Ona's icon in the tray and its menu, closing to the tray, notifications' clicks |
 | `notify.go` | New mail as Windows notifications, by the phone's rule |
 | `prefs.go` | Settings' Notifications tab: the tray, new mail, start with Windows, updates (`desktop.json`) |
@@ -23,12 +23,21 @@ and its phases are in `docs/ona-desktop.md`.
 | `build/` | The release: the `.exe`'s resources (`syso`), the installer (`installer.nsi`), `release.sh`, the manifest's signing (`manifest`), the key maker (`updatekey`), the release notes |
 | `icons/` | Ona's icon: the drawing (`icon.svg`), and the PNGs `build/icons.py` makes from it: `icon256.png` for the window, notifications, the `.exe` and the installer, `icon32.png` for the tray |
 | `world.go` | `-offline`: a relay on 127.0.0.1 and two made-up names, `me` and `pal`, to try it without the real network |
+| `resolvers_windows.go` | The DNS servers of the connections that are up, which the Handshake engine asks when its own nameservers don't answer (as on a network that lets devices reach only its resolver) |
 | `icann-tlds.txt` | IANA's TLD list, built in (the same as the Android app's) |
+| `shell_test.go`, `update_test.go` | The page's requests to the app, and updates against a stand-in for GitHub |
 
-Ona keeps its files in `%LOCALAPPDATA%\Ona`: the inbox's state, the sealed
-cache key (`cachekey.dpapi`), your sealed secret key, the Handshake headers
-(`hns\`), the window's place (`window.json`), the app's choices
-(`desktop.json`) and `ona.log`.
+Ona keeps its files in `%LOCALAPPDATA%\Ona` (or the folder `-data` names): the
+inbox's state (`inbox.json`), where your mail is kept and how Ona signs
+(`phone.json`, the engine's settings, named as on the phone; `signer.json` for
+Clau), the sealed cache key (`cachekey.dpapi`), your secret key sealed under
+it (`key.bin`), opened mail (`opened-<key>.bin`, encrypted), files sent and
+received (`files\`), what Ona remembers about names, pictures and relays
+(`names.json`, `names-checked.json`, `avatars.json`, `relays-kept.json`), the
+Handshake headers (`hns\`), the window's place (`window.json`), the app's
+choices (`desktop.json`), WebView2's own folder (`webview\`), and `ona.log`
+(the last run's kept as `ona.old.log`). With `-offline`, the made-up names'
+inboxes are in `me\` and `pal\`.
 
 ## Build and run
 
@@ -40,6 +49,8 @@ Ona.exe -offline              # the world of its own, in %LOCALAPPDATA%\Ona-offl
 Ona.exe -offline -selftest    # sends between me and pal without a window
 Ona.exe -offline -notify      # with Windows notifications (registers Ona with Windows); pal writes again after 45 s
 Ona.exe -tray                 # in the tray, without the window (as Windows starts it)
+Ona.exe -data <folder>        # another data folder
+Ona.exe -quit                 # quits the Ona running for that data folder (the installer does, before replacing it)
 ```
 
 For the `.exe`'s icon and version, run `go run ./build/syso` first (it writes
@@ -54,8 +65,9 @@ the WebView2 runtime, which Windows 11 has.
 2. Push a tag `windows-v` plus that version, e.g. `windows-v0.1.1`. The
    workflow tests on Windows, builds on Linux, signs the update manifest with
    the `ONA_WINDOWS_UPDATE_KEY` secret and leaves a draft release.
-3. Read the draft and publish it. Installed Onas see it within a day, or at
-   once with Settings → Check now.
+3. Check the draft (its files against `SHA256SUMS`, and the manifest's
+   signature) and publish it. Installed Onas see it within a day, or at once
+   with Settings → Notifications → Updates → Check now.
 
 To build the release yourself (Linux or Docker, with Go and `nsis`):
 `sh build/release.sh` writes `dist/` with the installer, the program alone
