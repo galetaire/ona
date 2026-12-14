@@ -11,7 +11,6 @@ The one rule that makes it work: **the name says where to deliver.** A DNSSEC-si
 - **Addresses:** `local@name`, the same form as email and Nostr's NIP-05 identifiers, so `hola@galetaire` is also a valid Nostr identity.
 - **Messages:** standard Nostr private messages (NIP-17), so Ona users can also talk to anyone on Nostr, and Nostr apps that support NIP-17 can write to Ona users.
 - **Inbox:** a relay on your Umbrel, listed next to one or two public relays, so messages wait somewhere when the Umbrel is off.
-- **Bonus:** your PGP key published on the same name, for people who stay on normal email.
 
 Ona builds on the `_nostr` record (Castell's spec, used by Clau), Clau's Nostr signer, Castell's signed zone, and Dit or Arrel for validated lookups.
 
@@ -75,12 +74,12 @@ NIP-05 says clients should keep the public key, not the address: if the address 
 
 ## Ona on Umbrel
 
-Ona is one Umbrel app with two parts. It uses Clau as its signer, and Castell publishes its records.
+Ona is one Umbrel app with two parts. It uses Clau as its signer; you publish its record on your name yourself (in Castell or your nameserver), as Settings explains, and Settings checks it.
 
 | Part | What it does |
 | --- | --- |
 | Inbox relay | A small relay built on khatru that only accepts private messages addressed to your keys, and only hands them to you after you sign in to it (NIP-42 AUTH) |
-| Web app | Inbox, compose, contacts by Handshake name, and a settings page that writes the `_nostr` and PGP records into Castell's zone |
+| Web app | Inbox, compose, contacts by Handshake name, and Settings, which says what your name's `_nostr` record should hold and checks it |
 | Signer (Clau, not part of Ona) | Clau's NIP-46 remote signer holds the private key and encrypts and decrypts for Ona |
 
 **Where the decryption key lives: Clau's signer.** Clau's passkeys can't do the secp256k1 maths Nostr needs, but since version 0.3.0 Clau also runs a NIP-46 remote signer ("bunker") on the Umbrel. It keeps the Nostr secret key in its own `nostr.json`, and it already answers `nip44_encrypt` and `nip44_decrypt` (`docker/web/lib/signer.js`). The passkey only *approves* each app. So Ona connects to Clau with a `bunker://` link, approved once with your passkey, and never holds the key itself.
@@ -100,7 +99,7 @@ Ona is one Umbrel app with two parts. It uses Clau as its signer, and Castell pu
 
 **khatru's own status.** The `github.com/fiatjaf/khatru` repository was archived in January 2026; development continues as `fiatjaf.com/nostr/khatru`, whose README warns that its API still changes. Ona pins one version in `go.mod` (the last archived version, or a fixed commit of the new module, chosen when building) and upgrades on purpose.
 
-**Reaching your Umbrel relay from outside.** Senders must be able to connect to it. The natural URL is `wss://ona.galetaire` with a DANE certificate, served through Castell. That works for Ona users, since they resolve Handshake through Dit. Ordinary Nostr apps can't reach it, which is why each inbox list also names one or two public relays. Port forwarding (or another way in) is still needed for your own relay to receive from outside your network.
+**Reaching your Umbrel relay from outside.** Senders must be able to connect to it. The natural URL is `wss://ona.galetaire` with a DANE certificate, served through Castell. That works for Ona users, since they resolve Handshake through Dit. Ordinary Nostr apps can't reach it, which is why each inbox list also names one or two public relays. Port forwarding (or another way in) is still needed for your own relay to receive from outside your network. *Dropped (December 2026):* not needed. Since 0.2.48 the Umbrel can keep its mail on public relays, which senders reach from anywhere; your own relay serves your devices at home.
 
 **Working with existing Nostr apps.** Messages are standard NIP-17, so:
 
@@ -123,18 +122,11 @@ The relay can't see who sent a message: each wrap is signed with a fresh random 
 - Messages from unknown senders go to a **Requests** folder, like message requests on other platforms.
 - A sender whose own Handshake name verifies can be marked as "verified name", which is a stronger signal than a bare npub.
 
-Paid delivery (a small Lightning payment to reach a stranger's inbox) fits naturally later, since Umbrel already runs Lightning.
+Paid delivery (a small Lightning payment to reach a stranger's inbox) would fit, since Umbrel already runs Lightning. *Parked* for later (see the build plan).
 
-## Your PGP key on your name
+## Your PGP key on your name: dropped
 
-Ona's settings page can also publish your PGP public key on the Handshake name, for people who keep using normal email. It uses the OPENPGPKEY record type ([RFC 7929](https://www.rfc-editor.org/rfc/rfc7929.html)).
-
-- **Record name:** SHA-256 of the address's local part, cut to 28 bytes and written in hex, then `_openpgpkey`, then the domain. For `hola@galetaire`: `<hash>._openpgpkey.galetaire.`
-- **Value:** one public key in binary (base64 in the zone file), trimmed to the primary key, one user ID and its self-signature.
-- **Trust:** the RFC requires the answer to pass DNSSEC validation and treats anything else as a failure. Handshake plus Castell's signed zone gives exactly that.
-- **Status:** RFC 7929 is Experimental, not a standard. GnuPG can still look keys up this way (`gpg --auto-key-locate dane --locate-keys hola@galetaire`), as long as the machine resolves Handshake names.
-
-The address doesn't need a working mailbox for this: the key is useful as "the key for this Handshake identity", for encrypted files or signed documents.
+The idea was to publish your PGP public key on your name as an OPENPGPKEY record ([RFC 7929](https://www.rfc-editor.org/rfc/rfc7929.html)), for people on ordinary email. *Dropped (December 2026):* it adds little. Only machines that resolve Handshake names can fetch it, the address has no ordinary mailbox for the key to encrypt to, and the RFC is experimental, with few mail apps looking keys up this way.
 
 ## Risks and open questions
 
@@ -143,7 +135,7 @@ The address doesn't need a working mailbox for this: the key is useful as "the k
 - **Only Handshake-aware senders can look you up.** A sender must resolve Handshake names with DNSSEC (Dit, Arrel, Fingertip). Everyone else can still reach you by npub, but not by `hola@galetaire`.
 - **Relays can drop messages.** Keep two or three inbox relays, one of them your own.
 - **The recipient is visible to relays.** NIP-17 hides the sender and the real time, not who the message is for.
-- **Losing the key loses the inbox.** Messages are encrypted to the key; a new key can't read old messages. Backups and rotation need clear instructions.
+- **Losing the key loses the inbox.** Messages are encrypted to the key; a new key can't read old messages. When Ona makes a key, it asks you to keep the secret key somewhere safe before going on; a separate backup guide isn't planned (December 2026).
 - **Name expiry.** If the Handshake name lapses, someone else could point it at their key. Ona keeps known keys pinned per contact (the NIP-05 rule) and shows a warning when a name's key changes.
 
 **Open questions**
@@ -152,7 +144,8 @@ The address doesn't need a working mailbox for this: the key is useful as "the k
 - [x] Where does Ona's decryption key live? *Settled:* in Clau's NIP-46 signer on the Umbrel, which already does NIP-44. Ona has no signer of its own; Amber is optional on Android.
 - [ ] Should Clau gain per-app permissions (decrypt only) before Ona ships, and can Clau's NIP-46 traffic use Ona's relay?
 - [x] Which relay software fits a Raspberry Pi best and supports a write policy plus NIP-42 AUTH? *Settled:* a small relay built on khatru, with Ona's write and read rules as hooks (see "The inbox relay"). strfry was considered and set aside for now.
-- [ ] How do people outside your home network reach your relay: port forwarding, Tor, or a tunnel?
+- [x] How do people outside your home network reach your relay: port forwarding, Tor, or a tunnel? *Dropped:* not needed, since public relays carry mail from outside (0.2.48).
+- [ ] How long do public relays keep your mail? Not measured yet.
 
 ## Build plan
 
@@ -160,16 +153,19 @@ Each phase ends with something usable.
 
 1. **Record spec + resolver library.** *Done (December 2026):* `inbox` is in Castell's NOSTR-RECORD.md and Castell's form, and the library is [`packages/ona-resolve`](../packages/ona-resolve). Add `inbox` to Castell's NOSTR-RECORD.md. Then a library that turns `hola@galetaire` into a key and inbox relays: a TXT lookup through Dit, rejecting any answer without the AD flag. Dit has no DoH listener (v0.1 serves plain DNS on port 5300 or 53), so reuse Clau's `lib/dns.js` (also in `hns-login`), which speaks plain DNS and DoH. Only the TXT step; the `nostr.json`-over-DANE fallback waits for phase 2. Small, and every later part uses it.
 2. **Command-line send and receive.** *Done (December 2026):* [`packages/ona-cli`](../packages/ona-cli). Tested against fake relays, and live between `belikebill` (key in Clau, over NIP-46) and `fuckyea` (a test key), both ways through `wss://nos.lol`. Use an existing NIP-17 implementation (nostr-tools) on top of the library, with Clau's `bunker://` as the signer. Proves the whole path with two test names before any UI exists.
-3. **Umbrel app.** Inbox relay with its write policy, the web inbox, and the connection to Clau's signer. *Built:* [`packages/ona-relay`](../packages/ona-relay), packaged as the Umbrel app [`ona-inbox`](../ona-inbox) (this repository is its community app store; the image is built by `.github/workflows/build-image.yml`). The relay runs on khatru v0.19.1; the web inbox reads and writes with the key in Clau (NIP-46), looks names up through Dit, and also reads the owner's other inbox relays. Tested in Go, with `ona-cli`, and live with Clau and Dit (belikebill and fuckyea over nos.lol). Still to do: running it on the Umbrel at `wss://ona.<name>`.
+3. **Umbrel app.** Inbox relay with its write policy, the web inbox, and the connection to Clau's signer. *Built:* [`packages/ona-relay`](../packages/ona-relay), packaged as the Umbrel app [`ona-inbox`](../ona-inbox) (this repository is its community app store; the image is built by `.github/workflows/build-image.yml`). The relay runs on khatru v0.19.1; the web inbox reads and writes with the key in Clau (NIP-46), looks names up through Dit, and also reads the owner's other inbox relays. Tested in Go, with `ona-cli`, and live with Clau and Dit (belikebill and fuckyea over nos.lol). Running it on the Umbrel at `wss://ona.<name>`, reachable from outside: dropped (December 2026), with reaching your relay from outside.
    *Mail features,* so it feels like an email client: one conversation per subject (0.2.2); Inbox, Starred, Sent, Archive and Trash with Undo, read and starred marks kept on the server for every device, and mail-app keyboard shortcuts (0.2.4). Search, and drafts that save themselves, encrypted to yourself as NIP-37 draft wraps on your own relay (0.2.5). Attachments as NIP-17 file messages (kind 15), each file encrypted with its own key and served by your own relay at its public address (0.2.7). Forward, To autocomplete from the people you know, and blocking senders (0.2.8). A People page, and an address check in Settings that tests the whole path a message takes to you (0.2.9). Other people's Ona relays reached by DANE: their certificates are checked against TLSA records Dit validated, for sending and for files (0.2.10). Ona's state synced between your devices as encrypted NIP-78 events on your relay, and Blossom uploads signed by your key, both for the Android app (0.2.11). A race in khatru's broadcasting fixed, and the inbox page easier on a phone (0.2.12). Files sent through public Blossom servers, and signing through Amber, both for the Android app (0.2.13). The repository renamed from ones to ona (0.2.14). Signing in with your nsec in the Android app (0.2.15). Senders named by themselves: the address Ona puts in each message, or a profile's NIP-05, once its `_nostr` record names their key (0.2.16). The inbox's top bar kept in place on long lists, and keys created in the Android app (0.2.17). Addresses read from the TXT record at the name itself, which can be on the Handshake chain (0.2.18). Formatting (Markdown, with a bar of buttons and emoji) and a signature shared by your devices (0.2.19). The inbox laid out as a desktop mail app: full-width rows, and a conversation opened across the page (0.2.20); the newest message first, ticking several conversations to act on at once, and pins (0.2.21); writing across the page instead of in a corner window (0.2.22); the box to select a conversation over its avatar, and a search for emoji (0.2.23); messages across the whole width (0.2.24); writing with the formatting shown, the Markdown a button away (0.2.25); every emoji, searchable by name (0.2.26); names required, to send and to receive, with mail from senders without one held in Unverified (0.2.27); the Android app laid out as phone mail apps are, with a menu and Write at the bottom right (0.2.28); an empty Inbox shown as clear, with the logo (0.2.29); the address check in the Android app too (0.2.30); reactions, sealed and wrapped like the mail (0.2.31); custom emoji, their pictures fetched by Ona only for people you know (0.2.32); the Android app saying which step its first look for mail is at (0.2.33); signatures across the whole width (0.2.34); pictures from a `pic=` field in the `_nostr` record (0.2.35), whose Copy button works over plain http too (0.2.36), and that show on the Umbrel too, with custom emoji and attached photos (0.2.37); forgetting someone from People, with the blocked folded away there (0.2.38); Starred after Drafts in the menu (0.2.39); letters in six palette colours, taken from the name after the @, your own folders inside Archive, and Drafts before Sent in the menu (0.2.40); Requests after Trash, and Archive's folders folded away until its arrow opens them (0.2.41); Signature and Picture in Settings (0.2.42); on the Umbrel, Signature, Picture and Health check as tabs of Settings, under Inbox (0.2.43), then a flat menu with Back to inbox and a Relay tab (0.2.44); Cc and Bcc, Reply apart from Reply all, and a message's font and text size (0.2.45); your name on the Umbrel's Settings page, with whether it works and a field to change it (0.2.46), and on the phone's too (0.2.47); public relays on the Umbrel, without Castell or port forwarding (0.2.48); Connect Clau again, when Clau no longer knows Ona (0.2.49); relay.primal.net, nos.lol and relay.snort.social as the usual public relays (0.2.50); faster drafts and sending, and Send that sends once (0.2.51); signing in on the Umbrel with your secret key too (0.2.52); one Settings page for the Umbrel and the apps, and the apps' engine as a package of its own, ahead of a Windows app (0.2.53); Clau reached through every relay of its link, and checked names remembered (0.2.54); Settings opening again after 0.2.54 broke it (0.2.55); aliases for people, shared by your devices (0.2.56); aliases in the mail lists and messages (0.2.57); a new logo (0.2.58); another, an envelope on a wave, with the old one kept for the empty Inbox (0.2.59).
-4. **Castell integration.** Ona writes the `_nostr` inbox record, `nostr.json` and the OPENPGPKEY record into Castell's zone.
-5. **Android.** Clau's signer over NIP-46 (or Amber), plus either ShakePortal or an existing NIP-17 app (with Dit resolving names) as the mobile inbox.
-6. **Spam controls.** Proof-of-work settings, the Requests folder (0.2.6: mail from people you've never written to or accepted waits there), and later Lightning-paid delivery.
+4. **Castell integration.** Ona writing the `_nostr` inbox record, `nostr.json` and the OPENPGPKEY record into Castell's zone. *Dropped (December 2026):* you add the record to your name's zone yourself, once, as Settings explains.
+5. **Android.** *Done:* its own app, [`apps/ona-android`](../apps/ona-android), with ShakePortal's Handshake engine and Clau, Amber or your key as the signer ([ona-android.md](ona-android.md)). Windows followed ([ona-desktop.md](ona-desktop.md)).
+6. **Spam controls.** Proof-of-work settings, the Requests folder (0.2.6: mail from people you've never written to or accepted waits there). Lightning-paid delivery is parked.
+
+**Parked for later (December 2026):** Lightning payments to reach a stranger's inbox; several names in one inbox; Mac, Linux and Windows on ARM versions, and the Microsoft Store; one app with ShakePortal.
+
+**Dropped (December 2026):** reaching your Umbrel relay from outside your home, Castell writing your records, your PGP key on your name, instant notifications on Android, and a key backup guide.
 
 ## Sources
 
 - [NIP-17: Private Direct Messages](https://github.com/nostr-protocol/nips/blob/master/17.md)
 - [NIP-05: Mapping Nostr keys to DNS-based internet identifiers](https://github.com/nostr-protocol/nips/blob/master/05.md)
-- [RFC 7929: DANE bindings for OpenPGP](https://www.rfc-editor.org/rfc/rfc7929.html)
 - [NIP-46: Nostr Remote Signing](https://github.com/nostr-protocol/nips/blob/master/46.md)
 - [The `_nostr` record (Castell)](https://github.com/galetaire/castell/blob/main/NOSTR-RECORD.md)

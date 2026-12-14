@@ -110,6 +110,8 @@ Two modes, and you choose:
 
 Later, as an option: your relay pings the phone through UnifiedPush when a wrap arrives for you. The ping carries no content.
 
+*Decided (December 2026):* the 15-minute check stays, and instant notifications are dropped. Staying connected needs a permanent notification and some battery, and some phone makers stop such services anyway; UnifiedPush needs a second app. Neither is worth it for mail.
+
 ## The difficulties
 
 | Difficulty | Why it's hard | Plan |
@@ -274,13 +276,14 @@ Things that were difficulties in the earlier plan and no longer are:
    - **New logos (app 0.1.51, Windows 0.1.10, Ona 0.2.58):** a drawing for each place. The pages and the Umbrel store use `ona.svg`; Windows its own (`apps/ona-desktop/icons/icon.svg`); Android a launcher icon on a peach rounded square (`icons/launcher.svg`: the square's colour is the adaptive icon's background, `launcher_background`, and the drawing stays inside the 66dp circle every launcher shape keeps) and a notification icon (`icons/notification.svg`). The screen while Ona starts shows the whole launcher drawing on navy (`ic_logo`). The Windows and launcher drawings were redrawn for Windows 0.1.11 and app 0.1.52, and the launcher's again for app 0.1.53, 0.1.54 (from a PNG, that once) and 0.1.55.
    - **New logos again (app 0.1.56, Windows 0.1.12, Ona 0.2.59):** an envelope on a wave. The pages use the Windows drawing (`packages/ona-relay/web/ona.svg`, centred in a square), and the Umbrel menu the Android launcher's, on its peach square (`ona-inbox/ona.svg`); the empty Inbox keeps the logo before it (`clear.svg`). `scripts/svg2vector.py` now reads matrix transforms on curves and skips PowerPoint's clipPath.
    - **Saving files sent to you (app 0.1.57):** a file that isn't a picture did nothing on the phone when tapped: the page made a download link, and a web view ignores those. Now the page hands the file to the app (`OnaFiles.save`, as on Windows), which takes it from the engine and asks where to keep it with Android's Save dialog (the sender's name and type filled in; Downloads first). A card's old error also goes when you try again (all three apps). Checked on the Android 17 emulator against a relay and a sender on the computer, offline: a stranger's file on a private address was refused with the engine's reason; once the sender was accepted, the Save dialog opened as "Invoice December.pdf", and the saved file matched the one sent, byte for byte.
-   - **Still to do:** the Zapstore listing (`zapstore.yaml`, the claim by hand), like ShakePortal's.
-5. **Files and sharing.** Attachments both ways, plus the share sheet.
-6. **Choices.** "Stay connected" notifications, Requests, People, search.
-7. **Maybe one app.** ShakePortal's portal inside Ona, or Ona inside ShakePortal.
+   - **On Zapstore (December 2026):** the listing is `zapstore.yaml`, published with `scripts/zapstore.ps1` (see the app's README).
+5. **Files and sharing.** Attachments both ways: done (saving since 0.1.57). Still to do: sharing to Ona from other apps (the share sheet).
+6. **Choices.** Requests, People and search: done. "Stay connected" notifications: dropped (above).
+7. **Maybe one app.** ShakePortal's portal inside Ona, or Ona inside ShakePortal. *Parked* for later (December 2026).
 
 ## Questions to settle
 
-- **One app or two:** one app later, or keep ShakePortal and Ona as separate apps sharing the engine?
-- **Where the shared Go engine lives:** in the ShakePortal repository as a package, or in its own repository?
-- **Notifications:** is a 15-minute check acceptable for 0.1? It's what 0.1 does.
+- **One app or two:** one app later, or keep ShakePortal and Ona as separate apps sharing the engine? *Parked:* two apps sharing the engine, for now.
+- **Where the shared Go engine lives:** in the ShakePortal repository as a package, or in its own repository? *Settled:* ShakePortal's `go/hns` package, imported by `packages/ona-app`.
+- **Notifications:** is a 15-minute check acceptable? *Settled (December 2026):* yes; instant notifications are dropped.
+- **How long public relays keep mail:** not measured yet.
