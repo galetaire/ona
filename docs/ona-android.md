@@ -94,13 +94,13 @@ Everything above is independent of the Umbrel's Ona. The key decides the rest:
 
 The engine already takes any signer (Ona's `Signer` interface). So the app can start with Clau and add Amber as an option, and you pick per phone. Clau and Ona talk through the public relays the bunker link names, so Clau mode works anywhere, with nothing at home reachable from outside.
 
-### ShakePortal: share the engine, then maybe one app
+### ShakePortal: share the engine, keep two apps
 
 | | How | Verdict |
 |---|---|---|
 | Paired apps | Ona asks ShakePortal, as a separate app, to resolve and connect (a bound service or a loopback API) | Two apps that must both be installed and running, plus a protocol between them. Not worth it |
 | **Shared engine (recommended)** | Turn ShakePortal's `go/` into an importable package; Ona's phone engine imports it | Same language, no IPC, each app stays whole. Each app syncs its own headers (a few KB a day) |
-| One app, later | Ona includes the portal: browsing Handshake sites, plus mail | Easy once the engine is shared: the portal is the VPN, the local proxy and the CA on top of the same engine |
+| One app | Ona includes the portal: browsing Handshake sites, plus mail | Easy once the engine is shared, but a mail app would ask for a VPN and a certificate authority, and take Android's one VPN slot. *Dropped (December 2026):* two apps |
 
 ### Notifications without depending on anything
 
@@ -279,11 +279,11 @@ Things that were difficulties in the earlier plan and no longer are:
    - **On Zapstore (December 2026):** the listing is `zapstore.yaml`, published with `scripts/zapstore.ps1` (see the app's README).
 5. **Files and sharing.** Attachments both ways: done (saving since 0.1.57). Still to do: sharing to Ona from other apps (the share sheet).
 6. **Choices.** Requests, People and search: done. "Stay connected" notifications: dropped (above).
-7. **Maybe one app.** ShakePortal's portal inside Ona, or Ona inside ShakePortal. *Parked* for later (December 2026).
+7. **Maybe one app.** ShakePortal's portal inside Ona, or Ona inside ShakePortal. *Dropped (December 2026):* two apps sharing the engine.
 
 ## Questions to settle
 
-- **One app or two:** one app later, or keep ShakePortal and Ona as separate apps sharing the engine? *Parked:* two apps sharing the engine, for now.
+- **One app or two:** one app later, or keep ShakePortal and Ona as separate apps sharing the engine? *Settled (December 2026):* two apps sharing the engine.
 - **Where the shared Go engine lives:** in the ShakePortal repository as a package, or in its own repository? *Settled:* ShakePortal's `go/hns` package, imported by `packages/ona-app`.
 - **Notifications:** is a 15-minute check acceptable? *Settled (December 2026):* yes; instant notifications are dropped.
 - **How long public relays keep mail:** measured from app 0.1.58 (Ona 0.2.60, Windows 0.1.14) on, in Health check (see ona-design.md's open questions).

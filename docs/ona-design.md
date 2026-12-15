@@ -163,9 +163,11 @@ Each phase ends with something usable.
 5. **Android.** *Done:* its own app, [`apps/ona-android`](../apps/ona-android), with ShakePortal's Handshake engine and Clau, Amber or your key as the signer ([ona-android.md](ona-android.md)). Windows followed ([ona-desktop.md](ona-desktop.md)).
 6. **Spam controls.** Proof-of-work settings, the Requests folder (0.2.6: mail from people you've never written to or accepted waits there). Lightning-paid delivery is parked.
 
-**Parked for later (December 2026):** Lightning payments to reach a stranger's inbox; several names in one inbox; Mac, Linux and Windows on ARM versions, and the Microsoft Store; one app with ShakePortal.
+**Next (December 2026):** Ona for Linux, then for Mac, from the Windows app's shell ([ona-desktop.md](ona-desktop.md)).
 
-**Dropped (December 2026):** reaching your Umbrel relay from outside your home, Castell writing your records, your PGP key on your name, instant notifications on Android, and a key backup guide.
+**Parked for later (December 2026):** Lightning payments to reach a stranger's inbox; several names in one inbox; Windows on ARM, and the Microsoft Store.
+
+**Dropped (December 2026):** reaching your Umbrel relay from outside your home, Castell writing your records, your PGP key on your name, instant notifications on Android, a key backup guide, and one app with ShakePortal (Ona and ShakePortal stay two apps sharing the Handshake engine).
 
 ## Sources
 

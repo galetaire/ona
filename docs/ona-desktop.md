@@ -209,7 +209,7 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
    - An update end to end (9 December 2026): this PC's Ona 0.1.0, from the release, found 0.1.1 with Check now ("Ona 0.1.1 is out", What's new linked); Update downloaded and checked the installer, ran it and quit; the installer finished and reopened Ona as 0.1.1 (the release's file byte for byte, Settings → Apps 0.1.1, the data and choices kept). The downloaded installer was left in the temporary folder, so Ona now clears its old `ona-update-*` folders a minute after start.
    - Connecting Clau stayed on "Waiting for Clau…" for 3 minutes on a fresh install (9 December 2026). Ona sent "connect" only to the relays up when the first one was, usually `relay.primal.net`, and Clau hears nothing through primal (a ping through it went unanswered; through `nos.lol` and `relay.snort.social`, answered at once). A request still waiting now goes to each relay as it connects, once, and only every relay refusing ends it early; tested with a signer heard only on the slower of two relays, and on this PC (connected at once). Connecting Clau is logged now: its relays, their errors, an approval asked for, and the result. Shared code, so the Umbrel and Android have it with their next release.
    - Still to see: uninstalling; a clean Windows 11, with the browser download's SmartScreen warning.
-7. **Later.** The Store (MSIX); macOS and Linux from the same shell (Wails builds both; Keychain and the Secret Service in place of DPAPI); several names in one inbox. *Parked* for now (December 2026).
+7. **Linux, then macOS** from the same shell (Wails builds both; Keychain and the Secret Service in place of DPAPI): next (December 2026). Linux's plan: [ona-linux.md](ona-linux.md). The Store (MSIX) and several names in one inbox: *parked*.
 
 ## The difficulties
 
@@ -225,7 +225,7 @@ Everything in `%LOCALAPPDATA%\Ona` (per user, not roaming): the inbox's state, t
 
 ## Open questions for you
 
-- **Windows on ARM** (Surface and other Snapdragon laptops): in the first release, or later? *Parked* for later (December 2026), with macOS, Linux and the Store.
+- **Windows on ARM** (Surface and other Snapdragon laptops): in the first release, or later? *Parked* for later (December 2026), with the Store.
 
 Decided:
 
