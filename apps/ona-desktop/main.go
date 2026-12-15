@@ -119,7 +119,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	cfg := onaapp.Config{DataDir: *dataDir, CacheKey: key, Token: sh.token, NativeToken: sh.native, App: "desktop", Head: []byte(pageHead)}
+	cfg := onaapp.Config{DataDir: *dataDir, CacheKey: key, Token: sh.token, NativeToken: sh.native, App: "desktop", Head: []byte(pageHead + systemHead(thisSystem()))}
 	if *offline {
 		w, err := newWorld(*dataDir, cfg)
 		if err != nil {
@@ -172,11 +172,15 @@ func main() {
 		Width:    1280,
 		Height:   820,
 		MinWidth: minWidth, MinHeight: minHeight,
-		Hidden: *inTray,
+		// In the tray, if there's one to come back from; else minimised
+		Hidden: *inTray && hasTray(),
 		// The engine's token, once: the page keeps it as a cookie
 		URL: "/?t=" + sh.token,
 	}
 	start, ok := loadPlace(*dataDir, onScreen)
+	if *inTray && !hasTray() {
+		opts.StartState = application.WindowStateMinimised
+	}
 	if ok {
 		applyPlace(&opts, start)
 	} else {

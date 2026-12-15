@@ -103,6 +103,24 @@ window.OnaDesktop = (() => {
 </script>
 `
 
+// systemInfo: what the pages say about the system Ona runs on (SYS in
+// settings.html; Windows' words where a field is missing)
+type systemInfo struct {
+	Name    string `json:"name"`   // "Windows", "Linux"
+	Unlock  string `json:"unlock"` // what asks before your secret key shows
+	Kept    string `json:"kept"`   // what keeps the key your secret key is sealed under
+	Start   string `json:"start"`  // "starting …" in the Notifications tab
+	SignIn  string `json:"signIn"` // "Start Ona …"
+	Tray    bool   `json:"tray"`
+	Updates bool   `json:"updates"`
+}
+
+// systemHead: systemInfo for the pages' <head>, after pageHead
+func systemHead(s systemInfo) string {
+	b, _ := json.Marshal(s) // escapes <, > and &, so it stays inside the script
+	return "<script>window.OnaSystem = " + string(b) + ";</script>\n"
+}
+
 // What Windows Hello's prompt says
 const helloMessage = "Show your secret key in Ona. Anyone who sees it can read your mail and write as you."
 
@@ -196,7 +214,7 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.sys.openURL(u); err != nil {
-			reply(w, http.StatusInternalServerError, map[string]string{"error": "Windows couldn't open the link: " + err.Error()})
+			reply(w, http.StatusInternalServerError, map[string]string{"error": systemName + " couldn't open the link: " + err.Error()})
 			return
 		}
 		reply(w, http.StatusOK, map[string]bool{"opened": true})
@@ -205,7 +223,7 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/app/prefs":
 		if body.StartWithWindows != nil && *body.StartWithWindows != s.sys.startsUp() {
 			if err := s.sys.setStartUp(*body.StartWithWindows); err != nil {
-				reply(w, http.StatusInternalServerError, map[string]string{"error": "Windows didn't take it: " + err.Error()})
+				reply(w, http.StatusInternalServerError, map[string]string{"error": systemName + " didn't take it: " + err.Error()})
 				return
 			}
 		}
@@ -267,7 +285,7 @@ func (s *shell) save(w http.ResponseWriter, id, name string) {
 	}
 	path, err := s.sys.saveAs(fileName(name))
 	if err != nil {
-		reply(w, http.StatusInternalServerError, map[string]string{"error": "Windows' Save dialog: " + err.Error()})
+		reply(w, http.StatusInternalServerError, map[string]string{"error": "The Save dialog: " + err.Error()})
 		return
 	}
 	if path == "" {

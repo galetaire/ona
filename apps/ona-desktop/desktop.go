@@ -73,10 +73,10 @@ func (d *desktop) tray() {
 }
 
 // keepOnClose: closing the window hides it while Settings says to keep Ona
-// in the tray; otherwise Ona quits
+// in the tray, and there is a tray to come back from; otherwise Ona quits
 func (d *desktop) keepOnClose() {
 	d.window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		if d.quitting.Load() || !d.sh.prefs.get().CloseToTray {
+		if d.quitting.Load() || !d.sh.prefs.get().CloseToTray || !hasTray() {
 			return
 		}
 		e.Cancel()

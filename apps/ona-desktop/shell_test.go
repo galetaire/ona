@@ -402,3 +402,15 @@ func TestSignIn(t *testing.T) {
 		t.Errorf("a wrong token: %d, %d cookies", rec.Code, len(rec.Result().Cookies()))
 	}
 }
+
+// The system's words reach the pages as data, never as markup
+func TestSystemHead(t *testing.T) {
+	head := systemHead(systemInfo{Name: "Linux", Kept: "</script><b>x</b>", Tray: false})
+	if strings.Count(head, "</script>") != 1 || !strings.Contains(head, `"name":"Linux"`) || !strings.Contains(head, `"tray":false`) {
+		t.Errorf("systemHead: %s", head)
+	}
+	s := thisSystem()
+	if s.Name == "" || s.Unlock == "" || s.Kept == "" || s.Start == "" || s.SignIn == "" {
+		t.Errorf("thisSystem leaves words out: %+v", s)
+	}
+}

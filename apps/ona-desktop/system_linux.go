@@ -1,14 +1,13 @@
 package main
 
 // Ona for Linux (docs/ona-linux.md): what Windows' own files do
-// (*_windows.go), the Linux way. Phase 1 makes it run; some pieces are
-// stand-ins until phase 2 (the keyring, the confirmation before showing your
-// key, the clipboard, starting at sign-in), and updates come with the
-// AppImage in phase 3.
+// (*_windows.go), the Linux way. Updates come with the AppImage (phase 3).
 
 import (
 	"bufio"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +18,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/godbus/dbus/v5"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // Under WSL (Windows' Linux), WebKit's GPU path draws a blank window: draw
@@ -56,49 +58,140 @@ func installUpdate(string, func()) error {
 	return errors.New("Ona for Linux doesn't update itself yet")
 }
 
-// Where the cache key is kept, in Ona's data folder: for now a file only
-// you can read; the keyring in phase 2
-const cacheKeyFile = "cachekey"
+// The cache key (the opened-mail cache and your secret key are sealed under
+// it) is kept in your keyring (keyring_linux.go); Ona's folder only notes
+// that it is (keyringMark). Where no keyring answers, it's a file only you
+// can read (cacheKeyFile).
+const (
+	cacheKeyFile = "cachekey"
+	keyringMark  = "cachekey.keyring"
+	keyringLabel = "Ona: the key to your mail on this computer"
+)
+
+// keyKept: where cacheKey found or put the key, "keyring" or "file"
+var keyKept string
+
+// useKeyring: the keyring cacheKey uses (a test goes without)
+var useKeyring = openKeyring
 
 // cacheKey opens the key, or makes one the first time.
 func cacheKey(dataDir string) ([]byte, error) {
 	file := filepath.Join(dataDir, cacheKeyFile)
-	key, err := os.ReadFile(file)
-	if err == nil {
+	if key, err := os.ReadFile(file); err == nil {
 		if len(key) != 32 {
 			return nil, fmt.Errorf("%s isn't a cache key (%d bytes): Ona leaves it as it is", file, len(key))
 		}
+		keyKept = "file"
 		return key, nil
-	}
-	if !errors.Is(err, fs.ErrNotExist) {
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	key = make([]byte, 32)
+	attrs := keyringAttrs(dataDir)
+	_, marked := os.Stat(filepath.Join(dataDir, keyringMark))
+	k, err := useKeyring()
+	if marked == nil {
+		if err != nil {
+			return nil, fmt.Errorf("Ona's key is in your keyring, which didn't answer (%v): Ona needs it to open the mail it keeps here", err)
+		}
+		defer k.Close()
+		key, err := k.get(attrs)
+		switch {
+		case err != nil:
+			return nil, err
+		case key == nil:
+			return nil, fmt.Errorf("Ona's key is no longer in your keyring, so the mail kept in %s can't be opened: Ona leaves the folder as it is (moving it aside starts Ona afresh)", dataDir)
+		case len(key) != 32:
+			return nil, errors.New("the keyring's item for Ona isn't a cache key: Ona leaves it as it is")
+		}
+		keyKept = "keyring"
+		return key, nil
+	}
+	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	if err := writeFileAtomic(file, key); err != nil {
+	if errors.Is(err, errNoKeyring) {
+		if err := writeFileAtomic(file, key); err != nil {
+			return nil, err
+		}
+		keyKept = "file"
+		return key, os.Chmod(file, 0o600)
+	}
+	if err != nil {
 		return nil, err
 	}
-	return key, os.Chmod(file, 0o600)
+	defer k.Close()
+	// A key already there, its note gone: kept, never replaced
+	if have, err := k.get(attrs); err != nil {
+		return nil, err
+	} else if len(have) == 32 {
+		key = have
+	} else if err := k.put(keyringLabel, attrs, key); err != nil {
+		return nil, err
+	}
+	if err := writeFileAtomic(filepath.Join(dataDir, keyringMark), []byte("Ona's cache key is in your keyring (the Secret Service), as \""+keyringLabel+"\".\n")); err != nil {
+		return nil, err
+	}
+	keyKept = "keyring"
+	return key, nil
 }
 
-// Showing your secret key: a confirmation in phase 2; until then, no
-func askHello(uintptr, string) (int32, error) { return helloNotConfigured, nil }
+// keyringAttrs: the keyring item of this data folder
+func keyringAttrs(dataDir string) map[string]string {
+	sum := sha256.Sum256([]byte(filepath.Clean(dataDir)))
+	return map[string]string{"application": "io.github.galetaire.ona", "folder": hex.EncodeToString(sum[:8])}
+}
+
+// askHello: Linux has no Windows Hello, and polkit's password prompt needs
+// a policy installed as root, which an AppImage can't do (docs/ona-linux.md).
+// So a plain question over the window, honest about what it can't stop.
+func askHello(_ uintptr, message string) (int32, error) {
+	app := application.Get()
+	if app == nil {
+		return helloDeviceNotPresent, nil
+	}
+	answer := make(chan int32, 1)
+	d := app.Dialog.Question().SetTitle("Show your secret key?").
+		SetMessage(message + "\n\nOn Linux any program running as you could read it too, and nothing keeps it out of screenshots.")
+	show := d.AddButton("Show")
+	show.OnClick(func() { answer <- helloVerified })
+	cancel := d.AddButton("Cancel")
+	cancel.OnClick(func() { answer <- helloCanceled })
+	d.SetDefaultButton(cancel).SetCancelButton(cancel)
+	d.Show()
+	select {
+	case a := <-answer:
+		return a, nil
+	case <-time.After(promptWait):
+		return helloCanceled, nil
+	}
+}
 
 func helloSays(result int32) string {
 	switch result {
 	case helloVerified, helloCanceled:
 		return ""
 	}
-	return "Showing your secret key isn't in Ona for Linux yet."
+	return "Ona couldn't ask you before showing your secret key: try again with its window open."
 }
 
 // No system keeps a window out of screenshots on Linux (X11 or Wayland)
 func hideFromCapture(uintptr, bool) error { return nil }
 
-func copySecret(uintptr, string, time.Duration) error {
-	return errors.New("copying your secret key isn't in Ona for Linux yet")
+// copySecret: the clipboard, cleared after a while unless something else
+// was copied since. Linux has no mark that keeps it out of clipboard
+// managers' history for every desktop.
+func copySecret(_ uintptr, text string, clearAfter time.Duration) error {
+	app := application.Get()
+	if app == nil || !app.Clipboard.SetText(text) {
+		return errors.New("the clipboard didn't take it")
+	}
+	time.AfterFunc(clearAfter, func() {
+		if now, ok := app.Clipboard.Text(); ok && now == text {
+			app.Clipboard.SetText("")
+		}
+	})
+	return nil
 }
 
 // openURL: the desktop's default app for the link (linkOut checked it)
@@ -109,13 +202,6 @@ func openURL(u string) error {
 	}
 	go cmd.Wait()
 	return nil
-}
-
-// Starting at sign-in: phase 2 (~/.config/autostart)
-func startsWithWindows() bool { return false }
-
-func setStartWithWindows(bool) error {
-	return errors.New("starting Ona when you sign in isn't in Ona for Linux yet")
 }
 
 // The window's saved place: any is taken for now
@@ -170,3 +256,27 @@ const followsRedirects = false
 
 // The system, as the offline test's messages name it
 const systemName = "Linux"
+
+// hasTray: something shows tray icons (StatusNotifierItem): KDE, Xfce,
+// Cinnamon, Ubuntu's GNOME do; plain GNOME needs the AppIndicator extension
+func hasTray() bool {
+	conn, err := dbus.ConnectSessionBus()
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	var has bool
+	conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, "org.kde.StatusNotifierWatcher").Store(&has)
+	return has
+}
+
+// thisSystem: Linux's words for the pages, once cacheKey has said where the
+// key is kept
+func thisSystem() systemInfo {
+	kept := "a key your desktop's keyring keeps"
+	if keyKept == "file" {
+		kept = "a key in a file only your account can read (no keyring answered on this desktop)"
+	}
+	return systemInfo{Name: "Linux", Unlock: "a confirmation", Kept: kept,
+		Start: "when you sign in", SignIn: "when you sign in", Tray: hasTray(), Updates: canUpdate}
+}

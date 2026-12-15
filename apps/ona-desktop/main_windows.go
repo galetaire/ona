@@ -37,3 +37,11 @@ const followsRedirects = true
 
 // The system, as the offline test's messages name it
 const systemName = "Windows"
+
+// Windows always has its notification area
+func hasTray() bool { return true }
+
+func thisSystem() systemInfo {
+	return systemInfo{Name: "Windows", Unlock: "Windows Hello", Kept: "a key Windows keeps for your account",
+		Start: "with Windows", SignIn: "when you sign in to Windows", Tray: hasTray(), Updates: canUpdate}
+}

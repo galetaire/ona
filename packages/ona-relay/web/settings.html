@@ -36,7 +36,8 @@ function themeToggle(button) {
 </script>
 <style>
   /* One settings page for the three: the Umbrel (no data-app), the Android
-     app (data-app="android") and the Windows app (data-app="desktop").
+     app (data-app="android") and the Windows and Linux app (data-app="desktop",
+     whose window.OnaSystem names the system: SYS below).
      data-only on an element lists the flavours that show it. The Umbrel and
      the desktop share the inbox's frame and tabs; the phone is one page,
      top to bottom. */
@@ -261,7 +262,7 @@ function themeToggle(button) {
     <div id="key-part">
       <h2 class="sub">Your secret key</h2>
       <p class="muted" data-only="android">Or Ona keeps your nsec on this phone, encrypted with a key Android's keystore holds. It's the simplest way, but anything that gets into Ona could use your key; Clau or Amber keep it apart.</p>
-      <p class="muted" data-only="desktop">Or Ona keeps your nsec on this computer, encrypted with a key Windows keeps for your account. It's the simplest way, but anything that gets into Ona, or runs as you, could use your key; Clau keeps it apart.</p>
+      <p class="muted" data-only="desktop">Or Ona keeps your nsec on this computer, encrypted with <span data-sys="kept">a key Windows keeps for your account</span>. It's the simplest way, but anything that gets into Ona, or runs as you, could use your key; Clau keeps it apart.</p>
       <form id="key-form">
         <input id="nsec" type="password" autocapitalize="off" placeholder="nsec1…" autocomplete="off" spellcheck="false" aria-label="Secret key (nsec)">
         <button class="quiet" id="key-use" type="submit">Use this key</button>
@@ -274,16 +275,16 @@ function themeToggle(button) {
 
 <div class="tab" id="tab-notifications" data-only="desktop" hidden>
   <h1>Notifications</h1>
-  <p class="lead">New mail, the tray, starting with Windows, and updates.</p>
+  <p class="lead">New mail, the tray, starting <span data-sys="start">with Windows</span><span id="up-lead">, and updates</span>.</p>
   <section aria-labelledby="pc-h">
     <h2 id="pc-h">On this computer</h2>
-    <label class="check"><input type="checkbox" id="pc-tray"><span>Keep Ona in the tray when you close its window<span class="hint">New mail still arrives and is notified. Quit Ona from its icon in the tray.</span></span></label>
+    <label class="check"><input type="checkbox" id="pc-tray"><span>Keep Ona in the tray when you close its window<span class="hint" id="pc-tray-hint">New mail still arrives and is notified. Quit Ona from its icon in the tray.</span></span></label>
     <label class="check"><input type="checkbox" id="pc-notify"><span>Notify you of new mail</span></label>
     <label class="check"><input type="checkbox" id="pc-sender"><span>Show who wrote and the subject<span class="hint">Off, a notification says only that there's new mail: anyone near your screen sees it.</span></span></label>
-    <label class="check"><input type="checkbox" id="pc-start"><span>Start Ona when you sign in to Windows<span class="hint">In the tray, without its window.</span></span></label>
+    <label class="check"><input type="checkbox" id="pc-start"><span>Start Ona <span data-sys="signIn">when you sign in to Windows</span><span class="hint">In the tray, without its window.</span></span></label>
     <div class="msg" id="pc-msg" role="status"></div>
   </section>
-  <section aria-labelledby="up-h">
+  <section aria-labelledby="up-h" id="up-part">
     <h2 id="up-h">Updates</h2>
     <p id="up-now">…</p>
     <label class="check"><input type="checkbox" id="pc-updates"><span>Check for updates every day<span class="hint">Ona asks GitHub, where it's released, and installs nothing without you. An update is checked against Ona's own signing key before it runs.</span></span></label>
@@ -625,11 +626,20 @@ async function watchHandshake() {
   if (h) setTimeout(watchHandshake, h.synced ? 60000 : 3000);
 }
 
-// The Windows app's own choices (apps/ona-desktop/prefs.go)
+// The system the desktop app runs on, as its shell says (apps/ona-desktop,
+// systemInfo); Windows' words when it doesn't
+const SYS = Object.assign({name: 'Windows', unlock: 'Windows Hello', kept: 'a key Windows keeps for your account',
+  start: 'with Windows', signIn: 'when you sign in to Windows', tray: true, updates: true}, window.OnaSystem || {});
+document.querySelectorAll('[data-sys]').forEach(e => { e.textContent = SYS[e.dataset.sys]; });
+if (!SYS.tray) $('pc-tray-hint').textContent = 'Nothing on this desktop shows tray icons, so closing Ona\'s window quits it.';
+if (!SYS.updates) $('up-part').hidden = $('up-lead').hidden = true;
+
+// The desktop app's own choices (apps/ona-desktop/prefs.go)
 const PC = {'pc-tray': 'closeToTray', 'pc-notify': 'notify', 'pc-sender': 'showSender', 'pc-start': 'startWithWindows', 'pc-updates': 'checkUpdates'};
 function showDesktop(p) {
   for (const [id, key] of Object.entries(PC)) $(id).checked = !!p[key];
   $('pc-sender').disabled = !p.notify;
+  $('pc-tray').disabled = !SYS.tray;
 }
 async function loadDesktop() {
   try { showDesktop(await window.OnaDesktop.prefs()); } catch (e) { say('pc-msg', e.message, true); }
@@ -638,6 +648,7 @@ async function loadDesktop() {
     try { showDesktop(await window.OnaDesktop.prefs({[key]: $(id).checked})); }
     catch (e) { $(id).checked = !$(id).checked; say('pc-msg', e.message, true); }
   };
+  if (!SYS.updates) return;
   showUpdate(await window.OnaDesktop.update().catch(e => ({error: e.message})));
   $('up-check').onclick = async () => {
     $('up-check').disabled = true;
@@ -659,7 +670,7 @@ async function loadDesktop() {
 // asked: the person just pressed Check now, so "up to date" is news
 function showUpdate(u, asked) {
   const when = u.checked ? new Date(u.checked * 1000).toLocaleString('en-GB', {dateStyle: 'medium', timeStyle: 'short'}) : '';
-  $('up-now').textContent = `Ona for Windows ${u.current || ''}` + (u.available ? `. Ona ${u.latest} is out.` : u.checked && !u.error ? `, up to date (checked ${when}).` : '.');
+  $('up-now').textContent = `Ona for ${SYS.name} ${u.current || ''}` + (u.available ? `. Ona ${u.latest} is out.` : u.checked && !u.error ? `, up to date (checked ${when}).` : '.');
   $('up-install').hidden = !u.available;
   $('up-install').textContent = u.available ? `Update to ${u.latest}` : 'Update';
   if (u.error) say('up-msg', u.error, true);
@@ -676,7 +687,7 @@ function hideKey() { $('shown-key').hidden = true; $('shown-nsec').textContent =
 // onaKeyShown.
 $('show-key').onclick = () => {
   if (!window.OnaSecret?.reveal) {
-    say('signer-msg', ANDROID ? "Showing your secret key needs the Ona app and the phone's screen lock." : 'Showing your secret key needs the Ona app and Windows Hello.', true);
+    say('signer-msg', ANDROID ? "Showing your secret key needs the Ona app and the phone's screen lock." : `Showing your secret key needs the Ona app and ${SYS.unlock}.`, true);
     return;
   }
   say('signer-msg', 'Unlock to show your secret key…');

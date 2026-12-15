@@ -13,6 +13,7 @@ replace github.com/fiatjaf/khatru => ../../packages/ona-relay/third_party/khatru
 require (
 	github.com/galetaire/ona/packages/ona-app v0.0.0
 	github.com/galetaire/ona/packages/ona-relay v0.0.0
+	github.com/godbus/dbus/v5 v5.2.2
 	github.com/nbd-wtf/go-nostr v0.51.8
 	github.com/tc-hib/winres v0.3.1
 	github.com/wailsapp/wails/v3 v3.1.0
@@ -40,7 +41,6 @@ require (
 	github.com/fiatjaf/khatru v0.19.1 // indirect
 	github.com/galetaire/ShakePortal/go v0.0.0-20261210155846-46342d06760b // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
-	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/josharian/intern v1.0.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/compress v1.18.7 // indirect
