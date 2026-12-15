@@ -32,17 +32,6 @@ var (
 	pinterfaceNamespace     = [16]byte{0x11, 0xf4, 0x7a, 0xd5, 0x7b, 0x73, 0x42, 0xc0, 0xab, 0xae, 0x87, 0x8b, 0x1e, 0x16, 0xad, 0xee}
 )
 
-// UserConsentVerificationResult
-const (
-	helloVerified = iota
-	helloDeviceNotPresent
-	helloNotConfigured
-	helloDisabledByPolicy
-	helloDeviceBusy
-	helloRetriesExhausted
-	helloCanceled
-)
-
 // helloSays: what the page says for each answer; "" for Verified and
 // Canceled (you know you cancelled)
 func helloSays(result int32) string {

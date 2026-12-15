@@ -43,7 +43,13 @@ Almost everything. The engine (`packages/ona-app`), the pages, and most of the s
 
 ## Phases
 
-1. **It runs:** the desktop app builds for Linux with stand-ins for the Windows pieces, and `-offline` works in WSLg (the window, sending between `me` and `pal`, `-selftest`).
+1. **It runs: done (15 December 2026).** The desktop app builds for Linux (`build/linux/Dockerfile`: Ubuntu 24.04, GTK 4.14, WebKitGTK 2.52, a 19 MB program), with what each system does in its own files (`*_windows.go`, `system_linux.go`) and stand-ins for phase 2's pieces. Windows' behaviour is unchanged and its tests pass; the same tests pass on Linux.
+   - In WSLg, offline: `-selftest` passed (a draft 7 ms, sending 7 ms, pal reading it 21 ms); the window showed the inbox, pal's message in Requests, opened it, sent a reply typed in the window ("Sent to pal."), and opened Settings.
+   - Found on the way:
+     - Wails' one-copy lock is a D-Bus name on Linux, whose parts can't start with a digit: Linux's ID gets a letter in front (Windows keeps its own, which older installers ask to quit).
+     - Wails serves the page through a custom scheme, and WebKitGTK neither follows the engine's redirect on the first request nor keeps its cookie. On Linux the shell serves the page on that first request itself, and vouches for the window's requests with the engine's token: only the window reaches the shell (no port, and no other page opens inside it). Android's engine is unchanged.
+     - Under WSL, WebKit's GPU path drew a blank window: Ona draws in software there.
+     - WSLg has no tray (no StatusNotifierWatcher), as expected: phase 2's fallback.
 2. **The Linux pieces:** the keyring, the confirmation, autostart, DNS servers, links, the tray's fallback, and the pages' wording. Go tests for each, run in CI on Linux.
 3. **Release:** the AppImage, updates, the release job, and its notes (checking the SHA-256, making it executable).
 4. **A real Linux desktop** before the first release: the tray, notifications and their clicks, the keyring, an update.

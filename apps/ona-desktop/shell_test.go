@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
-	"golang.org/x/sys/windows/registry"
 
 	onaapp "github.com/galetaire/ona/packages/ona-app"
 	"github.com/galetaire/ona/packages/ona-relay/ona"
@@ -96,10 +94,13 @@ func TestShowYourSecretKey(t *testing.T) {
 			t.Errorf("GET %s: %d, not the desktop's page with OnaSecret", path, code)
 		}
 	}
-	// Not without the page's cookie, nor from a form (no X-Ona), nor a GET
-	if code, _ := do(sh, "POST", "/app/key/show", ""); code != http.StatusForbidden {
+	// Not without the page's cookie (where the shell doesn't vouch for the
+	// window itself), nor from a form (no X-Ona), nor a GET
+	if code, _ := do(sh, "POST", "/app/key/show", ""); followsRedirects && code != http.StatusForbidden {
 		t.Errorf("without the cookie: %d", code)
 	}
+	// (Where the shell vouches for the window, that one went through)
+	sys.asked, sys.calls = 0, nil
 	req := httptest.NewRequest("POST", "/app/key/show", nil)
 	req.Header.Set("Cookie", "ona="+sh.token)
 	rec := httptest.NewRecorder()
@@ -124,9 +125,9 @@ func TestShowYourSecretKey(t *testing.T) {
 	if code != 200 || strings.Contains(body, "nsec1") || !strings.Contains(body, `"error":""`) || len(sys.calls) != 0 {
 		t.Errorf("cancelled: %d %s %v", code, body, sys.calls)
 	}
-	// No Windows Hello: how to set it up
+	// Not set up (no Windows Hello): the system's own words, never the key
 	sys.result = helloNotConfigured
-	if _, body := do(sh, "POST", "/app/key/show", "", page...); !strings.Contains(body, "Set up Windows Hello") || strings.Contains(body, "nsec1") {
+	if _, body := do(sh, "POST", "/app/key/show", "", page...); helloSays(helloNotConfigured) == "" || !strings.Contains(body, helloSays(helloNotConfigured)) || strings.Contains(body, "nsec1") {
 		t.Errorf("not set up: %s", body)
 	}
 	// Verified: the window is guarded first, then the key
@@ -169,40 +170,6 @@ func TestSaysComputer(t *testing.T) {
 	}
 }
 
-// WinRT's IID for IAsyncOperation<Boolean>, as Windows' headers give it
-func TestPinterfaceIID(t *testing.T) {
-	got := pinterfaceIID("pinterface({9fc2b0bb-e446-44e2-aa61-9cab8f636af2};b1)").String()
-	if want := "{CDB5EFB3-5788-509D-9BE1-71CCB8A3362A}"; got != want {
-		t.Errorf("got %s, want %s", got, want)
-	}
-}
-
-func TestCacheKey(t *testing.T) {
-	dir := t.TempDir()
-	key, err := cacheKey(dir)
-	if err != nil || len(key) != 32 {
-		t.Fatal(key, err)
-	}
-	sealed, _ := os.ReadFile(filepath.Join(dir, cacheKeyFile))
-	if bytes.Contains(sealed, key) {
-		t.Fatal("the key is in the file in the clear")
-	}
-	again, err := cacheKey(dir)
-	if err != nil || !bytes.Equal(again, key) {
-		t.Fatalf("reopened: %v", err)
-	}
-	// Sealed elsewhere: refused, and the file kept
-	damaged := bytes.Clone(sealed)
-	damaged[len(damaged)-1] ^= 0xff
-	os.WriteFile(filepath.Join(dir, cacheKeyFile), damaged, 0o600)
-	if _, err := cacheKey(dir); err == nil || !strings.Contains(err.Error(), "another Windows account") {
-		t.Errorf("a damaged seal: %v", err)
-	}
-	if after, _ := os.ReadFile(filepath.Join(dir, cacheKeyFile)); !bytes.Equal(after, damaged) {
-		t.Error("the damaged file was replaced")
-	}
-}
-
 // Only web and mail links leave Ona, rebuilt before Windows sees them
 func TestLinksOut(t *testing.T) {
 	sh, sys, _ := newShell(t)
@@ -231,7 +198,7 @@ func TestLinksOut(t *testing.T) {
 	if got := strings.Join(sys.calls, ","); got != "open https://example.com/a?b=c#d,open http://example.com,open mailto:ana@example.com" {
 		t.Errorf("opened: %s", got)
 	}
-	if code, _ := do(sh, "POST", "/app/open", `{"url": "https://example.com"}`); code != http.StatusForbidden {
+	if code, _ := do(sh, "POST", "/app/open", `{"url": "https://example.com"}`); followsRedirects && code != http.StatusForbidden {
 		t.Errorf("without the cookie: %d", code)
 	}
 }
@@ -261,10 +228,6 @@ func TestPlace(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, placeFile), []byte("{"), 0o600)
 	if _, ok := loadPlace(dir, everywhere); ok {
 		t.Error("a broken file")
-	}
-	// This screen's middle is on a screen; far away isn't
-	if !onScreen(10, 10) || onScreen(-1000000, -1000000) {
-		t.Error("onScreen")
 	}
 }
 
@@ -361,7 +324,7 @@ func TestDesktopPrefs(t *testing.T) {
 		t.Errorf("Windows asked: %v", sys.calls)
 	}
 	// Only the page: without its token, nothing
-	if code, _ := do(sh, "POST", "/app/prefs", `{"notify": false}`); code != http.StatusForbidden {
+	if code, _ := do(sh, "POST", "/app/prefs", `{"notify": false}`); followsRedirects && code != http.StatusForbidden {
 		t.Errorf("without the token: %d", code)
 	}
 }
@@ -406,34 +369,6 @@ func TestSaveFile(t *testing.T) {
 	}
 }
 
-func TestStartWithWindows(t *testing.T) {
-	// A key of the test's own, never Windows' Run key
-	was := runKey
-	runKey = `Software\OnaTest-` + randomHex(4)
-	t.Cleanup(func() {
-		registry.DeleteKey(registry.CURRENT_USER, runKey)
-		runKey = was
-	})
-	if startsWithWindows() {
-		t.Fatal("on before it was set")
-	}
-	if err := setStartWithWindows(true); err != nil {
-		t.Fatal(err)
-	}
-	if !startsWithWindows() || !strings.Contains(startCommand(), `" -tray`) {
-		t.Errorf("on: %v %q", startsWithWindows(), startCommand())
-	}
-	if err := setStartWithWindows(false); err != nil {
-		t.Fatal(err)
-	}
-	if startsWithWindows() {
-		t.Error("still on")
-	}
-	if err := setStartWithWindows(false); err != nil {
-		t.Errorf("off twice: %v", err)
-	}
-}
-
 func TestLaunchArgs(t *testing.T) {
 	got := strings.Join(launchArgs([]string{"-Embedding", "-tray", "-data", `C:\x`, "/ToastActivated"}), " ")
 	if got != `-tray -data C:\x` {
@@ -441,19 +376,29 @@ func TestLaunchArgs(t *testing.T) {
 	}
 }
 
-// This computer's DNS servers, as the Handshake engine's fallback sees them
-func TestNetworkResolvers(t *testing.T) {
-	got := readResolvers()
-	t.Logf("network resolvers: %v", got)
-	for _, s := range got {
-		host, port, err := net.SplitHostPort(s)
-		if err != nil || port != "53" || !usableResolver(net.ParseIP(host)) {
-			t.Errorf("%q isn't a usable resolver address", s)
-		}
+// Where the web view doesn't follow redirects (Linux): the window's first
+// request gets the page and the cookie at once, and only with the token
+func TestSignIn(t *testing.T) {
+	sh, _, _ := newShell(t)
+	rec := httptest.NewRecorder()
+	sh.signIn(rec, httptest.NewRequest("GET", "/?t="+sh.token, nil))
+	res := rec.Result()
+	if res.StatusCode != 200 || !strings.Contains(rec.Body.String(), "<html") || len(res.Cookies()) != 1 {
+		t.Fatalf("signing in: %d, %d cookies, %.80q", res.StatusCode, len(res.Cookies()), rec.Body.String())
 	}
-	for ip, want := range map[string]bool{"192.168.1.27": true, "127.0.0.1": false, "fe80::1": false, "fec0:0:0:ffff::1": false, "2001:db8::53": true} {
-		if usableResolver(net.ParseIP(ip)) != want {
-			t.Errorf("usableResolver(%s) != %v", ip, want)
-		}
+	// The cookie opens the API
+	req := httptest.NewRequest("GET", "/api/phone", nil)
+	req.Header.Set("X-Ona", "1")
+	req.AddCookie(res.Cookies()[0])
+	rec = httptest.NewRecorder()
+	sh.engine.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Errorf("the API with the cookie: %d", rec.Code)
+	}
+	// A wrong token: refused, no cookie
+	rec = httptest.NewRecorder()
+	sh.signIn(rec, httptest.NewRequest("GET", "/?t="+randomHex(32), nil))
+	if rec.Code != 403 || len(rec.Result().Cookies()) != 0 {
+		t.Errorf("a wrong token: %d, %d cookies", rec.Code, len(rec.Result().Cookies()))
 	}
 }

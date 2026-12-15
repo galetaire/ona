@@ -168,7 +168,7 @@ func (w *world) selftest(ctx context.Context) error {
 		return err
 	}
 	if err := step("me sends it", func() error {
-		r, err := w.me.Send(ctx, ona.SendRequest{To: "pal", Subject: "Spike", Text: "Hello pal, from Windows.", Draft: d.ID})
+		r, err := w.me.Send(ctx, ona.SendRequest{To: "pal", Subject: "Spike", Text: "Hello pal, from " + systemName + ".", Draft: d.ID})
 		if err == nil && !r.Delivered {
 			err = errors.New("not delivered")
 		}

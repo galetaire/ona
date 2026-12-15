@@ -131,7 +131,7 @@ func TestUpdateRoute(t *testing.T) {
 	if code != 200 || !strings.Contains(out, `"latest":"9.0.0"`) || !strings.Contains(out, `"available":true`) {
 		t.Errorf("check: %d %s", code, out)
 	}
-	if code, _ := do(sh, "POST", "/app/update", `{"install": true}`); code != http.StatusForbidden {
+	if code, _ := do(sh, "POST", "/app/update", `{"install": true}`); followsRedirects && code != http.StatusForbidden {
 		t.Errorf("without the token: %d", code)
 	}
 }

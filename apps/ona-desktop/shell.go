@@ -107,7 +107,17 @@ window.OnaDesktop = (() => {
 const helloMessage = "Show your secret key in Ona. Anyone who sees it can read your mail and write as you."
 
 func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !followsRedirects {
+		// WebKitGTK keeps no cookie from Wails' scheme, so the shell vouches
+		// for the window itself. Only the window reaches it: no port is
+		// opened, and no other page opens inside it (linkOut).
+		r.Header.Set("X-Ona-Token", s.token)
+	}
 	if !strings.HasPrefix(r.URL.Path, "/app/") {
+		if !followsRedirects && r.Method == http.MethodGet && r.URL.Path == "/" && r.URL.Query().Has("t") {
+			s.signIn(w, r)
+			return
+		}
 		// A request this slow leaves the page waiting: say which
 		start := time.Now()
 		s.engine.ServeHTTP(w, r)
@@ -315,6 +325,31 @@ func linkOut(raw string) (string, bool) {
 		return "", false
 	}
 	return u.String(), true
+}
+
+// signIn: the engine answers the window's first request (/?t=<token>) with
+// its cookie and a redirect to /. Where the web view doesn't follow
+// redirects from the app (WebKitGTK's custom scheme), the shell does: the
+// page in the same answer.
+func (s *shell) signIn(w http.ResponseWriter, r *http.Request) {
+	rec := httptest.NewRecorder()
+	s.engine.ServeHTTP(rec, r)
+	res := rec.Result()
+	if res.StatusCode != http.StatusSeeOther {
+		for k, v := range res.Header {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(res.StatusCode)
+		w.Write(rec.Body.Bytes())
+		return
+	}
+	page := r.Clone(r.Context())
+	page.URL.RawQuery, page.RequestURI = "", "/"
+	for _, c := range res.Cookies() {
+		page.AddCookie(c)
+		http.SetCookie(w, c)
+	}
+	s.engine.ServeHTTP(w, page)
 }
 
 func reply(w http.ResponseWriter, status int, v any) {

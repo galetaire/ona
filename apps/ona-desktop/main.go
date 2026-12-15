@@ -1,9 +1,10 @@
-// Ona for Windows (docs/ona-desktop.md): a Wails v3 window (WebView2)
-// showing Ona's inbox page, its API answered by the app's engine
+// Ona for Windows and Linux (docs/ona-desktop.md, docs/ona-linux.md): a
+// Wails v3 window (WebView2, or WebKitGTK on Linux) showing Ona's inbox page, its API answered by the app's engine
 // (packages/ona-app, the same as the phone's) in the same process: no port
-// is opened for the page. The cache key is sealed with DPAPI, Handshake
-// names are proven here (ShakePortal's hns), and your secret key is shown
-// only after Windows Hello.
+// is opened for the page. The cache key is sealed with DPAPI on Windows,
+// Handshake names are proven here (ShakePortal's hns), and your secret key
+// is shown only after Windows Hello. What differs on each system is in its
+// *_windows.go and *_linux.go files.
 //
 // -offline runs it in a world of its own instead, to try it without the
 // real network: a relay on 127.0.0.1, two throwaway keys and two made-up
@@ -18,18 +19,17 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"flag"
-	"fmt"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
-	"golang.org/x/sys/windows"
 
 	onaapp "github.com/galetaire/ona/packages/ona-app"
 )
@@ -43,13 +43,16 @@ var icannTLDs []byte
 
 var started = time.Now()
 
+// dataFlag: -data, when given, for starting Ona at sign-in with it
+var dataFlag string
+
 func main() {
-	home := filepath.Join(os.Getenv("LOCALAPPDATA"), "Ona")
+	home := defaultDataDir()
 	dataDir := flag.String("data", home, "where Ona keeps your mail, its keys and the Handshake headers")
 	offline := flag.Bool("offline", false, "a world of its own: a relay on 127.0.0.1 and two made-up names, nothing on the real network")
 	selftest := flag.Bool("selftest", false, "with -offline: send between the two test names without a window, print the times, and quit")
-	inTray := flag.Bool("tray", false, "start in the tray, without the window (as Windows starts it)")
-	notify := flag.Bool("notify", false, "with -offline: Windows notifications too, as Ona has without -offline")
+	inTray := flag.Bool("tray", false, "start in the tray, without the window (as the system starts it at sign-in)")
+	notify := flag.Bool("notify", false, "with -offline: the system's notifications too, as Ona has without -offline")
 	quit := flag.Bool("quit", false, "quit the Ona running for this data folder (the installer, before it replaces Ona)")
 	flag.CommandLine.Parse(launchArgs(os.Args[1:]))
 	if *dataDir != home {
@@ -76,6 +79,12 @@ func main() {
 		services = append(services, application.NewService(d.toasts))
 	}
 	folder := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(*dataDir))))
+	instance := hex.EncodeToString(folder[:8])
+	if runtime.GOOS != "windows" {
+		// A D-Bus name there, whose parts can't start with a digit. Windows
+		// keeps its own, which installers before this one ask to quit.
+		instance = "d" + instance
+	}
 	app := application.New(application.Options{
 		Name:     "Ona",
 		Icon:     appIcon,
@@ -85,7 +94,7 @@ func main() {
 			WebviewUserDataPath: filepath.Join(*dataDir, "webview"),
 		},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "io.github.galetaire.ona." + hex.EncodeToString(folder[:8]),
+			UniqueID: "io.github.galetaire.ona." + instance,
 			OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
 				if slices.Contains(second.Args, "-quit") {
 					log.Print("quitting, as asked by another copy (the installer)")
@@ -124,7 +133,7 @@ func main() {
 			}
 			return
 		}
-		if err := w.palWrites(context.Background(), "Hello from pal", "Ona on Windows: this came from pal, through the relay on 127.0.0.1."); err != nil {
+		if err := w.palWrites(context.Background(), "Hello from pal", "Ona on "+systemName+": this came from pal, through the relay on 127.0.0.1."); err != nil {
 			log.Printf("pal couldn't write: %v", err)
 		}
 		sh.engine = w.engine
@@ -187,14 +196,9 @@ func main() {
 	d.tray()
 	d.keepOnClose()
 	// Updates, never in the offline test (it stays off the real network)
-	if !*offline {
+	if !*offline && canUpdate {
 		sh.updates = newUpdater(func(path string) error {
-			if err := openURL(path); err != nil {
-				return err
-			}
-			// The installer asks Ona to quit too; quitting first is kinder
-			time.AfterFunc(time.Second, func() { application.InvokeSync(d.quit) })
-			return nil
+			return installUpdate(path, func() { application.InvokeSync(d.quit) })
 		})
 		ctx, stop := context.WithCancel(context.Background())
 		defer stop()
@@ -248,11 +252,10 @@ func startLog(dataDir string) {
 	log.SetOutput(io.MultiWriter(f, os.Stderr))
 }
 
-// fail: a window has no console to print to, so Windows' own message box
+// fail: a window may have no console to print to, so the system's own
+// message too (showFailure)
 func fail(err error) {
 	log.Print(err)
-	text, _ := windows.UTF16PtrFromString(fmt.Sprintf("Ona couldn't start.\n\n%v", err))
-	title, _ := windows.UTF16PtrFromString("Ona")
-	windows.MessageBox(0, text, title, windows.MB_OK|windows.MB_ICONERROR)
+	showFailure("Ona couldn't start.\n\n" + err.Error())
 	os.Exit(1)
 }

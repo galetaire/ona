@@ -53,6 +53,3 @@ func startCommand() string {
 	}
 	return cmd
 }
-
-// dataFlag: -data, when given (main sets it)
-var dataFlag string
