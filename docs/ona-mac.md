@@ -19,9 +19,9 @@ Almost everything compiles for Mac already: with Wails' C-free Mac backend (`GOO
 |---|---|
 | DPAPI / the Secret Service keep the cache key | The **Keychain** (a generic password, one per data folder). Unsigned, the Keychain ties the item to this build's signature, so after an update it asks once whether the new Ona may use it ("Always Allow"); signing removes that |
 | Windows Hello / a confirmation before showing your key | **Touch ID, or your Mac's password** (LocalAuthentication's device-owner check): the real equivalent of Windows Hello |
-| The window kept out of screenshots while the key shows | The same on Mac (Wails' content protection: the window's sharing type set to none) |
-| A copied key kept out of clipboard history | Marked concealed (`org.nspasteboard.ConcealedType`, which clipboard managers respect), cleared a minute later |
-| Start with Windows / the autostart entry | **Open at login** (Wails' autostart, Apple's `SMAppService` on macOS 13 and later), starting in the menu bar |
+| The window kept out of screenshots while the key shows | The same on Mac: the window's sharing type set to none. macOS 15.8's `screencapture` leaves it out (CI's screenshot) |
+| A copied key kept out of clipboard history | On this Mac's clipboard only (not Universal Clipboard to your other devices), marked concealed and transient (`org.nspasteboard.ConcealedType`, `TransientType`, which clipboard managers respect), cleared a minute later unless something else was copied |
+| Start with Windows / the autostart entry | **Open at login**: a launch agent of yours (`~/Library/LaunchAgents/io.github.galetaire.ona.plist`), starting Ona in the menu bar; macOS lists it in Login Items. Apple's `SMAppService` wants a signed app, so it waits for phase 5. Refused while macOS runs Ona from a temporary copy (opened from Downloads), which a restart removes |
 | The tray | **The menu bar** icon (a template image, drawn in the menu bar's own colour); every Mac has one, so there's no fallback to need |
 | — | **The app menu**: Ona, Edit (so ⌘C, ⌘V, ⌘X, ⌘A and ⌘Z work in the page) and Window; ⌘Q quits, ⌘W closes the window; clicking Ona in the Dock brings the window back |
 | Notifications (Windows' toasts / D-Bus) | Apple's notification centre, which needs Ona as an app bundle with its ID (`io.github.galetaire.ona`); macOS asks once to allow them. To confirm on an unsigned app |
@@ -31,7 +31,7 @@ Almost everything compiles for Mac already: with Wails' C-free Mac backend (`GOO
 | The installer / the AppImage replaces Ona on update | Ona.app replaced in place: the update's copy unpacked beside it, swapped in by renaming, then Ona reopens. Downloaded by Ona itself, it carries no quarantine mark, so no Open Anyway again |
 | "Ona couldn't start" | A Mac alert, and the log |
 
-**The page's first request.** Linux's WebKit neither followed the engine's redirect nor kept its cookie under Wails' scheme, so the shell vouches for the window itself there (`followsRedirects`). Mac's WebKit is the same engine behind a different scheme handler: phase 1 finds out which way it goes.
+**The page's first request.** Linux's WebKit neither followed the engine's redirect nor kept its cookie under Wails' scheme, so the shell vouches for the window itself there (`followsRedirects`). Mac's WebKit is the same engine behind a different scheme handler; vouching works there too (phase 1).
 
 **The pages.** They take the system's words from the shell (`window.OnaSystem`): "Touch ID or your Mac's password", "a key your Mac's Keychain keeps", "when you log in".
 
@@ -55,7 +55,13 @@ Almost everything compiles for Mac already: with Wails' C-free Mac backend (`GOO
      - The page's first request needed nothing new: the shell vouches for the window as on Linux (`followsRedirects` off).
      - The linker is told the same minimum macOS (12.0) as the compiler.
    - For phase 2's wording: Settings still says "the tray" where the Mac has the menu bar.
-2. **The Mac pieces:** the Keychain, Touch ID or the password before showing your key, the window kept out of screenshots, the concealed clipboard, open at login, the menu bar icon, notifications, the pages' wording. Go tests for each that a machine can run (the Keychain on CI's Mac; Touch ID needs a person, so its stand-in is tested instead).
+2. **The Mac pieces: done (16 December 2026),** on branch `mac/phase-2`.
+   - `mac_darwin.go` asks macOS itself (cgo, Objective-C): the Keychain, Touch ID or the password (LocalAuthentication), the window's sharing type, the clipboard. `mac_nocgo_darwin.go` stands in for vetting from another system.
+   - The cache key: Linux's code, now shared (`cachekey_unix.go`), over the Secret Service on Linux and the Keychain on the Mac (`keychain_darwin.go`); a file where neither answers.
+   - Open at login: `startup_darwin.go`. The menu bar's icon: `icons/menubar.png`, a template made by `build/mac/menubar-icon.sh`. macOS is asked once whether Ona may notify, when it opens with notifications on, or before the first one.
+   - Settings says "the menu bar" on the Mac (`window.OnaSystem.trayName`).
+   - On GitHub's Mac: the Keychain (an item made, read, kept without its note, removed), the clipboard (concealed and transient, cleared only while unchanged), the launch agent's plist (`plutil`) and Touch ID's answers all tested; the tour's last screenshot, taken with the window hidden, shows the desktop where the window was.
+   - Left for a real Mac (phase 4): Touch ID's own dialog, notifications and their clicks, the Keychain's question after an update, opening at login.
 3. **Release:** the universal Ona.app, the .dmg and the zip, updates replacing Ona.app, the release job, and its notes (checking the SHA-256, Open Anyway).
 4. **A real Mac** before the first release: someone with a Mac (a friend, or a Mac rented by the hour) goes through the same list as Linux's phase 4: the menu bar, notifications and their clicks, the Keychain, Touch ID, open at login, real mail, and an update.
 5. **Later: signed and notarized,** with the Apple Developer Program: no Open Anyway, no Keychain question after updates. The app doesn't change; the release job signs with a Developer ID and sends Ona to Apple's notary.
