@@ -45,7 +45,7 @@ func hasTray() bool { return true }
 
 func thisSystem() systemInfo {
 	return systemInfo{Name: "Windows", Unlock: "Windows Hello", Kept: "a key Windows keeps for your account",
-		Start: "with Windows", SignIn: "when you sign in to Windows", Tray: hasTray(), Updates: canUpdate(),
+		Start: "with Windows", SignIn: "when you sign in to Windows", Tray: hasTray(), TrayName: "the tray", Updates: canUpdate(),
 		Updating: "Starting the installer. Ona closes now and opens again when it’s done."}
 }
 

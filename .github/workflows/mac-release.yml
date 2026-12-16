@@ -32,6 +32,11 @@ jobs:
         run: |
           go vet ./...
           go test -count=1 ./...
+      # The Keychain (a test item, removed after) and the clipboard, on
+      # GitHub's Mac
+      - name: Test the Keychain and the clipboard
+        working-directory: apps/ona-desktop
+        run: ONA_KEYRING_TEST=1 ONA_MAC_TEST=1 go test -count=1 -v -run 'TestCacheKeyInKeyring|TestCopyConcealed|TestLaunchAgent|TestLAResult' .
       # The window's pages: their scripts must parse
       - name: Test the pages
         working-directory: packages/ona-relay

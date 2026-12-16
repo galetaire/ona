@@ -275,13 +275,13 @@ function themeToggle(button) {
 
 <div class="tab" id="tab-notifications" data-only="desktop" hidden>
   <h1>Notifications</h1>
-  <p class="lead">New mail, the tray, starting <span data-sys="start">with Windows</span><span id="up-lead">, and updates</span>.</p>
+  <p class="lead">New mail, <span data-sys="trayName">the tray</span>, starting <span data-sys="start">with Windows</span><span id="up-lead">, and updates</span>.</p>
   <section aria-labelledby="pc-h">
     <h2 id="pc-h">On this computer</h2>
-    <label class="check"><input type="checkbox" id="pc-tray"><span>Keep Ona in the tray when you close its window<span class="hint" id="pc-tray-hint">New mail still arrives and is notified. Quit Ona from its icon in the tray.</span></span></label>
+    <label class="check"><input type="checkbox" id="pc-tray"><span>Keep Ona in <span data-sys="trayName">the tray</span> when you close its window<span class="hint" id="pc-tray-hint">New mail still arrives and is notified. Quit Ona from its icon in <span data-sys="trayName">the tray</span>.</span></span></label>
     <label class="check"><input type="checkbox" id="pc-notify"><span>Notify you of new mail</span></label>
     <label class="check"><input type="checkbox" id="pc-sender"><span>Show who wrote and the subject<span class="hint">Off, a notification says only that there's new mail: anyone near your screen sees it.</span></span></label>
-    <label class="check"><input type="checkbox" id="pc-start"><span>Start Ona <span data-sys="signIn">when you sign in to Windows</span><span class="hint">In the tray, without its window.</span></span></label>
+    <label class="check"><input type="checkbox" id="pc-start"><span>Start Ona <span data-sys="signIn">when you sign in to Windows</span><span class="hint">In <span data-sys="trayName">the tray</span>, without its window.</span></span></label>
     <div class="msg" id="pc-msg" role="status"></div>
   </section>
   <section aria-labelledby="up-h" id="up-part">
@@ -629,7 +629,7 @@ async function watchHandshake() {
 // The system the desktop app runs on, as its shell says (apps/ona-desktop,
 // systemInfo); Windows' words when it doesn't
 const SYS = Object.assign({name: 'Windows', unlock: 'Windows Hello', kept: 'a key Windows keeps for your account',
-  start: 'with Windows', signIn: 'when you sign in to Windows', tray: true, updates: true,
+  start: 'with Windows', signIn: 'when you sign in to Windows', tray: true, trayName: 'the tray', updates: true,
   updating: 'Starting the installer. Ona closes now and opens again when it’s done.'}, window.OnaSystem || {});
 document.querySelectorAll('[data-sys]').forEach(e => { e.textContent = SYS[e.dataset.sys]; });
 if (!SYS.tray) $('pc-tray-hint').textContent = 'Nothing on this desktop shows tray icons, so closing Ona\'s window quits it.';

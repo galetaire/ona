@@ -18,6 +18,6 @@ data="${TMPDIR:-/tmp}/ona-tour-$$"
       ;;
   esac
 done
-for view in inbox message write settings notifications; do
+for view in inbox message write settings notifications hidden; do
   [ -s "$out/$view.png" ] || { echo "no screenshot of $view" >&2; cat "$out/ona.log" >&2; exit 1; }
 done

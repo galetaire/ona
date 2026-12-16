@@ -113,13 +113,15 @@ window.OnaDesktop = (() => {
 // systemInfo: what the pages say about the system Ona runs on (SYS in
 // settings.html; Windows' words where a field is missing)
 type systemInfo struct {
-	Name    string `json:"name"`   // "Windows", "Linux"
-	Unlock  string `json:"unlock"` // what asks before your secret key shows
-	Kept    string `json:"kept"`   // what keeps the key your secret key is sealed under
-	Start   string `json:"start"`  // "starting …" in the Notifications tab
-	SignIn  string `json:"signIn"` // "Start Ona …"
-	Tray    bool   `json:"tray"`
-	Updates bool   `json:"updates"`
+	Name   string `json:"name"`   // "Windows", "Linux"
+	Unlock string `json:"unlock"` // what asks before your secret key shows
+	Kept   string `json:"kept"`   // what keeps the key your secret key is sealed under
+	Start  string `json:"start"`  // "starting …" in the Notifications tab
+	SignIn string `json:"signIn"` // "Start Ona …"
+	Tray   bool   `json:"tray"`
+	// "the tray", "the menu bar"
+	TrayName string `json:"trayName"`
+	Updates  bool   `json:"updates"`
 	// What Settings says once an update is on its way in
 	Updating string `json:"updating"`
 }

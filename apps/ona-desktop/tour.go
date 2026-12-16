@@ -32,6 +32,9 @@ func (d *desktop) tour(w *world) {
 		{"write", func() { d.goTo("write", "") }},
 		{"settings", func() { d.window.ExecJS(`location.assign('/setup')`) }},
 		{"notifications", func() { d.window.ExecJS(`location.hash = 'notifications'`) }},
+		// As while your secret key shows: the screenshot should leave the
+		// window out, where the system keeps to it
+		{"hidden", func() { hideFromCapture(uintptr(d.window.NativeWindow()), true) }},
 	}
 	// The window opens and its page loads
 	time.Sleep(6 * time.Second)

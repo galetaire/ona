@@ -22,8 +22,9 @@ const (
 	promptWait = 2 * time.Minute
 )
 
-// errNoKeyring: no Secret Service on this desktop
-var errNoKeyring = errors.New("no keyring answers on this desktop")
+// What the messages call it: "Ona's key is in your keyring (the Secret
+// Service)"
+const keyringName = "your keyring (the Secret Service)"
 
 // secret is the Secret Service's Secret struct, (oayays)
 type secret struct {
@@ -82,6 +83,20 @@ func (k *keyring) find(attrs map[string]string) ([]dbus.ObjectPath, error) {
 		return nil, fmt.Errorf("the keyring: %w", err)
 	}
 	return append(unlocked, locked...), nil
+}
+
+// remove: the items with these attributes (a test's cleanup)
+func (k *keyring) remove(attrs map[string]string) error {
+	paths, err := k.find(attrs)
+	if err != nil {
+		return err
+	}
+	for _, p := range paths {
+		if err := k.conn.Object(secretsName, p).Call("org.freedesktop.Secret.Item.Delete", 0).Err; err != nil {
+			return fmt.Errorf("the keyring: %w", err)
+		}
+	}
+	return nil
 }
 
 // get: the secret of the item with these attributes; nil if there's none

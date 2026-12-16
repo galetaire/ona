@@ -66,7 +66,7 @@ func (d *desktop) tray() {
 	menu.AddSeparator()
 	menu.Add("Quit Ona").OnClick(func(*application.Context) { d.quit() })
 	t := d.app.SystemTray.New()
-	t.SetIcon(trayIcon)
+	setTrayIcon(t)
 	t.SetTooltip("Ona")
 	t.SetMenu(menu)
 	t.OnClick(d.bringBack)
@@ -91,6 +91,7 @@ func (d *desktop) notify(n note) error {
 		id = "ona-" + n.From[:16]
 	}
 	toastIcon()
+	d.allowNotify()
 	return d.toasts.SendNotification(notifications.NotificationOptions{
 		ID:    id,
 		Title: n.Title,

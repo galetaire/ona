@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package main
 
 import (
@@ -8,8 +10,9 @@ import (
 	"testing"
 )
 
-// Against a real keyring: ONA_KEYRING_TEST=1 inside a desktop session, or a
-// gnome-keyring started for the test (build/linux/keyring-test.sh). Never on
+// Against a real keyring: ONA_KEYRING_TEST=1 inside a desktop session, a
+// gnome-keyring started for the test (build/linux/keyring-test.sh), or the
+// Mac's login Keychain (CI's Mac). Never on
 // your own keyring by accident: it's skipped otherwise.
 func TestCacheKeyInKeyring(t *testing.T) {
 	if os.Getenv("ONA_KEYRING_TEST") != "1" {
@@ -36,7 +39,8 @@ func TestCacheKeyInKeyring(t *testing.T) {
 		t.Fatalf("without its note: %v", err)
 	}
 	// Another folder, another key
-	other, err := cacheKey(t.TempDir())
+	otherDir := t.TempDir()
+	other, err := cacheKey(otherDir)
 	if err != nil || bytes.Equal(other, key) {
 		t.Fatalf("another folder: %v", err)
 	}
@@ -45,15 +49,12 @@ func TestCacheKeyInKeyring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paths, err := k.find(keyringAttrs(dir))
-	if err != nil || len(paths) != 1 {
-		t.Fatalf("finding it: %v %v", paths, err)
-	}
-	if err := k.conn.Object(secretsName, paths[0]).Call("org.freedesktop.Secret.Item.Delete", 0).Err; err != nil {
+	if err := k.remove(keyringAttrs(dir)); err != nil {
 		t.Fatal(err)
 	}
+	k.remove(keyringAttrs(otherDir))
 	k.Close()
-	if _, err := cacheKey(dir); err == nil || !strings.Contains(err.Error(), "no longer in your keyring") {
+	if _, err := cacheKey(dir); err == nil || !strings.Contains(err.Error(), "no longer in "+keyringName) {
 		t.Errorf("gone from the keyring: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, cacheKeyFile)); err == nil {

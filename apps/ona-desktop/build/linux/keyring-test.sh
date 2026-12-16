@@ -1,5 +1,5 @@
 #!/bin/sh
-# The keyring test (keyring_linux_test.go) against a GNOME Keyring of its
+# The keyring test (cachekey_unix_test.go) against a GNOME Keyring of its
 # own, in a D-Bus session of its own: never your keyring. Inside the build
 # image, from apps/ona-desktop:
 #   docker run --rm -v "$PWD/../..:/src" -w /src/apps/ona-desktop ona-linux-build sh build/linux/keyring-test.sh
