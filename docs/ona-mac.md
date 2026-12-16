@@ -46,7 +46,15 @@ Almost everything compiles for Mac already: with Wails' C-free Mac backend (`GOO
 
 ## Phases
 
-1. **It builds and opens.** `system_darwin.go` with the Mac's data folder, links, DNS servers, the failure alert, and stand-ins for phase 2's pieces; Ona.app with its Info.plist and icon; the app menu. A workflow on GitHub's Mac machine runs the Go tests, `-offline -selftest`, then opens the window in the offline world and keeps screenshots: the inbox, pal's message, Settings. Windows' and Linux's behaviour unchanged, their tests passing.
+1. **It builds and opens: done (16 December 2026),** on branch `mac/phase-1`.
+   - `system_darwin.go`: the data folder, links (`open`), DNS servers (`scutil --dns`, parsed by a test that runs on every system), the failure alert (`osascript`, the message passed as an argument), and stand-ins for phase 2's pieces. `desktop_darwin.go`: the menus (Ona with About, Hide and Quit; Edit; Window with Close) and the Dock's click bringing the window back. Closing the window quits Ona unless Settings keeps it in the menu bar, as on the other systems.
+   - Ona.app (`build/mac/build.sh`): Apple Silicon and Intel builds joined with `lipo`, `Info.plist` (macOS 12 and later), `Ona.icns` (the artwork within Apple's 824-of-1024 margin), signed ad hoc, zipped.
+   - `.github/workflows/mac-release.yml` on GitHub's Mac (macOS 15.8 Sequoia, Apple Silicon): the Go tests, the pages, the build, `-offline -selftest` (passed: 106 ms), then `-offline -tour` with `build/mac/tour.sh` taking a screenshot of each view. The screenshots showed the inbox (Requests 1), pal's message opened ("Ona on Mac: this came from pal"), a new message, Settings and its Notifications tab in the Mac's words; Ona's menus and its icon in the menu bar; the Dock icon.
+   - Found on the way:
+     - Wails runs the shell's scripts in the page (`ExecJS`) only once the page says "wails:runtime:ready", which Wails' own runtime does and Ona's pages, not loading it, never did. On the Mac the tour's steps never ran; on Windows and Linux a notification's click could only bring the window forward. The page head now says it, on every system.
+     - The page's first request needed nothing new: the shell vouches for the window as on Linux (`followsRedirects` off).
+     - The linker is told the same minimum macOS (12.0) as the compiler.
+   - For phase 2's wording: Settings still says "the tray" where the Mac has the menu bar.
 2. **The Mac pieces:** the Keychain, Touch ID or the password before showing your key, the window kept out of screenshots, the concealed clipboard, open at login, the menu bar icon, notifications, the pages' wording. Go tests for each that a machine can run (the Keychain on CI's Mac; Touch ID needs a person, so its stand-in is tested instead).
 3. **Release:** the universal Ona.app, the .dmg and the zip, updates replacing Ona.app, the release job, and its notes (checking the SHA-256, Open Anyway).
 4. **A real Mac** before the first release: someone with a Mac (a friend, or a Mac rented by the hour) goes through the same list as Linux's phase 4: the menu bar, notifications and their clicks, the Keychain, Touch ID, open at login, real mail, and an update.
