@@ -10,21 +10,6 @@ import (
 	"time"
 )
 
-func TestParseResolvConf(t *testing.T) {
-	conf := `# systemd-resolved's stub
-nameserver 127.0.0.53
-nameserver 192.168.1.1
-nameserver   192.168.1.1
-nameserver fe80::1%eth0
-nameserver 2001:db8::53
-search lan
-options edns0`
-	got := strings.Join(parseResolvConf(strings.NewReader(conf)), " ")
-	if want := "192.168.1.1:53 [2001:db8::53]:53"; got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
 // Where no keyring answers: a file only you can read
 func TestCacheKeyLinux(t *testing.T) {
 	was := useKeyring

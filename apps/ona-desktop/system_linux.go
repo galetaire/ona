@@ -4,7 +4,6 @@ package main
 // (*_windows.go), the Linux way. Updates come with the AppImage (phase 3).
 
 import (
-	"bufio"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -315,28 +313,6 @@ func readResolvers() []string {
 		}
 	}
 	return nil
-}
-
-func parseResolvConf(r io.Reader) []string {
-	var out []string
-	seen := map[string]bool{}
-	sc := bufio.NewScanner(r)
-	for sc.Scan() {
-		fields := strings.Fields(sc.Text())
-		if len(fields) < 2 || fields[0] != "nameserver" {
-			continue
-		}
-		ip := net.ParseIP(strings.SplitN(fields[1], "%", 2)[0])
-		if !usableResolver(ip) {
-			continue
-		}
-		addr := net.JoinHostPort(ip.String(), "53")
-		if !seen[addr] {
-			seen[addr] = true
-			out = append(out, addr)
-		}
-	}
-	return out
 }
 
 // Whether the web view follows the engine's redirect on the window's first

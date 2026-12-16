@@ -69,6 +69,17 @@ func TestSystems(t *testing.T) {
 	if _, err := Linux.Open(data, sig, pub); err == nil {
 		t.Error("Linux took Windows' release")
 	}
+	if _, err := Mac.Open(data, sig, pub); err == nil {
+		t.Error("Mac took Windows' release")
+	}
+	m.Installer = Mac.Installer("0.1.1")
+	data, sig, _ = Mac.Sign(m, seed)
+	if got, err := Mac.Open(data, sig, pub); err != nil || got.App != "ona-mac" || got.Installer != "Ona-0.1.1-mac.zip" {
+		t.Errorf("Mac: %+v %v", got, err)
+	}
+	if _, err := Linux.Open(data, sig, pub); err == nil {
+		t.Error("Linux took the Mac's release")
+	}
 	// Linux's manifest naming Windows' file, or a path: refused
 	for _, name := range []string{"Ona-0.1.1-setup.exe", "../Ona-0.1.1-x86_64.AppImage"} {
 		m.Installer = name

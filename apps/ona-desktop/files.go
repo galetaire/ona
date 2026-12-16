@@ -1,6 +1,10 @@
 package main
 
 import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -24,4 +28,28 @@ func writeFileAtomic(file string, data []byte) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), file)
+}
+
+// fileCacheKey: the cache key in a file only your account can read, made
+// the first time (Linux without a keyring; the Mac until its Keychain). A
+// file that isn't a key is refused and left as it is.
+func fileCacheKey(file string) ([]byte, error) {
+	key, err := os.ReadFile(file)
+	if err == nil {
+		if len(key) != 32 {
+			return nil, fmt.Errorf("%s isn't a cache key (%d bytes): Ona leaves it as it is", file, len(key))
+		}
+		return key, nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	key = make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	if err := writeFileAtomic(file, key); err != nil {
+		return nil, err
+	}
+	return key, os.Chmod(file, 0o600)
 }

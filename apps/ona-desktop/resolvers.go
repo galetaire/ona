@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bufio"
+	"io"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -37,4 +40,71 @@ func usableResolver(ip net.IP) bool {
 		return false // fec0::/10, site-local, deprecated
 	}
 	return true
+}
+
+// parseResolvConf: the nameservers of a resolv.conf (Linux; the Mac's
+// fallback)
+func parseResolvConf(r io.Reader) []string {
+	var out []string
+	seen := map[string]bool{}
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) < 2 || fields[0] != "nameserver" {
+			continue
+		}
+		ip := net.ParseIP(strings.SplitN(fields[1], "%", 2)[0])
+		if !usableResolver(ip) {
+			continue
+		}
+		addr := net.JoinHostPort(ip.String(), "53")
+		if !seen[addr] {
+			seen[addr] = true
+			out = append(out, addr)
+		}
+	}
+	return out
+}
+
+// parseScutilDNS: the Mac's resolvers, from scutil --dns: the nameservers of
+// its main configuration's resolvers that answer for every domain (no
+// "domain" line: not a VPN's or a local network's own), before the "for
+// scoped queries" part
+func parseScutilDNS(r io.Reader) []string {
+	var out []string
+	seen := map[string]bool{}
+	var pending []string
+	general := true
+	flush := func() {
+		if general {
+			for _, a := range pending {
+				if !seen[a] {
+					seen[a] = true
+					out = append(out, a)
+				}
+			}
+		}
+		pending, general = nil, true
+	}
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		switch {
+		case strings.HasPrefix(line, "DNS configuration (") && len(out)+len(pending) > 0:
+			flush()
+			return out
+		case strings.HasPrefix(line, "resolver #"):
+			flush()
+		case strings.HasPrefix(line, "domain "):
+			general = false
+		case strings.HasPrefix(line, "nameserver["):
+			_, v, ok := strings.Cut(line, ":")
+			ip := net.ParseIP(strings.SplitN(strings.TrimSpace(v), "%", 2)[0])
+			if ok && usableResolver(ip) {
+				pending = append(pending, net.JoinHostPort(ip.String(), "53"))
+			}
+		}
+	}
+	flush()
+	return out
 }

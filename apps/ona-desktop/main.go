@@ -53,6 +53,7 @@ func main() {
 	selftest := flag.Bool("selftest", false, "with -offline: send between the two test names without a window, print the times, and quit")
 	inTray := flag.Bool("tray", false, "start in the tray, without the window (as the system starts it at sign-in)")
 	notify := flag.Bool("notify", false, "with -offline: the system's notifications too, as Ona has without -offline")
+	tour := flag.Bool("tour", false, "with -offline: show the window's main views one after another, saying each on standard output (for screenshots), and quit")
 	quit := flag.Bool("quit", false, "quit the Ona running for this data folder (the installer, before it replaces Ona)")
 	flag.CommandLine.Parse(launchArgs(os.Args[1:]))
 	if *dataDir != home {
@@ -93,6 +94,9 @@ func main() {
 		Windows: application.WindowsOptions{
 			WebviewUserDataPath: filepath.Join(*dataDir, "webview"),
 		},
+		// As on the other systems: Ona quits when its window closes, unless
+		// Settings keeps it in the menu bar (keepOnClose)
+		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "io.github.galetaire.ona." + instance,
 			OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
@@ -119,6 +123,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	var startTour func() // -tour, once the window is there
 	cfg := onaapp.Config{DataDir: *dataDir, CacheKey: key, Token: sh.token, NativeToken: sh.native, App: "desktop", Head: []byte(pageHead + systemHead(thisSystem()))}
 	if *offline {
 		w, err := newWorld(*dataDir, cfg)
@@ -137,6 +142,9 @@ func main() {
 			log.Printf("pal couldn't write: %v", err)
 		}
 		sh.engine = w.engine
+		if *tour {
+			startTour = func() { go d.tour(w) }
+		}
 		// To see a notification: pal writes again once you've had time to
 		// close the window
 		if *notify {
@@ -189,6 +197,9 @@ func main() {
 	}
 	window := app.Window.NewWithOptions(opts)
 	d.window = window
+	if startTour != nil {
+		startTour()
+	}
 	keepPlace(*dataDir, window, start)
 	sh.sys = windowSystem{
 		hwnd:     func() uintptr { return uintptr(window.NativeWindow()) },
@@ -198,6 +209,7 @@ func main() {
 		},
 	}
 	d.tray()
+	d.systemMenus()
 	d.keepOnClose()
 	// Updates, never in the offline test (it stays off the real network)
 	if !*offline && canUpdate() {
@@ -220,12 +232,17 @@ func main() {
 }
 
 // launchArgs: Ona's own flags, without what Windows adds when a
-// notification's click starts it (-Embedding, -ToastActivated)
+// notification's click starts it (-Embedding, -ToastActivated), or the
+// Mac when Finder does (-psn_…)
 func launchArgs(args []string) []string {
 	var keep []string
 	for _, a := range args {
 		switch strings.ToLower(strings.TrimLeft(a, "-/")) {
 		case "embedding", "toastactivated":
+			continue
+		}
+		// What older Macs add when Finder opens an app
+		if strings.HasPrefix(a, "-psn_") {
 			continue
 		}
 		keep = append(keep, a)

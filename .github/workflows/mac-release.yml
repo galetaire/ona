@@ -1,0 +1,57 @@
+name: Ona for Mac
+
+# Builds Ona.app on GitHub's Mac (docs/ona-mac.md), runs the tests and the
+# offline self-test, then opens the window in the offline world and keeps
+# screenshots of its main views with the run: the Mac nobody here has.
+# Runs on a push to a mac/ branch, on pull requests touching the app, and by
+# hand. Releases (a tag mac-vX.Y.Z) come with phase 3.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["mac/**"]
+  pull_request:
+    paths:
+      - "apps/ona-desktop/**"
+      - "packages/ona-app/**"
+      - ".github/workflows/mac-release.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/ona-desktop/go.mod
+          cache-dependency-path: apps/ona-desktop/go.sum
+      - name: Test
+        working-directory: apps/ona-desktop
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+      # The window's pages: their scripts must parse
+      - name: Test the pages
+        working-directory: packages/ona-relay
+        run: go test -count=1 ./web
+      - name: Build Ona.app
+        working-directory: apps/ona-desktop
+        run: sh build/mac/build.sh
+      - name: Self-test, offline
+        working-directory: apps/ona-desktop
+        run: dist/Ona.app/Contents/MacOS/Ona -offline -selftest -data "$RUNNER_TEMP/selftest"
+      - name: Open the window and take screenshots
+        working-directory: apps/ona-desktop
+        timeout-minutes: 5
+        run: sh build/mac/tour.sh dist/Ona.app "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ona-mac-screenshots
+          path: ${{ runner.temp }}/shots/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ona-mac
+          path: apps/ona-desktop/dist/*.zip

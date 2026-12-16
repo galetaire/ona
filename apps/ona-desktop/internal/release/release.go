@@ -1,14 +1,15 @@
-// Package release: what a release of Ona for Windows or Linux says about
+// Package release: what a release of Ona for Windows, Linux or Mac says about
 // itself, signed, so an Ona only installs an update this project's key
 // signed.
 //
-// Each release on GitHub carries ona-windows.json (ona-linux.json: the
+// Each release on GitHub carries ona-windows.json (ona-linux.json,
+// ona-mac.json: the
 // version, its installer's name, SHA-256 and size) and its .sig, an Ed25519
 // signature of the file's exact bytes, made by the release job with the
 // ONA_WINDOWS_UPDATE_KEY secret (build/manifest). Ona checks the signature
 // with PublicKey before reading the file, and the installer's SHA-256
-// before running it. One key signs both; the manifest names its system, so
-// one system's release is never taken for the other's.
+// before running it. One key signs them all; the manifest names its system,
+// so one system's release is never taken for another's.
 package release
 
 import (
@@ -43,6 +44,9 @@ var (
 	// Linux's release is the AppImage itself: the update replaces it
 	Linux = System{Name: "Linux", App: "ona-linux", ManifestName: "ona-linux.json", SignatureName: "ona-linux.json.sig",
 		TagPrefix: "linux-v", installer: regexp.MustCompile(`^Ona-[0-9.]+-x86_64\.AppImage$`), installerName: "Ona-%s-x86_64.AppImage"}
+	// The Mac's update is Ona.app zipped (the .dmg is for people)
+	Mac = System{Name: "Mac", App: "ona-mac", ManifestName: "ona-mac.json", SignatureName: "ona-mac.json.sig",
+		TagPrefix: "mac-v", installer: regexp.MustCompile(`^Ona-[0-9.]+-mac\.zip$`), installerName: "Ona-%s-mac.zip"}
 )
 
 // Installer: the file a release of this version carries
