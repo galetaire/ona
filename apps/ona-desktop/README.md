@@ -72,3 +72,20 @@ the WebView2 runtime, which Windows 11 has.
 To build the release yourself (Linux or Docker, with Go and `nsis`):
 `sh build/release.sh` writes `dist/` with the installer, the program alone
 (`Ona-X.Y.Z-standalone.exe`) and `SHA256SUMS`.
+
+## Linux (not released yet)
+
+The same app builds for Linux as an AppImage (`docs/ona-linux.md`): what
+Windows' own files do is in `system_linux.go`, `keyring_linux.go` and
+`startup_linux.go`. It's built on Linux, with GTK 4's and WebKitGTK 6.0's dev
+packages and `squashfs-tools`; on Windows, in Docker:
+
+```
+docker build -t ona-linux-build build/linux
+docker run --rm -v "$PWD/../..:/src" -w /src/apps/ona-desktop ona-linux-build sh build/linux/release.sh
+```
+
+That writes `dist/Ona-X.Y.Z-x86_64.AppImage` and `SHA256SUMS`. A tag
+`linux-v` plus `version.go`'s version runs `.github/workflows/linux-release.yml`,
+which tests, builds, signs `ona-linux.json` with the same key and leaves a
+draft release.

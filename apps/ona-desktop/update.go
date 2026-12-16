@@ -1,10 +1,12 @@
 package main
 
-// Updates: Ona asks GitHub's releases for a newer Ona for Windows, reads
-// its manifest only if Ona's key signed it (internal/release), and on your
-// click downloads its installer, checks its SHA-256 and size, runs it and
-// quits, so the installer can replace it. Asked a minute after start and
-// then daily, while Settings' "Check for updates" is on; never offline.
+// Updates: Ona asks GitHub's releases for a newer Ona for its system
+// (thisRelease: Windows' or Linux's), reads its manifest only if Ona's key
+// signed it (internal/release), and on your click downloads its installer,
+// checks its SHA-256 and size, and hands it to installUpdate: on Windows
+// the installer runs and Ona quits so it can replace it; on Linux the new
+// AppImage replaces this one and Ona restarts. Asked a minute after start
+// and then daily, while Settings' "Check for updates" is on; never offline.
 
 import (
 	"context"
@@ -34,6 +36,7 @@ const releasesURL = "https://api.github.com/repos/galetaire/ona/releases?per_pag
 type updater struct {
 	api     string // GitHub's releases (a test's stand-in otherwise)
 	key     string // the release key (a test's own otherwise)
+	rel     onarelease.System
 	current string
 	client  *http.Client
 	// Runs the installer downloaded to path (then Ona quits)
@@ -59,7 +62,7 @@ type updateState struct {
 }
 
 func newUpdater(run func(string) error) *updater {
-	return &updater{api: releasesURL, key: onarelease.PublicKey, current: version, run: run,
+	return &updater{api: releasesURL, key: onarelease.PublicKey, rel: thisRelease, current: version, run: run,
 		client: &http.Client{Timeout: 2 * time.Minute}, state: updateState{Current: version}}
 }
 
@@ -79,7 +82,7 @@ type ghRelease struct {
 	} `json:"assets"`
 }
 
-// check asks GitHub for the newest Ona for Windows.
+// check asks GitHub for the newest Ona for this system.
 func (u *updater) check(ctx context.Context) updateState {
 	u.mu.Lock()
 	if u.state.Checking || u.state.Installing {
@@ -116,34 +119,34 @@ func (u *updater) newest(ctx context.Context) (*onarelease.Manifest, string, str
 	}
 	var best *ghRelease
 	for i, r := range list {
-		v, ok := strings.CutPrefix(r.Tag, onarelease.TagPrefix)
+		v, ok := strings.CutPrefix(r.Tag, u.rel.TagPrefix)
 		if !ok || r.Draft || !validVersion(v) {
 			continue
 		}
-		if best == nil || onarelease.Newer(v, strings.TrimPrefix(best.Tag, onarelease.TagPrefix)) {
+		if best == nil || onarelease.Newer(v, strings.TrimPrefix(best.Tag, u.rel.TagPrefix)) {
 			best = &list[i]
 		}
 	}
-	if best == nil || !onarelease.Newer(strings.TrimPrefix(best.Tag, onarelease.TagPrefix), u.current) {
+	if best == nil || !onarelease.Newer(strings.TrimPrefix(best.Tag, u.rel.TagPrefix), u.current) {
 		return nil, "", "", nil
 	}
 	assets := map[string]string{}
 	for _, a := range best.Assets {
 		assets[a.Name] = a.URL
 	}
-	data, err := u.download(ctx, assets[onarelease.ManifestName], 64<<10)
+	data, err := u.download(ctx, assets[u.rel.ManifestName], 64<<10)
 	if err != nil {
 		return nil, "", "", fmt.Errorf("the release's manifest: %w", err)
 	}
-	sig, err := u.download(ctx, assets[onarelease.SignatureName], 4<<10)
+	sig, err := u.download(ctx, assets[u.rel.SignatureName], 4<<10)
 	if err != nil {
 		return nil, "", "", fmt.Errorf("the release's signature: %w", err)
 	}
-	m, err := onarelease.Open(data, sig, u.key)
+	m, err := u.rel.Open(data, sig, u.key)
 	if err != nil {
 		return nil, "", "", err
 	}
-	if m.Version != strings.TrimPrefix(best.Tag, onarelease.TagPrefix) {
+	if m.Version != strings.TrimPrefix(best.Tag, u.rel.TagPrefix) {
 		return nil, "", "", errors.New("the release's manifest is for another version")
 	}
 	if assets[m.Installer] == "" {
@@ -238,7 +241,7 @@ func (u *updater) download(ctx context.Context, from string, limit int64) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Ona-Windows/"+u.current)
+	req.Header.Set("User-Agent", "Ona-"+u.rel.Name+"/"+u.current)
 	req.Header.Set("Accept", "application/vnd.github+json, application/octet-stream")
 	res, err := u.client.Do(req)
 	if err != nil {

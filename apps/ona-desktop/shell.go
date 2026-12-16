@@ -113,6 +113,8 @@ type systemInfo struct {
 	SignIn  string `json:"signIn"` // "Start Ona …"
 	Tray    bool   `json:"tray"`
 	Updates bool   `json:"updates"`
+	// What Settings says once an update is on its way in
+	Updating string `json:"updating"`
 }
 
 // systemHead: systemInfo for the pages' <head>, after pageHead

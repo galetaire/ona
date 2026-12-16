@@ -200,7 +200,7 @@ func main() {
 	d.tray()
 	d.keepOnClose()
 	// Updates, never in the offline test (it stays off the real network)
-	if !*offline && canUpdate {
+	if !*offline && canUpdate() {
 		sh.updates = newUpdater(func(path string) error {
 			return installUpdate(path, func() { application.InvokeSync(d.quit) })
 		})

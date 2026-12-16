@@ -19,22 +19,22 @@ func testKey(t *testing.T) (pub, seed string) {
 func TestSignOpen(t *testing.T) {
 	pub, seed := testKey(t)
 	m := Manifest{Version: "0.1.1", Installer: "Ona-0.1.1-setup.exe", SHA256: strings.Repeat("a", 64), Size: 10}
-	data, sig, err := Sign(m, seed)
+	data, sig, err := Windows.Sign(m, seed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Open(data, sig, pub)
+	got, err := Windows.Open(data, sig, pub)
 	if err != nil || got.Version != "0.1.1" || got.App != "ona-windows" {
 		t.Fatalf("open: %+v %v", got, err)
 	}
 	// Changed by a byte: refused
 	bad := []byte(strings.Replace(string(data), "0.1.1", "0.1.2", 1))
-	if _, err := Open(bad, sig, pub); err == nil {
+	if _, err := Windows.Open(bad, sig, pub); err == nil {
 		t.Error("a changed manifest opened")
 	}
 	// Another key's signature: refused
 	other, _ := testKey(t)
-	if _, err := Open(data, sig, other); err == nil {
+	if _, err := Windows.Open(data, sig, other); err == nil {
 		t.Error("opened with another key")
 	}
 	// Signed, but not a manifest Ona takes
@@ -43,9 +43,38 @@ func TestSignOpen(t *testing.T) {
 		{Version: "0.1.1", Installer: `..\evil.exe`, SHA256: strings.Repeat("a", 64), Size: 1},
 		{Version: "0.1.1", Installer: "Ona-0.1.1-setup.exe", SHA256: "abc", Size: 1},
 	} {
-		data, sig, _ := Sign(m, seed)
-		if _, err := Open(data, sig, pub); err == nil {
+		data, sig, _ := Windows.Sign(m, seed)
+		if _, err := Windows.Open(data, sig, pub); err == nil {
 			t.Errorf("took %+v", m)
+		}
+	}
+}
+
+// One system's release is never taken for the other's, though one key signs both
+func TestSystems(t *testing.T) {
+	pub, seed := testKey(t)
+	m := Manifest{Version: "0.1.1", Installer: Linux.Installer("0.1.1"), SHA256: strings.Repeat("a", 64), Size: 10}
+	data, sig, err := Linux.Sign(m, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Linux.Open(data, sig, pub); err != nil || got.App != "ona-linux" || got.Installer != "Ona-0.1.1-x86_64.AppImage" {
+		t.Fatalf("Linux: %+v %v", got, err)
+	}
+	if _, err := Windows.Open(data, sig, pub); err == nil {
+		t.Error("Windows took Linux's release")
+	}
+	m.Installer = Windows.Installer("0.1.1")
+	data, sig, _ = Windows.Sign(m, seed)
+	if _, err := Linux.Open(data, sig, pub); err == nil {
+		t.Error("Linux took Windows' release")
+	}
+	// Linux's manifest naming Windows' file, or a path: refused
+	for _, name := range []string{"Ona-0.1.1-setup.exe", "../Ona-0.1.1-x86_64.AppImage"} {
+		m.Installer = name
+		data, sig, _ = Linux.Sign(m, seed)
+		if _, err := Linux.Open(data, sig, pub); err == nil {
+			t.Errorf("Linux took %s", name)
 		}
 	}
 }

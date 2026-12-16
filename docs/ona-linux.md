@@ -39,7 +39,10 @@ Almost everything. The engine (`packages/ona-app`), the pages, and most of the s
 - Wails' usual Linux backend: GTK 4 and WebKitGTK 6.0, through cgo, so it's built on Linux (Docker on this PC, `ubuntu-24.04` in CI), not cross-built like Windows. Wails' C-free backend (`purego`) is experimental; not for now.
 - The AppImage carries Ona alone and uses the system's WebKitGTK, which current desktop distros have (Ubuntu 24.04 and later, among others): bundling WebKit would make it large and tie it to graphics drivers.
 - amd64 first; arm64 (Raspberry Pi, ARM laptops) later.
-- CI: a tag `linux-vX.Y.Z` tests, builds, signs the manifest and leaves a draft release, as for Windows.
+- The AppImage (`build/linux/release.sh`): the AppImage project's runtime (release 20251108, pinned by its SHA-256, downloaded once and checked every build), then a squashfs image (zstd, owned by root, timestamps at zero) of Ona's folder: `usr/bin/ona`, `AppRun` pointing at it, its `.desktop` entry and icon. Opening it needs FUSE 3 (`fuse3`).
+- One version for the desktop app (`version.go`), a tag per system: `windows-vX.Y.Z` or `linux-vX.Y.Z`.
+- CI (`.github/workflows/linux-release.yml`): a tag `linux-vX.Y.Z` tests on `ubuntu-24.04` (Go tests, the keyring test, the pages), builds the AppImage, signs `ona-linux.json` and leaves a draft release with the AppImage, `SHA256SUMS`, the manifest and its signature, and notes (`build/linux/release-notes.md`). Publishing the draft is a person's step.
+- One key signs both systems' manifests (the `ONA_WINDOWS_UPDATE_KEY` secret, named before Linux); each manifest names its system (`ona-windows`, `ona-linux`) and its own file, so one system's release is never taken for the other's.
 
 ## Phases
 
@@ -57,5 +60,16 @@ Almost everything. The engine (`packages/ona-app`), the pages, and most of the s
    - **No tray** (no StatusNotifierWatcher): closing the window quits Ona, `-tray` starts it minimised instead of hidden, and Settings greys out the tray switch and says why.
    - **The pages:** the shell gives them `window.OnaSystem` (the system's name and words, whether there's a tray, whether Ona updates itself), and Settings and the inbox use it; without it they keep Windows' words, so the Umbrel and Android pages are unchanged. Linux hides Updates until phase 3.
    - In WSLg, offline: the question appeared, Cancel showed nothing, Show showed the test key, Copy copied it; Notifications said "when you sign in", the tray switch explained itself, the autostart entry was written, the key fell back to a file (no keyring in WSL), and closing the window quit Ona.
-3. **Release:** the AppImage, updates, the release job, and its notes (checking the SHA-256, making it executable).
-4. **A real Linux desktop** before the first release: the tray, notifications and their clicks, the keyring, an update.
+3. **Release: done (15 December 2026).** The AppImage, updates, the release job and its notes (above, under Building).
+   - **Updates:** `internal/release` describes each system's releases (`release.Windows`, `release.Linux`): the manifest's name, the tag's prefix, the file it names. Only an AppImage updates itself (`$APPIMAGE` set); Ona run from a plain file hides Updates. On Update, the checked AppImage is written beside the running one with its permissions and renamed over it, then started in its own session with `ONA_AFTER_PID`; the old Ona quits a second later, and the new one waits for it (at most 30 s) before taking the one-copy lock. If the folder isn't writable, Settings says to download the new AppImage from the release page.
+   - **Tests:** each system's release refused by the other (one key signs both); the update check and install against a stand-in for GitHub, on both systems; replacing the file (permissions kept, nothing left behind); the restart (a stand-in AppImage started with the old Ona's process and `-data`, then the old one quitting).
+   - Built in Docker: an 8.2 MB AppImage, the same SHA-256 on a second build. In WSL it opened offline (FUSE 3), showed the inbox and Settings → Notifications → Updates ("Ona for Linux 0.1.14"), and unmounted when it quit.
+   - Not tried yet: a real update from a published release (the first Linux release will be the first), and the release job itself, which runs on its first tag.
+4. **A real Linux desktop: done (16 December 2026),** with the 0.1.14 AppImage from phase 3 on an Ubuntu desktop, tried by hand, all working:
+   - the tray: Ona's icon in the top bar, and closing the window keeping Ona there;
+   - notifications for new mail, a click opening the conversation;
+   - the keyring: Ona's item in Passwords and Keys;
+   - showing your secret key after the confirmation, and copying it;
+   - starting in the tray at sign-in;
+   - real mail, sent and received.
+   - Still untried: an update, which needs a published Linux release (the first one's successor).

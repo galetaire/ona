@@ -18,13 +18,14 @@ import (
 	onarelease "github.com/galetaire/ona/apps/ona-desktop/internal/release"
 )
 
-// A stand-in for GitHub's releases: one Windows release (and the Umbrel's
-// and Android's, which Ona leaves alone), signed with a test key.
+// A stand-in for GitHub's releases: one release for this system (and the
+// Umbrel's, a draft, and the other system's, which Ona leaves alone),
+// signed with a test key.
 func fakeReleases(t *testing.T, ver string, installer []byte, tamper bool) (*httptest.Server, string) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	sum := sha256.Sum256(installer)
-	m := onarelease.Manifest{Version: ver, Installer: "Ona-" + ver + "-setup.exe", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(installer))}
-	manifest, sig, err := onarelease.Sign(m, base64.StdEncoding.EncodeToString(priv.Seed()))
+	m := onarelease.Manifest{Version: ver, Installer: thisRelease.Installer(ver), SHA256: hex.EncodeToString(sum[:]), Size: int64(len(installer))}
+	manifest, sig, err := thisRelease.Sign(m, base64.StdEncoding.EncodeToString(priv.Seed()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,13 +38,14 @@ func fakeReleases(t *testing.T, ver string, installer []byte, tamper bool) (*htt
 		case "/releases":
 			json.NewEncoder(w).Encode([]map[string]any{
 				{"tag_name": "v0.2.60", "html_url": "u", "assets": []any{}},
-				{"tag_name": "windows-v9.9.9", "draft": true, "assets": []any{}},
-				{"tag_name": "windows-v" + ver, "html_url": srv.URL + "/page", "assets": []any{
-					asset(onarelease.ManifestName), asset(onarelease.SignatureName), asset(m.Installer)}},
+				{"tag_name": thisRelease.TagPrefix + "9.9.9", "draft": true, "assets": []any{}},
+				{"tag_name": otherRelease.TagPrefix + "99.0.0", "html_url": "u", "assets": []any{}},
+				{"tag_name": thisRelease.TagPrefix + ver, "html_url": srv.URL + "/page", "assets": []any{
+					asset(thisRelease.ManifestName), asset(thisRelease.SignatureName), asset(m.Installer)}},
 			})
-		case "/dl/" + onarelease.ManifestName:
+		case "/dl/" + thisRelease.ManifestName:
 			w.Write(manifest)
-		case "/dl/" + onarelease.SignatureName:
+		case "/dl/" + thisRelease.SignatureName:
 			w.Write(sig)
 		case "/dl/" + m.Installer:
 			if tamper {
@@ -74,13 +76,13 @@ func TestUpdates(t *testing.T) {
 	if err := u.install(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(ran); string(data) != string(installer) || !strings.HasSuffix(ran, "Ona-0.1.1-setup.exe") {
+	if data, _ := os.ReadFile(ran); string(data) != string(installer) || !strings.HasSuffix(ran, thisRelease.Installer("0.1.1")) {
 		t.Errorf("ran %q", ran)
 	}
 	// The next start clears it, and only its own folders
 	tmp := t.TempDir()
 	os.MkdirAll(filepath.Join(tmp, updateDirPrefix+"123"), 0o700)
-	os.WriteFile(filepath.Join(tmp, updateDirPrefix+"123", "Ona-0.1.1-setup.exe"), installer, 0o600)
+	os.WriteFile(filepath.Join(tmp, updateDirPrefix+"123", thisRelease.Installer("0.1.1")), installer, 0o600)
 	os.WriteFile(filepath.Join(tmp, "other.txt"), nil, 0o600)
 	removeOldInstallers(tmp)
 	if left, _ := os.ReadDir(tmp); len(left) != 1 || left[0].Name() != "other.txt" {

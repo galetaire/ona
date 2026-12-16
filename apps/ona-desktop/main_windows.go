@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+
+	onarelease "github.com/galetaire/ona/apps/ona-desktop/internal/release"
 )
 
 // defaultDataDir: %LOCALAPPDATA%\Ona, per user, not roaming
@@ -19,7 +21,7 @@ func showFailure(message string) {
 }
 
 // Updates install themselves on Windows (update.go)
-const canUpdate = true
+func canUpdate() bool { return true }
 
 // installUpdate runs the checked installer, then Ona quits: the installer
 // asks it to quit too, and quitting first is kinder
@@ -43,5 +45,9 @@ func hasTray() bool { return true }
 
 func thisSystem() systemInfo {
 	return systemInfo{Name: "Windows", Unlock: "Windows Hello", Kept: "a key Windows keeps for your account",
-		Start: "with Windows", SignIn: "when you sign in to Windows", Tray: hasTray(), Updates: canUpdate}
+		Start: "with Windows", SignIn: "when you sign in to Windows", Tray: hasTray(), Updates: canUpdate(),
+		Updating: "Starting the installer. Ona closes now and opens again when it’s done."}
 }
+
+// This system's releases, and the other's (a test checks they're left alone)
+var thisRelease, otherRelease = onarelease.Windows, onarelease.Linux

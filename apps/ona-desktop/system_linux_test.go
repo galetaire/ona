@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseResolvConf(t *testing.T) {
@@ -76,4 +78,65 @@ func TestStartAtSignIn(t *testing.T) {
 	if got, want := desktopQuote("/home/a b/$x`y\"z\\w%"), "\"/home/a b/\\\\$x\\\\`y\\\\\"z\\\\\\\\w%%\""; got != want {
 		t.Errorf("desktopQuote: %s, want %s", got, want)
 	}
+}
+
+// An update's AppImage takes the old one's place, keeping it runnable
+func TestReplaceFile(t *testing.T) {
+	dir := t.TempDir()
+	target, src := filepath.Join(dir, "Ona.AppImage"), filepath.Join(dir, "new")
+	os.WriteFile(target, []byte("old"), 0o750)
+	os.WriteFile(src, []byte("new Ona"), 0o600)
+	if err := replaceFile(target, src); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(target)
+	info, _ := os.Stat(target)
+	if string(data) != "new Ona" || info.Mode().Perm() != 0o750 {
+		t.Errorf("replaced: %q %v", data, info.Mode())
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".ona-update-*")); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+	if err := replaceFile(filepath.Join(dir, "missing"), src); err == nil {
+		t.Error("replaced a file that isn't there")
+	}
+	t.Setenv("APPIMAGE", "")
+	if canUpdate() || installUpdate(src, func() {}) == nil {
+		t.Error("updates without an AppImage")
+	}
+}
+
+// The update's AppImage replaces this one, and is started with the data
+// folder and the process it waits for; then Ona quits
+func TestInstallUpdate(t *testing.T) {
+	dir := t.TempDir()
+	target, marker := filepath.Join(dir, "Ona.AppImage"), filepath.Join(dir, "started")
+	os.WriteFile(target, []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	download := filepath.Join(t.TempDir(), "new.AppImage")
+	os.WriteFile(download, []byte("#!/bin/sh\necho \"$"+afterEnv+" $*\" > "+marker+"\n"), 0o600)
+	t.Setenv("APPIMAGE", target)
+	was := dataFlag
+	dataFlag = "/some/data"
+	t.Cleanup(func() { dataFlag = was })
+	quit := make(chan bool, 1)
+	if err := installUpdate(download, func() { quit <- true }); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-quit:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Ona didn't quit")
+	}
+	if _, err := os.Stat(download); err == nil {
+		t.Error("the download was left behind")
+	}
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if data, err := os.ReadFile(marker); err == nil && len(data) > 0 {
+			if want := fmt.Sprintf("%d -data /some/data\n", os.Getpid()); string(data) != want {
+				t.Errorf("started with %q, want %q", data, want)
+			}
+			return
+		}
+	}
+	t.Error("the new AppImage didn't start")
 }

@@ -629,7 +629,8 @@ async function watchHandshake() {
 // The system the desktop app runs on, as its shell says (apps/ona-desktop,
 // systemInfo); Windows' words when it doesn't
 const SYS = Object.assign({name: 'Windows', unlock: 'Windows Hello', kept: 'a key Windows keeps for your account',
-  start: 'with Windows', signIn: 'when you sign in to Windows', tray: true, updates: true}, window.OnaSystem || {});
+  start: 'with Windows', signIn: 'when you sign in to Windows', tray: true, updates: true,
+  updating: 'Starting the installer. Ona closes now and opens again when it’s done.'}, window.OnaSystem || {});
 document.querySelectorAll('[data-sys]').forEach(e => { e.textContent = SYS[e.dataset.sys]; });
 if (!SYS.tray) $('pc-tray-hint').textContent = 'Nothing on this desktop shows tray icons, so closing Ona\'s window quits it.';
 if (!SYS.updates) $('up-part').hidden = $('up-lead').hidden = true;
@@ -663,7 +664,7 @@ async function loadDesktop() {
     try {
       const u = await window.OnaDesktop.update({install: true});
       if (u.error) { showUpdate(u); $('up-install').disabled = $('up-check').disabled = false; return; }
-      say('up-msg', 'Starting the installer. Ona closes now and opens again when it’s done.', false, true);
+      say('up-msg', SYS.updating, false, true);
     } catch (e) { say('up-msg', e.message, true); $('up-install').disabled = $('up-check').disabled = false; }
   };
 }

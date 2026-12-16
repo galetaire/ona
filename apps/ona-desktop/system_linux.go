@@ -17,15 +17,20 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	onarelease "github.com/galetaire/ona/apps/ona-desktop/internal/release"
 )
 
-// Under WSL (Windows' Linux), WebKit's GPU path draws a blank window: draw
-// in software there, unless asked otherwise
+// First, an updated Ona waits for the one it replaces. Then, under WSL
+// (Windows' Linux), where WebKit's GPU path draws a blank window: drawing in
+// software, unless asked otherwise.
 func init() {
+	waitForPrevious()
 	if os.Getenv("WSL_DISTRO_NAME") == "" {
 		return
 	}
@@ -51,11 +56,96 @@ func defaultDataDir() string {
 // showFailure: standard error (the log has it too)
 func showFailure(message string) { fmt.Fprintln(os.Stderr, message) }
 
-// Updates come with the AppImage (phase 3)
-const canUpdate = false
+// appImage: the AppImage file this Ona runs from, as its runtime says
+// ($APPIMAGE); "" when it runs from a plain file
+func appImage() string {
+	if p := os.Getenv("APPIMAGE"); filepath.IsAbs(p) {
+		return p
+	}
+	return ""
+}
 
-func installUpdate(string, func()) error {
-	return errors.New("Ona for Linux doesn't update itself yet")
+// canUpdate: an AppImage replaces itself; Ona run from a plain file (built
+// from source, or a distro's package) is updated the way it came
+func canUpdate() bool { return appImage() != "" }
+
+// installUpdate: the checked AppImage takes this one's place, then Ona
+// starts it and quits. The new Ona waits for this one to be gone
+// (waitForPrevious) before it opens, so the one-copy lock lets it in.
+func installUpdate(path string, quit func()) error {
+	target := appImage()
+	if target == "" {
+		return errors.New("this Ona isn't an AppImage, so it can't replace itself")
+	}
+	if err := replaceFile(target, path); err != nil {
+		return fmt.Errorf("Ona couldn't replace %s (%v): download the new AppImage from the release's page instead", target, err)
+	}
+	os.RemoveAll(filepath.Dir(path))
+	var args []string
+	if dataFlag != "" {
+		args = append(args, "-data", dataFlag)
+	}
+	cmd := exec.Command(target, args...)
+	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", afterEnv, os.Getpid()))
+	// Its own session: it outlives this Ona
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("the new Ona is in place but didn't start (%v): open it again yourself", err)
+	}
+	time.AfterFunc(time.Second, quit)
+	return nil
+}
+
+// replaceFile: src's bytes in target's place, in one step: written beside
+// it first, with its permissions, then renamed over it. The running Ona
+// keeps the old file open until it quits.
+func replaceFile(target, src string) error {
+	info, err := os.Stat(target)
+	if err != nil {
+		return err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp, err := os.CreateTemp(filepath.Dir(target), ".ona-update-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = io.Copy(tmp, in)
+	if err == nil {
+		err = tmp.Chmod(info.Mode().Perm() | 0o500)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), target)
+}
+
+// afterEnv: the process an updated Ona waits for, set by installUpdate
+const afterEnv = "ONA_AFTER_PID"
+
+// waitForPrevious: an updated Ona's first step, before the one-copy lock:
+// the Ona it replaces quits a second after starting it. At most 30 s.
+func waitForPrevious() {
+	pid := os.Getenv(afterEnv)
+	os.Unsetenv(afterEnv)
+	if pid == "" || strings.Trim(pid, "0123456789") != "" {
+		return
+	}
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if _, err := os.Stat("/proc/" + pid); err != nil {
+			return
+		}
+	}
 }
 
 // The cache key (the opened-mail cache and your secret key are sealed under
@@ -278,5 +368,9 @@ func thisSystem() systemInfo {
 		kept = "a key in a file only your account can read (no keyring answered on this desktop)"
 	}
 	return systemInfo{Name: "Linux", Unlock: "a confirmation", Kept: kept,
-		Start: "when you sign in", SignIn: "when you sign in", Tray: hasTray(), Updates: canUpdate}
+		Start: "when you sign in", SignIn: "when you sign in", Tray: hasTray(), Updates: canUpdate(),
+		Updating: "Ona restarts now with the new version."}
 }
+
+// This system's releases, and the other's (a test checks they're left alone)
+var thisRelease, otherRelease = onarelease.Linux, onarelease.Windows
