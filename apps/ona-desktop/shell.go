@@ -54,7 +54,14 @@ type shell struct {
 
 // pageHead goes in both pages' <head> (onaapp.Config.Head)
 const pageHead = `<script>
-// The Windows app (apps/ona-desktop/shell.go): showing, guarding and
+// Tell Wails the page is ready, as its own runtime would (Ona's pages don't
+// load it): until then it holds back the shell's scripts, such as a
+// notification's click opening its conversation (desktop.goTo)
+(() => {
+  const host = window.chrome?.webview || window.webkit?.messageHandlers?.external;
+  if (host) host.postMessage('wails:runtime:ready');
+})();
+// The desktop app (apps/ona-desktop/shell.go): showing, guarding and
 // copying your secret key, as the phone's app does
 window.OnaSecret = (() => {
   const call = async (path, body) => {

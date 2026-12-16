@@ -15,7 +15,7 @@ echo "Ona for Mac $VERSION"
 rm -rf dist
 mkdir -p dist
 # macOS 12 Monterey and later, as Go itself needs
-export CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0
+export CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0 CGO_LDFLAGS="-mmacosx-version-min=12.0"
 for arch in arm64 amd64; do
   GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "dist/ona-$arch" .
 done
