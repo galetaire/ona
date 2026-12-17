@@ -44,10 +44,8 @@ func setStartWithWindows(on bool) error {
 	if err != nil {
 		return err
 	}
-	// Opened from where it was downloaded, macOS runs Ona from a temporary
-	// copy, gone after a restart
-	if strings.Contains(exe, "/AppTranslocation/") {
-		return errors.New("Move Ona to your Applications folder first, and open it from there: until then macOS runs it from a temporary copy.")
+	if translocated(exe) {
+		return errors.New(moveToApplications)
 	}
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err

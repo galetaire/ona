@@ -1,8 +1,8 @@
 package main
 
 // Ona for Mac (docs/ona-mac.md): what Windows' and Linux's own files do,
-// the Mac's way. What it asks of macOS itself is in mac_darwin.go; updates
-// come with phase 3.
+// the Mac's way. What it asks of macOS itself is in mac_darwin.go, updates
+// in update_darwin.go.
 
 import (
 	"bytes"
@@ -35,12 +35,8 @@ func showFailure(message string) {
 	exec.Command("osascript", "-e", "on run argv", "-e", `display alert "Ona" message (item 1 of argv) as critical`, "-e", "end run", message).Run()
 }
 
-// Updates come with phase 3
-func canUpdate() bool { return false }
-
-func installUpdate(string, func()) error {
-	return errors.New("Ona for Mac doesn't update itself yet")
-}
+// First, an updated Ona waits for the one it replaces (update_darwin.go)
+func init() { waitForPrevious() }
 
 // Showing your secret key: Touch ID, or your Mac's password where there's
 // none (LocalAuthentication). macOS's dialog reads "Ona is trying to …".

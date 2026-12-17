@@ -10,8 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
-	"syscall"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -75,19 +73,7 @@ func installUpdate(path string, quit func()) error {
 		return fmt.Errorf("Ona couldn't replace %s (%v): download the new AppImage from the release's page instead", target, err)
 	}
 	os.RemoveAll(filepath.Dir(path))
-	var args []string
-	if dataFlag != "" {
-		args = append(args, "-data", dataFlag)
-	}
-	cmd := exec.Command(target, args...)
-	cmd.Env = append(os.Environ(), fmt.Sprintf("%s=%d", afterEnv, os.Getpid()))
-	// Its own session: it outlives this Ona
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("the new Ona is in place but didn't start (%v): open it again yourself", err)
-	}
-	time.AfterFunc(time.Second, quit)
-	return nil
+	return startUpdated(target, quit)
 }
 
 // replaceFile: src's bytes in target's place, in one step: written beside
@@ -122,24 +108,6 @@ func replaceFile(target, src string) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), target)
-}
-
-// afterEnv: the process an updated Ona waits for, set by installUpdate
-const afterEnv = "ONA_AFTER_PID"
-
-// waitForPrevious: an updated Ona's first step, before the one-copy lock:
-// the Ona it replaces quits a second after starting it. At most 30 s.
-func waitForPrevious() {
-	pid := os.Getenv(afterEnv)
-	os.Unsetenv(afterEnv)
-	if pid == "" || strings.Trim(pid, "0123456789") != "" {
-		return
-	}
-	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
-		if _, err := os.Stat("/proc/" + pid); err != nil {
-			return
-		}
-	}
 }
 
 // askHello: Linux has no Windows Hello, and polkit's password prompt needs

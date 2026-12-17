@@ -4,11 +4,14 @@ name: Ona for Mac
 # offline self-test, then opens the window in the offline world and keeps
 # screenshots of its main views with the run: the Mac nobody here has.
 # Runs on a push to a mac/ branch, on pull requests touching the app, and by
-# hand. Releases (a tag mac-vX.Y.Z) come with phase 3.
+# hand. A tag mac-vX.Y.Z (matching apps/ona-desktop/version.go, the desktop
+# app's one version) also leaves a draft release, for a person to read and
+# publish.
 on:
   workflow_dispatch:
   push:
     branches: ["mac/**"]
+    tags: ["mac-v*"]
   pull_request:
     paths:
       - "apps/ona-desktop/**"
@@ -36,7 +39,7 @@ jobs:
       # GitHub's Mac
       - name: Test the Keychain and the clipboard
         working-directory: apps/ona-desktop
-        run: ONA_KEYRING_TEST=1 ONA_MAC_TEST=1 go test -count=1 -v -run 'TestCacheKeyInKeyring|TestCopyConcealed|TestLaunchAgent|TestLAResult' .
+        run: ONA_KEYRING_TEST=1 ONA_MAC_TEST=1 go test -count=1 -v -run 'TestCacheKeyInKeyring|TestCopyConcealed|TestLaunchAgent|TestLAResult|TestReplaceBundle' .
       # The window's pages: their scripts must parse
       - name: Test the pages
         working-directory: packages/ona-relay
@@ -44,6 +47,15 @@ jobs:
       - name: Build Ona.app
         working-directory: apps/ona-desktop
         run: sh build/mac/build.sh
+      # What people open: Ona.app, whole, beside a link to Applications
+      - name: Check the disk image
+        working-directory: apps/ona-desktop/dist
+        run: |
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" Ona-*.dmg
+          codesign --verify --strict --verbose=1 "$mnt/Ona.app"
+          test "$(readlink "$mnt/Applications")" = /Applications
+          hdiutil detach "$mnt"
       - name: Self-test, offline
         working-directory: apps/ona-desktop
         run: dist/Ona.app/Contents/MacOS/Ona -offline -selftest -data "$RUNNER_TEMP/selftest"
@@ -56,7 +68,45 @@ jobs:
         with:
           name: ona-mac-screenshots
           path: ${{ runner.temp }}/shots/
+      - name: Sign the update manifest
+        if: startsWith(github.ref, 'refs/tags/mac-v')
+        working-directory: apps/ona-desktop
+        env:
+          ONA_WINDOWS_UPDATE_KEY: ${{ secrets.ONA_WINDOWS_UPDATE_KEY }}
+        run: go run ./build/manifest -dist dist -system mac
       - uses: actions/upload-artifact@v7
         with:
           name: ona-mac
-          path: apps/ona-desktop/dist/*.zip
+          path: |
+            apps/ona-desktop/dist/*.dmg
+            apps/ona-desktop/dist/*.zip
+            apps/ona-desktop/dist/SHA256SUMS
+            apps/ona-desktop/dist/ona-mac.json*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/mac-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ona-mac
+          path: dist
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#mac-v}"
+          FILE=$(sed -n 's/^var version = "\([0-9.]*\)"$/\1/p' apps/ona-desktop/version.go)
+          if [ "$VERSION" != "$FILE" ]; then
+            echo "The tag says $VERSION, version.go says $FILE" >&2
+            exit 1
+          fi
+          sed "s/VERSION/$VERSION/g" apps/ona-desktop/build/mac/release-notes.md > notes.md
+          printf '\n**SHA-256:**\n```\n%s\n```\n' "$(cat dist/SHA256SUMS)" >> notes.md
+          gh release create "$TAG" --draft --prerelease --title "Ona for Mac $VERSION (beta)" --notes-file notes.md \
+            "dist/Ona-$VERSION.dmg" "dist/Ona-$VERSION-mac.zip" dist/SHA256SUMS dist/ona-mac.json dist/ona-mac.json.sig

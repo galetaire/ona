@@ -1,12 +1,13 @@
 // Command manifest writes the release's manifest (ona-windows.json, or with
-// -system linux ona-linux.json) and its signature into dist/
-// (internal/release), for the installer build/release.sh made (the
-// AppImage build/linux/release.sh made).
+// -system linux ona-linux.json, -system mac ona-mac.json) and its signature
+// into dist/ (internal/release), for the installer build/release.sh made
+// (the AppImage build/linux/release.sh made, the zip build/mac/build.sh
+// made).
 // The private key comes from ONA_WINDOWS_UPDATE_KEY (the release job's
 // secret); the signature is checked against Ona's public key before it's
 // kept, so a wrong secret fails here, not in everyone's Ona.
 //
-//	go run ./build/manifest -dist dist [-system linux]
+//	go run ./build/manifest -dist dist [-system linux|mac]
 package main
 
 import (
@@ -24,11 +25,11 @@ import (
 
 func main() {
 	dist := flag.String("dist", "dist", "the release's folder")
-	system := flag.String("system", "windows", "windows or linux")
+	system := flag.String("system", "windows", "windows, linux or mac")
 	flag.Parse()
-	rel := map[string]release.System{"windows": release.Windows, "linux": release.Linux}[*system]
+	rel := map[string]release.System{"windows": release.Windows, "linux": release.Linux, "mac": release.Mac}[*system]
 	if rel.App == "" {
-		log.Fatalf("-system %s: windows or linux", *system)
+		log.Fatalf("-system %s: windows, linux or mac", *system)
 	}
 	log.SetFlags(0)
 

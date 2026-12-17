@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds Ona for Mac into dist/: Ona.app, one universal app (Apple Silicon
-# and Intel) signed ad hoc, zipped as Ona-X.Y.Z-mac.zip, and SHA256SUMS.
+# and Intel) signed ad hoc; Ona-X.Y.Z.dmg, for people to drag it into
+# Applications; Ona-X.Y.Z-mac.zip, what Ona's updates unpack; and
+# SHA256SUMS.
 # Runs on a Mac with Go and Xcode's command line tools (GitHub's Mac
 # machines): Wails' Mac backend is Objective-C, through cgo.
 #
@@ -36,5 +38,14 @@ echo "Architectures: $(lipo -archs "$app/Contents/MacOS/Ona")"
 
 cd dist
 ditto -c -k --keepParent Ona.app "Ona-$VERSION-mac.zip"
-shasum -a 256 "Ona-$VERSION-mac.zip" > SHA256SUMS
+
+# The disk image: Ona.app beside a link to Applications, compressed
+staging=$(mktemp -d)
+ditto Ona.app "$staging/Ona.app"
+ln -s /Applications "$staging/Applications"
+hdiutil create -quiet -volname "Ona $VERSION" -srcfolder "$staging" -fs HFS+ -format UDZO -ov "Ona-$VERSION.dmg"
+rm -rf "$staging"
+hdiutil verify -quiet "Ona-$VERSION.dmg"
+
+shasum -a 256 "Ona-$VERSION.dmg" "Ona-$VERSION-mac.zip" > SHA256SUMS
 cat SHA256SUMS
