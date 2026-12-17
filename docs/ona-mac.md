@@ -28,7 +28,7 @@ Almost everything compiles for Mac already: with Wails' C-free Mac backend (`GOO
 | The network's DNS servers | The system's resolvers (`scutil --dns`), `/etc/resolv.conf` as a fallback |
 | Links opened in the browser | `open` |
 | `%LOCALAPPDATA%\Ona` / `~/.local/share/ona` | `~/Library/Application Support/Ona` |
-| The installer / the AppImage replaces Ona on update | Ona.app replaced in place: the update's copy unpacked beside it, swapped in by renaming, then Ona reopens. Downloaded by Ona itself, it carries no quarantine mark, so no Open Anyway again |
+| The installer / the AppImage replaces Ona on update | Ona.app replaced in place: the update's zip unpacked in a hidden folder beside it, checked (Ona's ID, `codesign --verify --strict`), swapped in by renaming, then Ona reopens. Downloaded by Ona itself, it carries no quarantine mark, so no Open Anyway again. Refused while macOS runs Ona from a temporary copy (App Translocation): the message says to move it to Applications |
 | "Ona couldn't start" | A Mac alert, and the log |
 
 **The page's first request.** Linux's WebKit neither followed the engine's redirect nor kept its cookie under Wails' scheme, so the shell vouches for the window itself there (`followsRedirects`). Mac's WebKit is the same engine behind a different scheme handler; vouching works there too (phase 1).
@@ -40,9 +40,9 @@ Almost everything compiles for Mac already: with Wails' C-free Mac backend (`GOO
 - Releases build on GitHub's Mac machines with Wails' usual Mac backend (cgo, Objective-C), where Apple's tools are: `lipo` joins the Apple Silicon and Intel builds, `codesign` signs ad hoc, `hdiutil` makes the .dmg.
 - Day to day, from Windows: `GOOS=darwin CGO_ENABLED=0 go vet -tags purego .` checks Ona compiles for Mac in seconds.
 - Ona.app: `Contents/MacOS/Ona`, `Contents/Info.plist` (its ID, version, minimum macOS, `LSUIElement` off), `Contents/Resources/Ona.icns` made from `icons/icon.svg` by `build/icons.py`.
-- The lowest macOS: what Wails and the page's WebKit need; phase 1 settles it (macOS 12 Monterey is the aim).
+- The lowest macOS: 12 Monterey, as Go needs (`MACOSX_DEPLOYMENT_TARGET`, the linker's minimum and `LSMinimumSystemVersion`).
 - The release carries `Ona-X.Y.Z.dmg` for people and `Ona-X.Y.Z-mac.zip` (Ona.app alone) for updates, which unpack without mounting a disk image; the manifest (`ona-mac.json`, `internal/release`'s `release.Mac`) names the zip.
-- CI: a tag `mac-vX.Y.Z` (the desktop app's one version, `version.go`) tests, builds, signs the manifest and leaves a draft release, as for Windows and Linux.
+- CI (`.github/workflows/mac-release.yml`): a tag `mac-vX.Y.Z` (the desktop app's one version, `version.go`) tests, builds, checks the disk image, runs the self-test and the tour, signs the manifest and leaves a draft pre-release ("beta") with the .dmg, the zip, `SHA256SUMS`, `ona-mac.json` and its `.sig`, and the notes in `build/mac/release-notes.md` (checking the SHA-256, Open Anyway, the Keychain's question after an update). The updater takes pre-releases, so Ona for Mac finds its own updates.
 
 ## Phases
 
@@ -62,6 +62,10 @@ Almost everything compiles for Mac already: with Wails' C-free Mac backend (`GOO
    - Settings says "the menu bar" on the Mac (`window.OnaSystem.trayName`).
    - On GitHub's Mac: the Keychain (an item made, read, kept without its note, removed), the clipboard (concealed and transient, cleared only while unchanged), the launch agent's plist (`plutil`) and Touch ID's answers all tested; the tour's last screenshot, taken with the window hidden, shows the desktop where the window was.
    - Left for a real Mac (phase 4): Touch ID's own dialog, notifications and their clicks, the Keychain's question after an update, opening at login.
-3. **Release:** the universal Ona.app, the .dmg and the zip, updates replacing Ona.app, the release job, and its notes (checking the SHA-256, Open Anyway).
+3. **Release: done (17 December 2026),** on branch `mac/phase-3`; no release made yet.
+   - `build/mac/build.sh` makes the .dmg (16.9 MB for 0.1.15) and the zip (14.5 MB); the workflow mounts the .dmg and checks Ona.app in it and the link to Applications.
+   - `update_darwin.go` replaces Ona.app; `update_unix.go` restarts Ona after an update on Linux and the Mac alike, waiting for the old one by asking the system (`kill 0`), since the Mac has no `/proc`.
+   - On GitHub's Mac: the swap tested with stand-in apps (the newer one taken; another app, one changed after signing and a file that isn't a zip refused, Ona left as it was), and the wait for the old Ona.
+   - Left for a real Mac (phase 4): a whole update, from Settings to the new Ona open; Open Anyway on the .dmg's Ona.
 4. **A real Mac** before the first release: someone with a Mac (a friend, or a Mac rented by the hour) goes through the same list as Linux's phase 4: the menu bar, notifications and their clicks, the Keychain, Touch ID, open at login, real mail, and an update.
 5. **Later: signed and notarized,** with the Apple Developer Program: no Open Anyway, no Keychain question after updates. The app doesn't change; the release job signs with a Developer ID and sends Ona to Apple's notary.
