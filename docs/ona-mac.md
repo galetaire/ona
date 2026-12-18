@@ -7,7 +7,8 @@ A plan, 16 December 2026. The goal: **Ona for Windows and Linux, built for Mac**
 - **A .dmg** to drag Ona into Applications, on GitHub Releases, updating itself as the other two do: a manifest signed with Ona's key, the download's SHA-256 checked before it replaces Ona.app.
 - **One universal app**, for Apple Silicon and Intel Macs.
 - **Unsigned for now**, as the Windows beta is: no Apple Developer Program yet. Ona.app is signed ad hoc (Apple Silicon runs nothing unsigned), so macOS says it can't check Ona for malware: people allow it once in System Settings → Privacy & Security → **Open Anyway**, and the release notes say how. Signing and notarizing come later without changing the app (phase 5).
-- **No Mac here.** GitHub's Mac machines build Ona and run its tests, and they're real Macs with a logged-in session: they can also open Ona's window in the offline test world, take screenshots and keep them with the run. That's how we see it until someone tries it on a real Mac before the first release (phase 4).
+- **No Mac here.** GitHub's Mac machines build Ona and run its tests, and they're real Macs with a logged-in session: they can also open Ona's window in the offline test world, take screenshots and keep them with the run. That's how we see it until someone tries it on a real Mac (phase 4).
+- **(18 December 2026) The first release is a beta before phase 4:** no Mac was found in time, and a whole update can only be tried once a release exists. Its notes say it has been tested on GitHub's Mac only and ask for issues.
 
 ## Where it stands
 
@@ -67,5 +68,7 @@ Almost everything compiles for Mac already: with Wails' C-free Mac backend (`GOO
    - `update_darwin.go` replaces Ona.app; `update_unix.go` restarts Ona after an update on Linux and the Mac alike, waiting for the old one by asking the system (`kill 0`), since the Mac has no `/proc`.
    - On GitHub's Mac: the swap tested with stand-in apps (the newer one taken; another app, one changed after signing and a file that isn't a zip refused, Ona left as it was), and the wait for the old Ona.
    - Left for a real Mac (phase 4): a whole update, from Settings to the new Ona open; Open Anyway on the .dmg's Ona.
-4. **A real Mac** before the first release: someone with a Mac (a friend, or a Mac rented by the hour) goes through the same list as Linux's phase 4: the menu bar, notifications and their clicks, the Keychain, Touch ID, open at login, real mail, and an update.
+**Released: Ona for Mac 0.1.16 (beta), 18 December 2026,** a GitHub pre-release (`mac-v0.1.16`): `Ona-0.1.16.dmg` and `Ona-0.1.16-mac.zip`, their SHA-256 checked and the manifest's signature verified with OpenSSL against Ona's key before publishing. Windows and Linux stay on 0.1.14 and 0.1.15 until their own next release.
+
+4. **A real Mac,** after the beta (decided 18 December): the first person with a Mac (a friend, or a Mac rented by the hour) goes through the same list as Linux's phase 4: Open Anyway, the menu bar, notifications and their clicks, the Keychain, Touch ID, open at login, real mail. An update needs a second Mac release to update to.
 5. **Later: signed and notarized,** with the Apple Developer Program: no Open Anyway, no Keychain question after updates. The app doesn't change; the release job signs with a Developer ID and sends Ona to Apple's notary.
