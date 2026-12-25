@@ -189,7 +189,7 @@
   .more:hover { background: var(--chip); color: var(--ink); }
   .mail { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
   .mail.alone { border: 0; }
-  .mhead { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; padding: 10px 14px; list-style: none; }
+  .mhead { display: grid; grid-template-columns: 40px minmax(0, 1fr) fit-content(62%); column-gap: 12px; align-items: center; padding: 10px 14px; list-style: none; }
   .mail.alone .mhead { padding: 0; }
   summary.mhead { cursor: pointer; border-radius: 8px; }
   summary.mhead::-webkit-details-marker { display: none; }
@@ -198,8 +198,12 @@
   .mhead .name { overflow-wrap: anywhere; } .mhead .name b { font-weight: 650; }
   .mhead .alias { color: var(--muted); margin-left: 6px; }
   .mhead .date { color: var(--muted); font-size: 13px; white-space: nowrap; align-self: start; }
-  /* Reacting, beside the date: no taller than its line */
-  .mhead .at { display: flex; align-items: center; gap: 8px; align-self: start; } .mail:not([open]):not(.alone) .icon-btn { display: none; }
+  /* Reactions, and the button to react, beside the date: no taller than its
+     line. With no room for them there, the reactions go under the date; in a
+     narrow message they always do, taking no width from the name. */
+  .mail { container-type: inline-size; } @container (max-width: 500px) { .mhead .reactions { width: 0; min-width: 100%; } }
+  .mhead .at { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; align-items: center; gap: 10px 8px; align-self: start; }
+  .mhead .dated { display: flex; align-items: center; gap: 8px; } .mail:not([open]):not(.alone) :is(.icon-btn, .reactions) { display: none; }
   .mhead .icon-btn { display: grid; border: 0; background: none; border-radius: 50%; padding: 4px; margin: -4px 0; color: var(--muted); } .mhead .icon-btn:hover { background: var(--chip); color: var(--ink); }
   .mhead .sm { grid-column: 2 / 4; color: var(--muted); font-size: 13px; }
   .mail:not([open]):not(.alone) .to, .mail[open] .start, .mail.alone .start { display: none; }
@@ -217,8 +221,8 @@
   .file.pic { padding: 0; overflow: hidden; min-width: 120px; min-height: 90px; justify-content: center; }
   .file.pic img { display: block; max-width: 300px; max-height: 240px; }
   .bad { color: var(--bad); }
-  .reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 14px 0 0; }
-  .reactions .chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--pane); border-radius: 12px; padding: 2px 9px; font-size: 15px; line-height: 1.4; }
+  .reactions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin: -4px 0; }
+  .reactions .chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--pane); border-radius: 13px; padding: 1px 8px; font-size: 15px; line-height: 1.5; }
   .reactions .chip .n { font-size: 12.5px; font-weight: 650; color: var(--muted); }
   .reactions button.chip:hover { border-color: var(--orange); }
   .reactions .chip.on { border-color: var(--orange); }
