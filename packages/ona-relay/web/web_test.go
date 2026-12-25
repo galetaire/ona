@@ -60,3 +60,33 @@ func TestForApp(t *testing.T) {
 		}
 	}
 }
+
+// inbox.html takes shared.js once, and nothing in it ends the page's script.
+func TestShared(t *testing.T) {
+	if n := bytes.Count(inboxPage, []byte(sharedMark)); n != 1 {
+		t.Fatalf("inbox.html has %d places for shared.js, not 1", n)
+	}
+	if bytes.Contains(Inbox, []byte(sharedMark)) || bytes.Count(Inbox, shared) != 1 {
+		t.Error("the inbox page doesn't hold shared.js once")
+	}
+	for _, s := range []string{"</script", "<!--", sharedMark} {
+		if bytes.Contains(bytes.ToLower(shared), []byte(s)) {
+			t.Errorf("shared.js has %q, which a page's script can't", s)
+		}
+	}
+}
+
+// What shared.js works out without a page: Markdown to safe HTML,
+// conversations, folders, replies (shared_test.js, run by Node).
+func TestSharedScript(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("Node.js is needed to test shared.js")
+		}
+		t.Skip("no Node.js here: shared.js is NOT tested")
+	}
+	if out, err := exec.Command(node, "--test", "shared_test.js").CombinedOutput(); err != nil {
+		t.Errorf("shared.js: %v\n%s", err, out)
+	}
+}

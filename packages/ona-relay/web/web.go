@@ -9,11 +9,28 @@ import (
 	_ "embed"
 )
 
-// Inbox is the inbox page (inbox.html). It calls the API at api/inbox and
-// links to the settings at setup, both relative to where it's served.
-//
+// Inbox is the inbox page (inbox.html, with shared.js in its script). It
+// calls the API at api/inbox and links to the settings at setup, both
+// relative to where it's served.
+var Inbox = WithShared(inboxPage)
+
 //go:embed inbox.html
-var Inbox []byte
+var inboxPage []byte
+
+// What every inbox page does the same; its first lines say what a page
+// gives it.
+//
+//go:embed shared.js
+var shared []byte
+
+// sharedMark is where shared.js goes in a page: the start of its script.
+const sharedMark = "/* shared.js */"
+
+// WithShared puts shared.js into an inbox page, in place of its
+// "/* shared.js */", so the page is still one file and one script.
+func WithShared(page []byte) []byte {
+	return bytes.Replace(page, []byte(sharedMark), shared, 1)
+}
 
 // Settings is the settings page (settings.html), at setup beside the inbox:
 // the Umbrel's relay and signing in, or an app's relay and signer. It calls

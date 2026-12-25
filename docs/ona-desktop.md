@@ -36,7 +36,7 @@ What the spike also showed:
 | Piece | Umbrel | Android | Windows |
 |---|---|---|---|
 | Inbox: NIP-17, folders, drafts, files, sync | `package ona` | same | same |
-| Inbox page | `web/inbox.html` | same, `data-app="android"` | same, `data-app="desktop"`, Umbrel's desktop layout |
+| Inbox page | `web/inbox.html`, with `web/shared.js` in it | same, `data-app="android"` | same, `data-app="desktop"`, Umbrel's desktop layout |
 | Settings page | `web/settings.html` (tabs) | the same file, one page | the same file: the Umbrel's tabs with the phone's sections (below) |
 | Handshake names | Dit (trusted resolver) | ShakePortal's `hns`, proven from the chain | same as Android |
 | Relays' and files' certificates | DANE through Dit | DANE through `hns` | same as Android |

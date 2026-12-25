@@ -503,6 +503,10 @@ Four packages:
   Umbrel and the apps (`packages/ona-app`). An app marks
   a page as its own with `data-app` (`android`, `desktop`); `settings.html`
   holds every flavour's sections, each tagged with `data-only`.
+  - `shared.js`: the part of the inbox page that isn't its screens (names,
+    conversations, folders, Markdown to safe HTML, writing, drafts, sending),
+    so another page can use it too. `web.go` puts it into the page's script.
+    `shared_test.js` tests it in Node, run by `go test`.
 
 `third_party/khatru` is khatru v0.19.1 with one fix: broadcasting an event
 no longer races with a client closing a subscription. Its README says what
