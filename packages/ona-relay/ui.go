@@ -27,6 +27,14 @@ type uiChoice struct {
 	chosen string // web.NewUI, web.ClassicUI, or "" until you choose
 }
 
+// newByDefault: what ONA_NEWUI says, or else what the release does
+func newByDefault(env string) bool {
+	if env == "" {
+		return web.NewByDefault
+	}
+	return env == "1"
+}
+
 type uiFile struct {
 	Interface string `json:"interface"`
 }

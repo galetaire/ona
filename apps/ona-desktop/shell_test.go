@@ -337,7 +337,8 @@ func TestDesktopPrefs(t *testing.T) {
 	if _, out := do(sh, "POST", "/app/prefs", `{}`, "X-Ona-Token", sh.token); !strings.Contains(out, `"look":{"layout":"below","spacing":"compact","hideFolders":true,"hideFilter":true,"sort":"who","reverse":true,"foldersWidth":260}`) {
 		t.Errorf("the look told to the page: %s", out)
 	}
-	// The interface: today's until you choose, whatever the default becomes
+	// The interface: the default until you choose, and then your choice,
+	// whatever the default is
 	shown := func() string {
 		_, out := do(sh, "POST", "/app/prefs", `{}`, "X-Ona-Token", sh.token)
 		var p struct{ Interface string }

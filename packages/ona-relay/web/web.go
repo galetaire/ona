@@ -66,10 +66,9 @@ var writeJS []byte
 // ClassicUI is Inbox, NewUI is Desktop.
 const NewUI, ClassicUI = "new", "classic"
 
-// NewByDefault: whoever hasn't chosen sees the new one. It becomes true in
-// the release after the one that first offers it (docs/ona-desktop-ui.md);
-// who has chosen keeps their choice.
-const NewByDefault = false
+// NewByDefault: whoever hasn't chosen sees the new one (since Ona 0.2.62;
+// docs/ona-desktop-ui.md). Who has chosen keeps their choice.
+const NewByDefault = true
 
 // ShowsNew: whether what was chosen ("" if nothing was) is the new interface.
 func ShowsNew(chosen string, byDefault bool) bool {

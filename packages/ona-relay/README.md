@@ -363,7 +363,7 @@ that file exists, they come from the environment:
 | `ONA_PROXY_HOST` | none | Umbrel's app proxy container, trusted by the setup page |
 | `ONA_TRUSTED_IPS` | none | More addresses the setup page trusts, comma separated |
 | `ONA_ALLOW_ANY_SOURCE` | off | `true` lets anyone reach the setup page: only for local testing |
-| `ONA_NEWUI` | off | `1` shows the new interface (`docs/ona-desktop-ui.md`) until one is chosen in Settings, Appearance. Phones always get today's |
+| `ONA_NEWUI` | `1` | The interface shown until one is chosen in Settings, Appearance: the new one (`docs/ona-desktop-ui.md`), or with `0` the classic one. Phones always get the classic one |
 | `ONA_NSEC` | none | A test key (nsec or hex) to sign with instead of Clau: only for a second identity while testing |
 
 Owner keys and proof of work apply as soon as they're saved. A new relay

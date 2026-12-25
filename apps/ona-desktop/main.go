@@ -55,7 +55,7 @@ func main() {
 	inTray := flag.Bool("tray", false, "start in the tray, without the window (as the system starts it at sign-in)")
 	notify := flag.Bool("notify", false, "with -offline: the system's notifications too, as Ona has without -offline")
 	tour := flag.Bool("tour", false, "with -offline: show the window's main views one after another, saying each on standard output (for screenshots), and quit")
-	newUI := flag.Bool("newui", web.NewByDefault, "the new interface (docs/ona-desktop-ui.md) if none is chosen yet in Settings, Appearance")
+	newUI := flag.Bool("newui", web.NewByDefault, "the new interface (docs/ona-desktop-ui.md) if none is chosen yet in Settings, Appearance; -newui=false for the classic one")
 	quit := flag.Bool("quit", false, "quit the Ona running for this data folder (the installer, before it replaces Ona)")
 	flag.CommandLine.Parse(launchArgs(os.Args[1:]))
 	if *dataDir != home {

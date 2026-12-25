@@ -3,7 +3,8 @@ package main
 // -offline -tour: the window's main views one after another, each announced
 // on standard output ("tour: inbox") and held a few seconds, so a script can
 // take a screenshot of each. It's how the Mac's CI shows us a window no
-// person watches. With -newui, the new interface's views. Then Ona quits.
+// person watches. With -newui=false, the classic interface's views. Then
+// Ona quits.
 
 import (
 	"fmt"

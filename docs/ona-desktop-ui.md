@@ -1,6 +1,6 @@
 # Ona for computers: a new interface, in Thunderbird's style
 
-A plan, 25 December 2026. Phases 1 to 5 are done: the new interface does all that today's does. Phase 6's first half is written, not released: Settings, Appearance offers it. Until you choose it there, nothing looks different. The goal: Ona on Windows, Linux, Mac and the Umbrel laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. Android, and the Umbrel's page opened on a phone, keep today's interface.
+A plan, 25 December 2026. Phases 1 to 5 are done: the new interface does all that today's does. Phase 6 is written: Settings, Appearance offers it since Ona 0.2.61 (0.1.17 for Windows, Linux and Mac), and it's the default from 0.2.62 (0.1.18). The goal: Ona on Windows, Linux, Mac and the Umbrel laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. Android, and the Umbrel's page opened on a phone, keep today's interface.
 
 The Umbrel joined the goal when phase 2 was done; until then it was to keep today's page.
 
@@ -108,16 +108,16 @@ The new page uses the engine's calls as they are (`api/inbox/…`). The engine g
    - A notice without an address leads to Account in Settings, and so does the write window.
    - Tested with a made-up inbox: 396 checks, 179 of them new, in light and dark; People also in a window 700 wide and with 10,000 messages, where it draws in about 0.06 seconds. Today's page was compared before and after the move, as in phase 1: the same but for one changed word.
    - Tried in the real Windows app, in the offline test world: People, the Settings pages, keys pressed inside its frame, Appearance, disconnecting, and new keys made and used. Linux in WSL: the tests, and the tour, which now shows People, Settings and the first screen. A test Umbrel in a container without a network: the same, signing in with a throwaway key, adding it as an owner, and signing out.
-   - Not tried: connecting a real Clau from the new screen (only wrong links), a Mac (its tour now shows these views too, the next time it runs), an installed Umbrel, a screen reader, a real inbox.
+   - Not tried: connecting a real Clau from the new screen (only wrong links), a Mac by hand (GitHub's shows these views in its tour), an installed Umbrel, a screen reader, a real inbox.
 6. **The switch.** A release where Settings offers the new interface; the next one makes it the default. Today's page stays for Android and for phones on the Umbrel.
-   - **Offered in Settings: written (25 December 2026), not released.** Settings has an Appearance page with "Use the new interface", and the new interface's own Appearance has "Use the classic interface". Ona calls today's page "classic" there. It changes at once, without a restart. Write windows stay open, and what's being written inside the Umbrel's page is kept as a draft first.
+   - **Offered in Settings: released (25 December 2026),** in Ona 0.2.61 and 0.1.17 for Windows, Linux and Mac. Settings has an Appearance page with "Use the new interface", and the new interface's own Appearance has "Use the classic interface". Ona calls today's page "classic" there. It changes at once, without a restart. Write windows stay open, and what's being written inside the Umbrel's page is kept as a draft first.
    - The choice is kept in `desktop.json`, and on the Umbrel in `interface.json`, for every computer that opens it. That's apart from the relay's `settings.json`, so neither can undo the other.
-   - Not having chosen is kept apart from choosing the classic one. The next release only has to set `web.NewByDefault`, and whoever went back to the classic one stays there.
-   - `-newui` and `ONA_NEWUI=1` now only change what's shown to someone who hasn't chosen.
+   - Not having chosen is kept apart from choosing the classic one. The next release only had to set `web.NewByDefault`, and whoever went back to the classic one stays there.
+   - `-newui` and `ONA_NEWUI` now only change what's shown to someone who hasn't chosen.
    - On a Mac, Ona now always decides by itself whether closing the window quits it, since the interface can change while it runs.
    - Tested: the Go tests; the 396 checks again; today's page compared before and after (181 steps for each of the three, no difference). Tried in the real Windows app, in the offline test world: there and back with a message half written, and opened again. Linux in WSL: the tests, and the tour, which now switches. A test Umbrel in a container without a network: the same in Edge, after a restart, and with a phone's screen size.
    - Not tried: a Mac, an installed Umbrel, a real inbox.
-   - **Made the default:** the release after.
+   - **Made the default: written (25 December 2026),** for Ona 0.2.62 and 0.1.18 for Windows, Linux and Mac. New installs open with it, and so does whoever never chose. `-newui=false` and `ONA_NEWUI=0` show the classic one to someone who hasn't chosen. Tried on Windows and on a test Umbrel, with data the release before had made: never having chosen gives the new one, having chosen the classic one keeps it. Linux in WSL: the tour, without a flag, shows the new one.
 
 Each phase is tried in the offline test world (`-offline`) on Windows and in WSL, and on GitHub's Mac, whose tour takes screenshots of the new window.
 

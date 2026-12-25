@@ -169,6 +169,13 @@ func TestAdminNewUI(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "interface.json"), []byte("{"), 0o600)
 	f.admin.ui = openUI(dir, false)
 	shows("a broken file", "classic")
+
+	// The release's default, which ONA_NEWUI changes
+	for env, want := range map[string]bool{"": true, "1": true, "0": false} {
+		if got := newByDefault(env); got != want {
+			t.Errorf("ONA_NEWUI=%q: %v, want %v", env, got, want)
+		}
+	}
 }
 
 func TestAdminSavesAndAppliesOwners(t *testing.T) {

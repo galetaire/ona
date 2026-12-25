@@ -50,13 +50,13 @@ Ona.exe                       # your Ona
 Ona.exe -offline              # the world of its own, in %LOCALAPPDATA%\Ona-offline
 Ona.exe -offline -selftest    # sends between me and pal without a window
 Ona.exe -offline -notify      # with Windows notifications (registers Ona with Windows); pal writes again after 45 s
-Ona.exe -offline -newui       # the new interface, if Settings hasn't chosen one
+Ona.exe -offline -newui=false # the classic interface, if Settings hasn't chosen one
 Ona.exe -tray                 # in the tray, without the window (as Windows starts it)
 Ona.exe -data <folder>        # another data folder
 Ona.exe -quit                 # quits the Ona running for that data folder (the installer does, before replacing it)
 ```
 
-`-newui` counts only for the copy that starts: if Ona is already running for
+`-newui=false` counts only for the copy that starts: if Ona is already running for
 that data folder (look in the tray), opening it again brings its window
 forward as it is. Quit it first, or use `-offline`, which runs beside it.
 

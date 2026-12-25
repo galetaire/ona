@@ -1,8 +1,8 @@
 Ona for Mac VERSION (beta): private mail between Handshake names, on your Mac. One app for Apple Silicon and Intel Macs, on macOS 12 Monterey and later.
 
-**New: another interface, in Settings → Appearance.** Folders, the list and the message side by side, tabs, a right-click menu, dragging to folders, sorting, a quick filter, and a window of its own to write in. Nothing changes until you choose it there, and the same page takes you back. Your mail, drafts and settings are the same in both.
+**Ona opens with its new interface:** folders, the list and the message side by side, tabs, a right-click menu, dragging to folders, sorting, a quick filter, and a window of its own to write in. Your mail, drafts and settings are the same.
 
-**Mended:** "Create your keys", chosen while connecting Clau again, showed nothing.
+**Prefer it as it was?** Settings (the cog, bottom left) → Appearance → Use the classic interface. If you had already gone back to the classic one, it stays.
 
 **Install it:** download `Ona-VERSION.dmg`, check its SHA-256 against `SHA256SUMS` below, open it and drag Ona into Applications:
 

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Opens Ona.app in the offline test world with -tour, first today's window
-# and then the new one (-newui), and takes a screenshot of the screen at each
+# Opens Ona.app in the offline test world with -tour, first the classic
+# window (-newui=false) and then the one it opens with, and takes a screenshot of the screen at each
 # view it announces: how CI's Mac, which nobody watches, shows us the window.
 # Fails unless every view was taken.
 #
@@ -23,9 +23,9 @@ tour() {
   done
 }
 data="${TMPDIR:-/tmp}/ona-tour-$$"
-tour ona.log -data "$data"
+tour ona.log -data "$data" -newui=false
 # The new window (docs/ona-desktop-ui.md)
-tour ona-new.log -data "$data-new" -newui
+tour ona-new.log -data "$data-new"
 for view in inbox message write settings notifications appearance switched hidden new-inbox new-message new-table new-dark new-reply new-draft new-people new-settings new-signature new-welcome; do
   [ -s "$out/$view.png" ] || { echo "no screenshot of $view" >&2; cat "$out"/*.log >&2; exit 1; }
 done
