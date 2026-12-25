@@ -1,6 +1,6 @@
 # Ona for computers: a new interface, in Thunderbird's style
 
-A plan, 25 December 2026. Phases 1 to 4 are done: the new interface reads, organises and writes mail. Signing in, accepting or blocking someone, and Settings are still today's pages. It opens with `Ona.exe -newui`, and on the Umbrel with `ONA_NEWUI=1`. Without them nothing looks different. The goal: Ona on Windows, Linux, Mac and the Umbrel laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. Android, and the Umbrel's page opened on a phone, keep today's interface.
+A plan, 25 December 2026. Phases 1 to 5 are done: the new interface does all that today's does. What's left is the switch (phase 6). It opens with `Ona.exe -newui`, and on the Umbrel with `ONA_NEWUI=1`. Without them nothing looks different. The goal: Ona on Windows, Linux, Mac and the Umbrel laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. Android, and the Umbrel's page opened on a phone, keep today's interface.
 
 The Umbrel joined the goal when phase 2 was done; until then it was to keep today's page.
 
@@ -51,15 +51,15 @@ packages/ona-relay/web/
 
 `web.Desktop()` joins the new page's files into one, and `web.Write()` the write window's, served at `/write`. They're functions so that Android's engine, which never calls it, doesn't carry them. In the desktop app, `write.go` opens and closes the write windows.
 
-The new page uses the engine's calls as they are (`api/inbox/…`). The engine gets two new fields, `Page` and `Write` in `onaapp.Config`, so the app can hand it the pages; empty, it serves `inbox.html` as now ([app.go](../packages/ona-app/app.go)). When it's given one, today's page stays at `/inbox.html`: Settings' Signature and Picture tabs show it in a frame, and what the new window can't do yet links there. The Umbrel does the same with `ONA_NEWUI=1` ([admin.go](../packages/ona-relay/admin.go)). The inbox's state also says when your relay was last read (`checkedAt`), for the status bar.
+The new page uses the engine's calls as they are (`api/inbox/…`). The engine gets two new fields, `Page` and `Write` in `onaapp.Config`, so the app can hand it the pages; empty, it serves `inbox.html` as now ([app.go](../packages/ona-app/app.go)). When it's given one, today's page stays at `/inbox.html`: Settings' Signature and Picture tabs show it in a frame, and phones on the Umbrel get it. The Umbrel does the same with `ONA_NEWUI=1` ([admin.go](../packages/ona-relay/admin.go)). The inbox's state also says when your relay was last read (`checkedAt`), for the status bar.
 
 ### The shared script
 
 `inbox.html` was 5,063 lines. `shared.js` now has 3,555 of them, 1,900 being the emoji list, and `inbox.html` keeps 1,536: its styles, its screens and its keys.
 
-**In `shared.js`:** the API calls, names and npubs, how messages form conversations, the folder rules, search, Markdown to safe HTML, the formatting bar, drafts, attachments, emoji, reactions, signature and picture, archive folders, marks, blocking, accepting, forgetting, sending, and the words for empty folders and syncing.
+**In `shared.js`:** the API calls, names and npubs, how messages form conversations, the folder rules, search, Markdown to safe HTML, the formatting bar, drafts, attachments, emoji, reactions, signature and picture, archive folders, marks, people (who they are, why their mail goes where it goes, accepting, blocking, forgetting), sending, the first screen with its keys, and the words for empty folders and syncing.
 
-**In each page:** drawing the folders, the list and the message, the write and reply boxes around the shared editor, first run, and the keys.
+**In each page:** drawing the folders, the list and the message, the write and reply boxes around the shared editor, and the keyboard.
 
 - `web.WithShared` puts `shared.js` into a page's script, so a page is still served as one piece and no address is added.
 - The first lines of `shared.js` say what a page gives it: what it's showing (`V.folder`, `V.query`), `render()`, `closeThread()`, `onaGo()` and a place for its messages.
@@ -100,8 +100,16 @@ The new page uses the engine's calls as they are (`api/inbox/…`). The engine g
    - Tried in the real Windows app, in the offline test world: real key presses, sending, a draft closed with the window's X and opened again, quitting with two half-written messages, with a frozen page, and with the tray off. Linux in WSL: the tests, and the tour, which writes a reply and checks the draft is kept. A test Umbrel in a container without a network: real windows in Edge, the page's own when blocked, a real attachment, and the browser closing a window right after a word was typed.
    - Not tried: a Mac (its tour now writes too, the next time it runs), looking at the write window on Linux, attachments in the desktop app (the offline world has no file server; Ona says the upload failed), sending from the Umbrel, an installed Umbrel, a screen reader, a real inbox.
    - Known limit: quitting from the Mac's Dock, or logging out, doesn't wait for the pages, so up to the last two seconds of typing can be lost.
-5. **People, Settings, first run.** Settings opens today's `settings.html` in a tab, with Appearance added. Connecting Clau or a key gets its screens too.
-6. **The switch.** A release where Settings offers the new interface; the next one makes it the default. Not before phase 5. Today's page stays for Android and for phones on the Umbrel.
+5. **People, Settings, first run: done (25 December 2026).** Settings opens today's `settings.html` in a tab, with Appearance added. Connecting Clau or a key has its screens too.
+   - People is a tab with everyone Ona knows about on the left, in groups and with a search, and the person chosen on the right: Write, Accept, Block, Forget, an alias, their conversations and their key. A sender's name in a message leads there.
+   - Settings shows `settings.html` in a frame, without its own side bar, so there's still only one Settings to keep up. The window learns of a change at once.
+   - Appearance has the colours, where the message opens, cards or a table, and the spacing. The app keeps them in `desktop.json`; a browser on the Umbrel keeps its own.
+   - The first screen moved to `shared.js`, so both interfaces share it. That mended a fault in today's page: "Create your keys", asked for while connecting Clau again, showed nothing.
+   - A notice without an address leads to Account in Settings, and so does the write window.
+   - Tested with a made-up inbox: 396 checks, 179 of them new, in light and dark; People also in a window 700 wide and with 10,000 messages, where it draws in about 0.06 seconds. Today's page was compared before and after the move, as in phase 1: the same but for one changed word.
+   - Tried in the real Windows app, in the offline test world: People, the Settings pages, keys pressed inside its frame, Appearance, disconnecting, and new keys made and used. Linux in WSL: the tests, and the tour, which now shows People, Settings and the first screen. A test Umbrel in a container without a network: the same, signing in with a throwaway key, adding it as an owner, and signing out.
+   - Not tried: connecting a real Clau from the new screen (only wrong links), a Mac (its tour now shows these views too, the next time it runs), an installed Umbrel, a screen reader, a real inbox.
+6. **The switch.** A release where Settings offers the new interface; the next one makes it the default. Today's page stays for Android and for phones on the Umbrel.
 
 Each phase is tried in the offline test world (`-offline`) on Windows and in WSL, and on GitHub's Mac, whose tour takes screenshots of the new window.
 

@@ -571,14 +571,13 @@ function setQuery(q) {
 
 // ---------- people ----------
 function peopleRows() {
-  const words = fold(V.query).split(/\s+/).filter(Boolean);
-  const list = everyone().filter(p => words.every(w => fold(`${p.name} ${p.alias} ${p.target} ${toNpub(p.key)}`).includes(w)));
-  if (!list.length) return `<p class="empty">${words.length ? 'Nobody matches.' : EMPTY.people}</p>`;
+  const words = V.query.trim(), list = peopleFound(words);
+  if (!list.length) return `<p class="empty">${words ? 'Nobody matches.' : EMPTY.people}</p>`;
   return Object.entries(GROUPS).map(([g, label]) => {
     const rows = list.filter(p => p.status === g);
     // Blocked people stay folded away unless you open them (or search)
-    if (rows.length && g === 'blocked' && !V.showBlocked && !words.length) return `<h3 class="group"><button class="fold" data-fold aria-expanded="false">${icon('down')}${label} (${rows.length})</button></h3>`;
-    const head = g === 'blocked' && !words.length ? `<h3 class="group"><button class="fold" data-fold aria-expanded="true">${icon('down')}${label} (${rows.length})</button></h3>` : `<h3 class="group">${label}</h3>`;
+    if (rows.length && g === 'blocked' && !V.showBlocked && !words) return `<h3 class="group"><button class="fold" data-fold aria-expanded="false">${icon('down')}${label} (${rows.length})</button></h3>`;
+    const head = g === 'blocked' && !words ? `<h3 class="group"><button class="fold" data-fold aria-expanded="true">${icon('down')}${label} (${rows.length})</button></h3>` : `<h3 class="group">${label}</h3>`;
     return rows.length ? head + rows.map(p => `<div class="prow"><button class="thread person${V.thread === 'person:' + p.key ? ' on' : ''}" data-key="person:${esc(p.key)}">
       ${avatar(p.key)}<span class="who">${esc(p.name)}</span>
       <span class="line">${p.alias ? `<span class="alias-of">${esc(p.alias)}</span>` : ''}<span class="snip">${esc(p.convs ? `${p.convs} conversation${p.convs > 1 ? 's' : ''}` : 'No conversations yet')}</span></span>
@@ -622,25 +621,15 @@ function renderPerson(key) {
   const read = $('read');
   const p = everyone().find(x => x.key === key);
   if (!p) { closeThread(); return; }
-  const named = known(key), date = at => new Date(at * 1000).toLocaleDateString([], {day: 'numeric', month: 'long', year: 'numeric'});
-  const how = p.status === 'blocked' ? "You blocked them: their mail goes to Trash, which deletes it after 30 days."
-    : p.status === 'unverified' ? `Ona couldn't confirm a Handshake name for them, so their mail waits in Unverified. ${S.unverified[key] || 'Checking their name…'}`
-    : p.wrote ? "You've written to them, so their mail goes to your Inbox."
-    : S.accepted?.[key] ? `You accepted them on ${date(S.accepted[key])}, so their mail goes to your Inbox.`
-    : "You haven't written to them or accepted them, so their mail waits in Requests.";
-  const acts = named ? [`<button class="act" data-do="write">${icon('write')}<span>Write</span></button>`] : [];
-  if (p.status === 'unverified') acts.push(`<button class="plain" data-do="recheck">${icon('refresh')} Check again</button>`);
-  if (p.convs) acts.push(`<button class="plain" data-do="find">${icon('search')} Their conversations</button>`);
-  if (p.status === 'request') acts.push(`<button class="plain" data-do="accept">${icon('accept')} Accept</button>`);
-  if (p.status === 'known' && S.accepted?.[key] && !p.wrote) acts.push(`<button class="plain" data-do="unaccept">${icon('requests')} Move to Requests</button>`);
-  acts.push(p.status === 'blocked' ? `<button class="plain" data-do="unblock">${icon('block')} Unblock</button>` : `<button class="plain" data-do="block">${icon('block')} Block</button>`);
-  if (p.status !== 'blocked') acts.push(`<button class="plain" data-do="forget">${icon('trash')} Forget</button>`);
+  const named = known(key), more = personActs(p), acts = named ? [`<button class="act" data-do="write">${icon('write')}<span>Write</span></button>`] : [];
+  if (p.convs) more.splice(more[0].id === 'recheck' ? 1 : 0, 0, {id: 'find', label: 'Their conversations', icon: 'search', run: () => { V.before = 'inbox'; V.folder = 'inbox'; closeThread(); $('q').value = toNpub(key); setQuery(toNpub(key)); }});
+  acts.push(...more.map(a => `<button class="plain" data-do="${a.id}">${icon(a.icon)} ${a.label}</button>`));
   const html = `<div class="toolbar"><button class="back" id="back" aria-label="Back to ${esc(folderTitle(V.folder))}" title="Back to the list (u)">${icon('back')}<span>${esc(folderTitle(V.folder))}</span></button></div>
     <div class="profile">${avatar(key)}<div><h2>${esc(p.name)}</h2>
-      <p class="muted">${named ? `${esc(named)}: checked against its _nostr record, with DNSSEC.` : 'Known only by their key, so Ona can\'t write to them.'}</p></div></div>
+      <p class="muted">${esc(personProof(p))}</p></div></div>
     <div class="facts">
       <form class="check" id="p-alias"><label for="p-alias-in">Alias, which only you see:</label><input id="p-alias-in" maxlength="60" value="${esc(p.alias)}" placeholder="Marc Nadal" autocomplete="off" spellcheck="false"><button class="plain">Save</button></form>
-      <p>${esc(how)}</p>
+      <p>${esc(personHow(p))}</p>
       <p class="muted">${p.convs ? `${p.convs} conversation${p.convs > 1 ? 's' : ''}, the last on ${esc(when(p.at, true))}.` : 'No conversations yet.'}</p>
       <p class="mono" title="Their public key">${esc(toNpub(key))}</p>
       <div class="row">${acts.join('')}</div>
@@ -652,30 +641,10 @@ function renderPerson(key) {
   read.dataset.html = html;
   read.innerHTML = html;
   $('back').onclick = closeThread;
-  const run = {
-    write: () => { clearCompose(); $('c-to').value = `${p.target}, `; openCompose(); $('c-subject').focus(); },
-    find: () => { V.before = 'inbox'; V.folder = 'inbox'; closeThread(); $('q').value = toNpub(key); setQuery(toNpub(key)); },
-    accept: async () => { try { S = await api('POST', 'api/inbox/accept', {keys: [key], accept: true}); render(); toast(`Accepted ${p.name}. Their mail now goes to your Inbox.`); } catch (e) { toast(e.message); } },
-    unaccept: async () => { try { S = await api('POST', 'api/inbox/accept', {keys: [key], accept: false}); render(); toast(`${p.name}'s mail goes to Requests again.`); } catch (e) { toast(e.message); } },
-    block: () => block([key]),
-    unblock: () => unblock([key]),
-    recheck: () => recheck([key]),
-    forget: () => forget(p),
-  };
-  for (const b of read.querySelectorAll('[data-do]')) b.onclick = () => run[b.dataset.do]();
-  $('p-alias').onsubmit = async e => {
-    e.preventDefault();
-    const had = p.alias;
-    if (!await setAlias(key, $('p-alias-in').value)) return;
-    $('p-alias-in').blur();
-    toast(aliasOf(key) ? 'Alias saved.' : had ? 'Alias removed.' : 'No alias given.');
-    render();
-  };
-  if ($('p-check')) $('p-check').onsubmit = async e => {
-    e.preventDefault();
-    try { S = await api('POST', 'api/inbox/contacts', {pubkey: key, address: $('p-check').querySelector('input').value}); toast(`Confirmed: that's ${S.contacts[key]}.`); render(); }
-    catch (err) { toast(err.message); }
-  };
+  more.push({id: 'write', run: () => { clearCompose(); $('c-to').value = `${p.target}, `; openCompose(); $('c-subject').focus(); }});
+  for (const b of read.querySelectorAll('[data-do]')) b.onclick = () => more.find(a => a.id === b.dataset.do).run();
+  $('p-alias').onsubmit = e => { e.preventDefault(); keepAlias(p, $('p-alias-in')); };
+  if ($('p-check')) $('p-check').onsubmit = e => { e.preventDefault(); checkAddress(key, $('p-check').querySelector('input').value); };
 }
 // The Windows app (apps/ona-desktop): its tray's Write, and a notification's
 // click, which opens the newest message's conversation
@@ -826,9 +795,7 @@ function moveOldReads(all) {
 // ---------- screens ----------
 function render() {
   if (EMBED && !S.connected) { $('root').innerHTML = '<p class="empty">Sign in to your inbox first: <a href="./" target="_top">open the inbox</a>.</p>'; built = ''; return; }
-  // Connecting Clau again: back to the inbox once the new link has worked
-  if (V.reconnect && V.reconnectSent && !S.connecting && !S.connectError && S.connected && !S.signerForgotten) V.reconnect = V.reconnectSent = false;
-  if (!S.connected || V.reconnect) return renderWelcome();
+  if (welcoming()) { built = ''; return renderWelcome(); }
   if (built !== 'app') buildApp();
   if (!S.refreshing) V.looked = true;
   // A folder deleted on another device: its mail is in Archive
@@ -858,121 +825,6 @@ function render() {
   renderList(all);
   renderReading(all);
   if (!V.settingsLook) { V.settingsLook = true; openFromSettings(); }
-}
-
-// The keys just made, shown until you use them or go back. Nothing is kept
-// until then; while the secret key is on the screen, Android keeps it out of
-// screenshots and the recent apps.
-let newKeys = null;
-const secretShown = on => { try { window.OnaSecret?.protect(on); } catch (e) {} };
-async function copySecret(text) {
-  // The app marks it sensitive, so the clipboard doesn't preview it, and
-  // clears it a minute later
-  if (window.OnaSecret) return window.OnaSecret.copy(text);
-  await navigator.clipboard.writeText(text);
-}
-function renderNewKeys() {
-  if (built === 'new-keys') return;
-  built = 'new-keys';
-  secretShown(true);
-  $('root').innerHTML = `<div class="welcome"><div class="card keys">
-    <img src="ona.svg" alt="">
-    <h1>Your new keys</h1>
-    <p>Ona keeps them on this ${DEVICE} once you start, encrypted with ${KEPT}.</p>
-    <h2>Public key</h2>
-    <p>Share it: people write to you with it. Put it in your Handshake name's <code>_nostr</code> record so they can write to your name.</p>
-    <div class="key">${esc(newKeys.npub)}</div>
-    <h2>Secret key</h2>
-    <p>Keep a copy somewhere safe, such as a password manager. It's the only way back into this account if you lose this ${DEVICE} or reinstall Ona: nobody can recover it for you. Anyone who has it can read your mail and write as you, so never share it.</p>
-    <div class="key secret" id="new-nsec">${esc(newKeys.nsec)}</div>
-    <div class="row"><span class="result" id="copy-msg"></span><button class="plain" id="new-copy" type="button">Copy the secret key</button></div>
-    <label class="check"><input type="checkbox" id="new-saved"> <span>I've kept my secret key somewhere safe</span></label>
-    <div class="row"><span class="result" id="new-msg"></span><button class="plain" id="new-back" type="button">Back</button><button class="act" id="new-use" type="button" disabled>Start using Ona</button></div>
-  </div></div>`;
-  $('new-copy').onclick = async () => {
-    try { await copySecret(newKeys.nsec); $('copy-msg').textContent = 'Copied. Paste it where you keep it.'; }
-    catch (err) { $('copy-msg').innerHTML = `<span class="bad">Couldn't copy it: select it and copy it yourself.</span>`; }
-  };
-  $('new-saved').onchange = () => { $('new-use').disabled = !$('new-saved').checked; };
-  $('new-back').onclick = () => {
-    if (!confirm('Go back? These keys are forgotten, and Create your keys makes new ones.')) return;
-    newKeys = null; secretShown(false); built = ''; render();
-  };
-  $('new-use').onclick = async () => {
-    $('new-use').disabled = true;
-    try {
-      await api('POST', 'api/phone/key', {nsec: newKeys.nsec});
-      newKeys = null; secretShown(false);
-      S = await api('GET', 'api/inbox'); built = ''; render();
-    } catch (err) { $('new-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('new-use').disabled = false; }
-  };
-}
-
-function renderWelcome() {
-  if (newKeys) return renderNewKeys();
-  const status = S.connecting
-    ? `Waiting for Clau…${/^https:\/\//.test(S.authUrl || '') ? ` Clau asks you to approve this: <a href="${esc(S.authUrl)}" target="_blank" rel="noopener">open the approval page</a>.` : ''}`
-    : S.connectError ? `<span class="bad">${esc(S.connectError)}</span>` : '';
-  const again = S.connected && V.reconnect;
-  const key = `welcome:${again}:${S.connecting}:${status}`;
-  if (built === key) return;
-  const draft = $('link')?.value || '';
-  built = key;
-  // Most people come without a key: making one is first, then a key you
-  // have, then Amber (the phone), then Clau. Connecting Clau again, for
-  // someone who uses it, keeps Clau on top and making keys last.
-  const clauSteps = `<ol>
-      <li>In Clau, open the <strong>Nostr</strong> page and make a <strong>bunker link</strong>. It asks for your passkey.</li>
-      <li>Paste the link below. It works once, within 10 minutes.</li>
-    </ol>
-    <form id="connect"><input id="link" placeholder="bunker://…" autocomplete="off" spellcheck="false" aria-label="Bunker link" ${S.connecting ? 'disabled' : ''}>
-      <div class="row"><span class="result" id="connect-msg">${status}</span>${again ? `<button class="plain" id="reconnect-back" type="button">Back to your inbox</button>` : ''}<button class="${again ? 'act' : 'plain'}" ${S.connecting ? 'disabled' : ''}>Connect</button></div></form>`;
-  const create = APPS ? `<div class="other"><h2>New to Nostr? Create your keys</h2>
-      <p>Ona makes a key pair on this ${DEVICE}: a public key (npub) that people write to, and a secret key (nsec) that signs as you. Nobody else gets a copy.</p>
-      <div class="row"><span class="result" id="new-msg"></span><button class="${again ? 'plain' : 'act'}" id="new-key" type="button">Create your keys</button></div></div>` : '';
-  const nsec = `<div class="other"><h2>Already have a key? Use your secret key</h2>
-      <p>${APPS ? `Paste your nsec and Ona keeps it on this ${DEVICE}, encrypted with ${KEPT}. It's the simplest way, but anything that gets into Ona${DESKTOP ? ', or runs as you on this computer,' : ''} could use your key; ${ANDROID ? 'Clau or Amber keep' : 'Clau keeps'} it apart.`
-        : `Paste your nsec and Ona keeps it on this Umbrel, in its own data folder. It's the simplest way, but anyone who can read the Umbrel's disk or its backups could use your key; Clau keeps it apart. Signing out in Settings forgets it.`}</p>
-      <form id="key-form"><input id="nsec" type="password" placeholder="nsec1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Secret key (nsec)">
-        <div class="row"><span class="result" id="key-msg"></span><button class="${APPS || again ? 'plain' : 'act'}" id="key-use">Use this key</button></div></form></div>`;
-  const amber = ANDROID ? `<div class="other"><h2>Or Amber, on this phone</h2>
-      <p>A signer app such as Amber keeps your key on this phone instead. Ona asks it to approve; tell it to remember, and it answers without asking.</p>
-      <div class="row"><span class="result" id="amber-msg"></span><button class="plain" id="amber" type="button">Use Amber</button></div></div>` : '';
-  $('root').innerHTML = `<div class="welcome"><div class="card">
-    <img src="ona.svg" alt="">
-    ${again ? `<h1>Connect Clau again</h1>
-    <p>Clau no longer knows Ona: its key was entered again, or Ona was removed from its apps. Your mail is safe on your relay. Connect them again with a new link, for the same key:</p>
-    ${clauSteps}${amber}${nsec}${create}`
-    : `<h1>Welcome to Ona</h1>
-    <p>Ona needs a Nostr key to send and read your mail as you. Choose where it comes from.</p>
-    ${create}${nsec}${amber}<div class="other"><h2>Or keep your key in Clau</h2>
-      <p>Clau holds your key apart, and it never leaves it: Ona asks Clau to sign. Connect them once:</p>
-    ${clauSteps}</div>`}
-  </div></div>`;
-  $('link').value = draft;
-  if (ANDROID) $('amber').onclick = async () => {
-    $('amber').disabled = true;
-    $('amber-msg').textContent = 'Approve in Amber…';
-    try { await api('POST', 'api/phone/amber'); S = await api('GET', 'api/inbox'); V.reconnect = false; built = ''; render(); }
-    catch (err) { $('amber-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('amber').disabled = false; }
-  };
-  if (APPS) $('new-key').onclick = async () => {
-    $('new-key').disabled = true;
-    try { newKeys = await api('POST', 'api/phone/key/new'); V.reconnect = false; built = ''; render(); }
-    catch (err) { $('new-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('new-key').disabled = false; }
-  };
-  $('key-form').onsubmit = async e => {
-    e.preventDefault();
-    $('key-use').disabled = true;
-    try { await api('POST', APPS ? 'api/phone/key' : 'api/inbox/key', {nsec: $('nsec').value}); $('nsec').value = ''; S = await api('GET', 'api/inbox'); V.reconnect = false; built = ''; render(); }
-    catch (err) { $('key-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('key-use').disabled = false; }
-  };
-  if (again) $('reconnect-back').onclick = () => { V.reconnect = V.reconnectSent = false; built = ''; render(); };
-  $('connect').onsubmit = async e => {
-    e.preventDefault();
-    try { S = await api('POST', 'api/inbox/connect', {link: $('link').value}); $('link').value = ''; V.reconnectSent = V.reconnect; render(); }
-    catch (err) { $('connect-msg').innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
-  };
 }
 
 function buildApp() {
@@ -1189,7 +1041,7 @@ function renderList(all) {
   if ($('notices').innerHTML !== nhtml) {
     $('notices').innerHTML = nhtml;
     for (const a of $('notices').querySelectorAll('[data-do="address"]')) a.onclick = e => { e.preventDefault(); askAddress(); };
-    for (const a of $('notices').querySelectorAll('[data-do="reconnect"]')) a.onclick = e => { e.preventDefault(); V.reconnect = true; V.reconnectSent = false; built = ''; render(); };
+    for (const a of $('notices').querySelectorAll('[data-do="reconnect"]')) a.onclick = e => { e.preventDefault(); V.reconnect = true; V.reconnectSent = false; render(); };
   }
 
   const rows = listed(all);

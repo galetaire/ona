@@ -35,8 +35,8 @@ func WithShared(page []byte) []byte {
 // Desktop is the new inbox page for computers (docs/ona-desktop-ui.md):
 // desktop.html with its styles, shared.js and its own script put in, so it's
 // one file too. It calls the same API, opens write, beside it, to write, and
-// links to inbox.html for what it can't do yet. A function, so an app that doesn't use it
-// (Android's) doesn't carry it.
+// shows setup in a frame for Settings. A function, so an app that doesn't use
+// it (Android's) doesn't carry it.
 func Desktop() []byte { return desktopPage(desktopJS) }
 
 // Write is the page of the new inbox's write window, at write beside it:

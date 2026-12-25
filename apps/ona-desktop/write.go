@@ -20,7 +20,7 @@ import (
 
 // writing: what a page asks to write (write.js's address)
 type writing struct {
-	What string `json:"what"` // "new", "draft", or "topic", "reply", "all", "forward" with a message
+	What string `json:"what"` // "new", "draft", "to" with a public key, or "topic", "reply", "all", "forward" with a message
 	ID   string `json:"id"`
 }
 
@@ -32,7 +32,7 @@ func (w writing) valid() bool {
 		return w.ID == ""
 	case "draft":
 		return draftID.MatchString(w.ID)
-	case "topic", "reply", "all", "forward":
+	case "to", "topic", "reply", "all", "forward": // 32 bytes in hex, a key too
 		return messageID.MatchString(w.ID)
 	}
 	return false
@@ -252,9 +252,10 @@ func (d *desktop) wrote(m wrote) error {
 			d.leaving.Store(false)
 		}
 		application.InvokeSync(func() { front(w) })
-	case "today":
+	case "settings":
+		// To add your address, or change it
 		d.bringBack()
-		d.window.ExecJS("location.assign('/inbox.html')")
+		d.window.ExecJS("window.onaSettings ? window.onaSettings('settings') : location.assign('/#settings')")
 	case "close":
 		// Once the page has its answer
 		time.AfterFunc(50*time.Millisecond, func() { w.Close() })

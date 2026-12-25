@@ -1,8 +1,8 @@
 // The new inbox page for computers (docs/ona-desktop-ui.md), in the desktop
 // app and in a browser on the Umbrel: the folders, the list and the message
-// on screen together. Writing is in windows of its own (write.js). What's
-// shared with today's page, at inbox.html, is above, from shared.js. V and
-// render() are among what shared.js asks for.
+// on screen together; People and Settings in tabs. Writing is in windows of
+// its own (write.js). What's shared with today's page, at inbox.html, is
+// above, from shared.js. V and render() are among what shared.js asks for.
 
 Object.assign(ICONS, {
   more: '<circle cx="5" cy="12" r=".9"/><circle cx="12" cy="12" r=".9"/><circle cx="19" cy="12" r=".9"/>',
@@ -11,6 +11,10 @@ Object.assign(ICONS, {
   replyall: '<path d="M7 14 2 9l5-5"/><path d="m12 14-5-5 5-5"/><path d="M7 9h8a6 6 0 0 1 6 6v4"/>',
   filter: '<path d="M4 5h16l-6.2 7.2V19l-3.6-2v-4.8z"/>',
   moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
+  key: '<circle cx="8" cy="15.5" r="4.5"/><path d="m11.3 12.2 8.2-8.2M16 7.5l3 3"/>',
+  relay: '<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
+  health: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
 });
 
 // ---------- what the window is showing ----------
@@ -19,8 +23,11 @@ Object.assign(ICONS, {
 const V = {folder: 'inbox', query: '', before: 'inbox', thread: null, sel: new Set(), from: null, peek: false,
   // The quick filter: 'unread', 'star', 'clip', and words
   only: new Set(), words: '',
-  // Conversations open in tabs, {key, folder}, and the one showing (null: Mail)
+  // Conversations open in tabs, {key, folder}, and the one showing (null:
+  // Mail). 'people' and 'settings' are tabs too (PAGES).
   tabs: [], tab: null,
+  // In People, who's showing and the words looked for; in Settings, the panel
+  person: null, who: '', cat: 'look',
   // How each open conversation is: the list's ('') and each tab's
   views: new Map()};
 const pick = key => { V.thread = V.from = key; V.sel = new Set(key ? [key] : []); };
@@ -108,7 +115,7 @@ function build() {
     <main class="body">
       <nav class="folders" id="folders" aria-label="Folders"></nav>
       <div class="split v" id="fsplit" data-split="folders" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Width of the folders"></div>
-      <div class="rest"><div id="notices"></div>
+      <div class="rest" id="mail"><div id="notices"></div>
         <div class="panes" id="panes">
           <section class="listp" aria-label="Conversations"><div class="lhead"><h1 class="cut" id="lname"></h1><span class="count" id="lcount"></span><button class="tool" id="folder-menu" title="This folder" aria-label="This folder" aria-haspopup="menu">${icon('more')}</button><button class="tool" id="filter" title="Quick filter (Ctrl+Shift+K)" aria-label="Quick filter">${icon('filter')}</button><button class="tool" id="view-menu" title="How the list looks" aria-label="How the list looks" aria-haspopup="menu">${icon('view')}</button></div>
             <div class="qf" id="qf" role="group" aria-label="Quick filter">${[['unread', 'Unread', 'unread'], ['star', 'Starred', 'star'], ['clip', 'With attachments', 'clip']].map(([id, label, i]) => `<button class="tool" data-only="${id}" aria-pressed="false" title="${label}">${icon(i)}<span class="lab">${label.replace('With a', 'A')}</span></button>`).join('')}<input id="words" type="search" placeholder="Filter this folder" aria-label="Filter this folder" autocomplete="off" spellcheck="false"></div>
@@ -116,6 +123,8 @@ function build() {
           <div class="split" id="lsplit" data-split="list" role="separator" tabindex="0" aria-label="Size of the list"></div>
           <section class="readw" id="readw" aria-label="Message"><div class="mbar" id="mbar" role="toolbar" aria-label="What to do with it"></div><div class="readp" id="readp" tabindex="0"></div></section>
         </div></div>
+      <section class="people" id="people" aria-label="People" hidden><div class="plist"><input id="who" type="search" placeholder="Search people" aria-label="Search people" title="Search people (/)" autocomplete="off" spellcheck="false"><div class="names" id="names" role="listbox" tabindex="0" aria-label="People"></div></div><div class="page" id="person" tabindex="0"></div></section>
+      <section class="settings" id="settings" aria-label="Settings" hidden><nav class="cats" id="cats" aria-label="Settings"></nav><div class="page" id="look" tabindex="0"></div><iframe id="panel" title="Settings" hidden></iframe></section>
     </main>
     <footer class="status" id="status"></footer></div>`;
   $('q').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => setQuery($('q').value), 120); };
@@ -128,13 +137,15 @@ function build() {
   $('folder-menu').onclick = () => menu($('folder-menu'), folderActions(V.folder));
   $('filter').onclick = () => showFilter(look.hideFilter);
   $('words').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { V.words = $('words').value; render(); }, 120); };
+  $('who').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { V.who = $('who').value; drawPeople(); }, 120); };
+  $('look').onchange = e => { const [k, v] = e.target.value.split(':'); k === 'theme' ? setTheme(v) : changeLook(k === 'layout' ? {layout: v === 'none' ? look.layout : v, hideMessage: v === 'none'} : {[k]: v}); };
   $('readp').onscroll = () => { const v = V.views.get(V.tab || ''); if (v?.seen) v.top = $('readp').scrollTop; };
 }
 let searchTimer, scrolling = 0;
 
 function render() {
   if (!S) return;
-  if (!S.connected) return renderSignIn();
+  if (welcoming()) return firstScreen();
   if (!built) build();
   S.marks ||= {};
   keepMarks();
@@ -149,7 +160,7 @@ function render() {
   const to = t && !shown(t, V.folder) && others.find(f => shown(t, f));
   if (to) { V.folder = to; clearFilter(); }
   // A tab's conversation is wherever it's gone; its tab closes once it's nowhere
-  for (const tab of [...V.tabs]) {
+  for (const tab of [...V.tabs]) if (!PAGES[tab.key]) {
     const t = conv(tab.key), folder = t && placeIn(t, tab.folder);
     folder ? tab.folder = folder : dropTab(tab.key);
   }
@@ -168,6 +179,8 @@ function render() {
   drawNotices();
   drawList(was);
   drawMessage();
+  drawPeople();
+  drawSettings();
   drawStatus();
 }
 // Where a conversation shows: first, if it's there
@@ -225,6 +238,9 @@ function frame() {
   $('panes').dataset.layout = l;
   $('lsplit').className = `split ${l === 'side' ? 'v' : 'h'}`;
   $('lsplit').setAttribute('aria-orientation', l === 'side' ? 'vertical' : 'horizontal');
+  $('mail').hidden = !!PAGES[V.tab];
+  $('people').hidden = V.tab !== 'people';
+  $('settings').hidden = V.tab !== 'settings';
   $('readw').hidden = l === 'alone';
   $('lsplit').hidden = l === 'alone' || l === 'tab';
   b.hidden = l === 'tab';
@@ -237,35 +253,43 @@ addEventListener('resize', () => { if (built && $('box-back')) return drawRows()
 
 function drawSpaces() {
   const dark = document.documentElement.dataset.theme === 'dark', theme = dark ? 'Light mode' : 'Dark mode';
-  put($('spaces'), `<img src="ona.svg" alt="Ona"><button class="space on" data-k="mail" title="Mail" aria-label="Mail" aria-current="page">${icon('unread')}${unreadCount('inbox') ? '<span class="dot"></span>' : ''}</button>
-    <span class="end"></span><button class="space" data-k="theme" title="${theme}" aria-label="${theme}">${icon(dark ? 'sun' : 'moon')}</button><a class="space" data-k="settings" href="setup" title="Settings" aria-label="Settings">${icon('gear')}</a>`);
+  const space = (id, label, i, more = '') => { const on = (PAGES[V.tab] ? V.tab : '') === id; return `<button class="space${on ? ' on' : ''}" data-space="${id}" data-k="space-${id}" title="${label}" aria-label="${label}"${on ? ' aria-current="page"' : ''}>${icon(i)}${more}</button>`; };
+  put($('spaces'), `<img src="ona.svg" alt="Ona">${space('', 'Mail', 'unread', unreadCount('inbox') ? '<span class="dot"></span>' : '')}${space('people', ...PAGES.people)}
+    <span class="end"></span><button class="space" data-k="theme" title="${theme}" aria-label="${theme}">${icon(dark ? 'sun' : 'moon')}</button>${space('settings', ...PAGES.settings)}`);
   $('me').textContent = S.address || shortNpub(S.pubkey);
 }
-paintTheme = () => { if (built && S?.connected) drawSpaces(); };
+paintTheme = () => { if (built) { drawSpaces(); drawSettings(); } };
+function setTheme(t) { t ? localStorage.setItem('ona-theme', t) : localStorage.removeItem('ona-theme'); applyTheme(); }
 
 // ---------- tabs ----------
-// A conversation open in a tab of its own, beside Mail
+// A conversation open in a tab of its own, beside Mail, and these two
+const PAGES = {people: ['People', 'people'], settings: ['Settings', 'gear']};
 function drawTabs() {
   $('tabs').hidden = !V.tabs.length;
   const tab = (key, label, i) => `<div class="tab${(V.tab || '') === key ? ' on' : ''}" role="presentation"><button role="tab" data-tab="${esc(key)}" data-k="tab-${esc(key)}" aria-selected="${(V.tab || '') === key}" title="${esc(label)}">${icon(i)}<span class="cut">${esc(label)}</span></button>${key ? `<button class="x" data-shut="${esc(key)}" tabindex="-1" title="Close the tab" aria-label="Close the tab: ${esc(label)}">${icon('close')}</button>` : ''}</div>`;
-  put($('tabs'), V.tabs.length ? tab('', folderTitle(V.folder), PLACES.find(p => p?.[0] === V.folder)?.[1] || (V.folder === 'search' ? 'search' : 'folder')) + V.tabs.map(x => tab(x.key, conv(x.key)?.subject || '(no subject)', 'unread')).join('') : '');
+  put($('tabs'), V.tabs.length ? tab('', folderTitle(V.folder), PLACES.find(p => p?.[0] === V.folder)?.[1] || (V.folder === 'search' ? 'search' : 'folder')) + V.tabs.map(x => tab(x.key, ...PAGES[x.key] || [conv(x.key)?.subject || '(no subject)', 'unread'])).join('') : '');
 }
 function openTab(r) {
   if (!r?.t) return;
   if (!V.tabs.some(x => x.key === r.key)) V.tabs.push({key: r.key, folder: r.folder});
   showTab(r.key);
 }
+function openPage(key) {
+  if (!V.tabs.some(x => x.key === key)) V.tabs.push({key});
+  showTab(key);
+}
 function showTab(key) {
   V.tab = key || null; V.peek = false;
   render();
   $('tabs').querySelector('.tab.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
-  (key ? $('readp') : $('rows')).focus({preventScroll: true});
+  $({people: 'names', settings: 'look'}[key] || (key ? 'readp' : 'rows')).focus({preventScroll: true});
 }
 // Takes a tab away; the one before it shows, if it was showing
 function dropTab(key) {
   const i = V.tabs.findIndex(x => x.key === key);
   if (i < 0) return;
   V.tabs.splice(i, 1); V.views.delete(key);
+  if (key === 'settings') closePanel();
   if (V.tab === key) V.tab = V.tabs[Math.max(0, i - 1)]?.key || null;
 }
 function shutTab(key) { dropTab(key); showTab(V.tab); }
@@ -286,11 +310,12 @@ function drawFolders() {
 }
 
 function drawNotices() {
-  const today = (text, hash = '') => `<a href="inbox.html${hash}">${text}</a>`, notes = [];
+  const go = (what, text) => `<button class="link" data-notice="${what}" data-k="notice-${what}">${text}</button>`, notes = [];
   if (S.testKey) notes.push('Signing with the test key in ONA_NSEC, not Clau. Use it for testing only.');
-  if (S.signerForgotten) notes.push(`Clau no longer knows Ona, so new mail can't be opened. ${today('Connect Clau again')}`);
-  if (!S.isOwner) notes.push(`Mail to your key isn't kept here yet: add <b>${esc(shortNpub(S.pubkey))}</b> as an owner in <a href="setup">Settings</a>.`);
-  if (S.addressOk === false) notes.push(`${esc(S.address)}: ${esc(S.addressReason)} Ona won't send from it until that's fixed. ${today('Change it')}`);
+  if (S.signerForgotten) notes.push(`Clau no longer knows Ona, so new mail can't be opened and nothing can be sent. ${go('clau', 'Connect Clau again')}`);
+  if (!S.isOwner) notes.push(`Mail to your key isn't kept here yet: add <b>${esc(shortNpub(S.pubkey))}</b> as an owner in ${go('relay', 'Settings')}.`);
+  if (!S.address) notes.push(`${go('settings', 'Add your address')} (such as hola@galetaire): Ona sends only from a Handshake name whose record has your key.`);
+  if (S.addressOk === false) notes.push(`${esc(S.address)}: ${esc(S.addressReason)} Ona won't send from it until that's fixed. ${go('settings', 'Change it')}`);
   for (const [relay, err] of Object.entries(S.relayErrors || {})) notes.push(`Couldn't read ${esc(relay)}: ${esc(err)}`);
   put($('notices'), notes.map(n => `<p class="notice">${n}</p>`).join(''));
 }
@@ -443,7 +468,7 @@ function setQuery(q) {
 }
 // Out of the conversation: its tab, or the one chosen in the list
 function closeThread() {
-  if (V.tab) dropTab(V.tab);
+  if (V.tab) { if (!PAGES[V.tab]) dropTab(V.tab); }
   else { pick(null); V.views.delete(''); }
   render();
 }
@@ -453,6 +478,7 @@ function closeThread() {
 // at its last few messages
 const LAST = 4;
 function drawMessage() {
+  if (PAGES[V.tab]) return;
   const pane = $('readp'), r = several() ? null : current();
   if (layout() === 'alone') { put(pane, ''); return; }
   drawBar();
@@ -510,7 +536,7 @@ function mailHtml(t, m, list, alone, auto, canReact) {
   const mine = m.from === S.pubkey, own = bareSubject(m.subject), files = filesOf(m, list);
   // Their name's record has the key that wrote this; Ona asks again every day
   const proof = !mine && known(m.from) && !(m.from in (S.unverified || {})) ? `<span class="proof" title="This name’s record has the key that wrote this">${icon('accept')}Name confirmed</span>` : '';
-  const head = `${avatar(m.from)}<span class="name"><b title="${esc(toNpub(m.from))}">${esc(mine ? 'Me' : nameOf(m.from))}</b>${!mine && aliasOf(m.from) ? `<span class="alias">${esc(aliasOf(m.from))}</span>` : ''}${proof}</span>
+  const head = `${avatar(m.from)}<span class="name">${mine ? '<b>Me</b>' : `<button type="button" class="whose" data-person="${esc(m.from)}" title="${esc(`${nameOf(m.from)} in People\n${toNpub(m.from)}`)}">${esc(nameOf(m.from))}</button>`}${!mine && aliasOf(m.from) ? `<span class="alias">${esc(aliasOf(m.from))}</span>` : ''}${proof}</span>
     <span class="date">${esc(when(m.createdAt, true))}</span><span class="sm to">${esc(whoLine(m))}</span><span class="sm start cut">${esc(snippet(m).replace(/\s+/g, ' ').slice(0, 160))}</span>`;
   const inside = `<div class="inside">${own && own.toLowerCase() !== t.subject.toLowerCase() ? `<div class="new-subject">${esc(own)}</div>` : ''}${m.content ? `<div class="md${lookClass(m.font, m.fontSize)}">${withEmoji(md(m.content), m.emoji)}</div>` : ''}${files.length ? `<div class="attached">${files.map(f => fileCard(f, auto)).join('')}</div>` : ''}${reactionsOf(m, canReact)}</div>`;
   return alone ? `<div class="mail alone" data-mail="${esc(m.id)}"><div class="mhead">${head}</div>${inside}</div>`
@@ -524,8 +550,8 @@ function draftHtml(d) {
 }
 
 // ---------- writing ----------
-// In a window of its own (write.js): 'new', or 'topic', 'reply', 'all' or
-// 'forward' with a message, or 'draft' with a draft. The desktop app opens
+// In a window of its own (write.js): 'new', 'to' with someone's key, 'topic',
+// 'reply', 'all' or 'forward' with a message, or 'draft' with a draft. The desktop app opens
 // it, or brings forward the one it's open in; in a browser its name does.
 function write(what = 'new', id = '') {
   if (!S?.connected) return;
@@ -560,10 +586,135 @@ window.onaWriteTitle = t => { if ($('cwin-title')) $('cwin-title').textContent =
 window.onaWriteShut = () => { $('cwin')?.remove(); $('rows')?.focus(); };
 // What a write window did, from the window itself or passed on by the app
 window.onaWrote = m => {
+  if (m.did === 'settings') return openSettings('settings');
   if (m.did === 'sent') toast(m.to ? `Sent to ${m.to}.` : 'Sent.');
   poll(m.did === 'left' ? 1500 : 200);
 };
 if (!DESKTOP) new BroadcastChannel('ona').onmessage = e => window.onaWrote(e.data);
+
+// ---------- people ----------
+// Everyone you've written with, by how Ona treats their mail, and a page for
+// each
+let names = []; // the keys of those listed, in order
+function drawPeople() {
+  if (V.tab !== 'people') return;
+  const words = V.who.trim(), found = peopleFound(words), all = words ? everyone() : found, p = all.find(x => x.key === V.person);
+  if (!p) V.person = null;
+  names = [];
+  const box = $('names'), row = x => { names.push(x.key); return `<div class="who${x.key === V.person ? ' on' : ''}" role="option" id="who-${esc(x.key)}" data-person="${esc(x.key)}" aria-selected="${x.key === V.person}">${avatar(x.key)}<span class="cut">${esc(x.name)}</span><span class="when">${x.at ? esc(when(x.at)) : ''}</span><span class="sub cut">${esc([x.alias, x.convs ? `${x.convs} conversation${x.convs > 1 ? 's' : ''}` : 'No conversations yet'].filter(Boolean).join(', '))}</span></div>`; };
+  put(box, Object.entries(GROUPS).map(([g, label]) => {
+    const l = found.filter(x => x.status === g), folds = g === 'blocked' && !words, open = !folds || V.showBlocked;
+    return !l.length ? '' : `<div role="group" aria-label="${label}">${folds ? `<button class="group" data-blocked data-k="blocked" aria-expanded="${!!open}">${icon('down')}${label} (${l.length})</button>` : `<div class="group" aria-hidden="true">${label}</div>`}${open ? l.map(row).join('') : ''}</div>`;
+  }).join('') || `<p class="lnote">${esc(words ? 'Nobody matches.' : EMPTY.people)}</p>`);
+  V.person && names.includes(V.person) ? box.setAttribute('aria-activedescendant', `who-${V.person}`) : box.removeAttribute('aria-activedescendant');
+  $('people').classList.toggle('open', !!p);
+  drawPerson(p);
+}
+const MANY = 20; // of their conversations on their page; the rest are found in Mail
+function drawPerson(p) {
+  const page = $('person');
+  if (!p) return void put(page, names.length ? '<div class="none"><span>Choose someone to see how Ona treats their mail, give them an alias or find your conversations.</span></div>' : '');
+  const named = known(p.key), convs = conversations().filter(t => t.people.includes(p.key) && t.messages.some(m => !forgot(p.key, m)) && placeIn(t, ''));
+  // What you're typing outlives the drawing that new mail brings
+  const typed = page.dataset.who === p.key ? [...page.querySelectorAll('input')].filter(i => i.value !== i.defaultValue).map(i => [i.id, i.value]) : [];
+  const changed = put(page, `<button class="tool back" data-do="list" data-k="p-list">${icon('back')}People</button>
+    <header class="face">${avatar(p.key)}<div><h2>${esc(p.name)}</h2><p class="muted">${esc(personProof(p))}</p></div></header>
+    <div class="doing">${named ? `<button class="main-btn" data-do="write" data-k="p-write">${icon('write')}Write</button>` : ''}${personActs(p).map(a => `<button class="btn" data-do="${a.id}" data-k="p-${a.id}">${a.label}</button>`).join('')}</div>
+    <p>${esc(personHow(p))}${named ? ` Ona checks their name every day: if ${esc(named)} stops naming this key, their mail goes to Unverified.` : ''}</p>
+    <h3>Alias</h3><form class="ask" id="p-alias"><input id="p-alias-in" data-k="p-alias-in" maxlength="60" value="${esc(p.alias)}" placeholder="Marc Nadal" autocomplete="off" spellcheck="false" aria-label="Alias" aria-describedby="p-alias-say"><button class="btn" data-k="p-alias-save">Save</button></form><p class="muted" id="p-alias-say">A name of your own for them, which only you see.</p>
+    ${named ? '' : `<h3>Their address, if you know it</h3><form class="ask" id="p-check"><input id="p-check-in" data-k="p-check-in" placeholder="hola@their-name" autocomplete="off" spellcheck="false" aria-label="Their address"><button class="btn" data-k="p-check-go">Check</button></form>`}
+    <h3>Conversations</h3>${convs.length ? `<div class="convs">${convs.slice(0, MANY).map(t => { const f = placeIn(t, ''), list = shown(t, f); return `<button class="conv-row${unreadIn(list).length ? ' unread' : ''}" data-conv="${esc(t.key)}" data-k="c-${esc(t.key)}"><span class="cut">${esc(t.subject || '(no subject)')}</span><span class="pill">${esc(folderTitle(f))}</span><span class="when">${esc(when(list.at(-1).createdAt))}</span></button>`; }).join('')}</div>${convs.length > MANY ? `<p><button class="link" data-do="find" data-k="p-find">Show all ${convs.length.toLocaleString()} in Mail</button></p>` : ''}` : '<p class="muted">None yet.</p>'}
+    <h3>Public key</h3><p class="mono">${esc(toNpub(p.key))}</p><button class="link" data-do="copy" data-k="p-copy">Copy</button>`);
+  if (!changed) return;
+  if (page.dataset.who !== p.key) page.scrollTop = 0;
+  page.dataset.who = p.key;
+  for (const [id, value] of typed) if ($(id)) $(id).value = value;
+  $('p-alias').onsubmit = e => { e.preventDefault(); keepAlias(p, $('p-alias-in')); };
+  if ($('p-check')) $('p-check').onsubmit = e => { e.preventDefault(); checkAddress(p.key, $('p-check-in').value); };
+}
+function personDo(what) {
+  const p = everyone().find(x => x.key === V.person);
+  if (what === 'list') return showPerson(null);
+  if (!p) return;
+  if (what === 'write') return write('to', p.key);
+  if (what === 'find') { $('q').value = toNpub(p.key); return setQuery(toNpub(p.key)); }
+  if (what === 'copy') return copyText(toNpub(p.key)).then(() => toast('Copied.'), () => { getSelection().selectAllChildren(document.querySelector('#person .mono')); toast("Couldn't copy it: it's selected, so copy it yourself."); });
+  personActs(p).find(a => a.id === what)?.run();
+}
+function showPerson(key) {
+  V.person = key;
+  drawPeople();
+  document.getElementById(`who-${key}`)?.scrollIntoView({block: 'nearest'});
+}
+function stepPerson(key) {
+  if (!names.length) return;
+  const at = names.indexOf(V.person), last = names.length - 1;
+  const to = key === 'Home' || at < 0 && key !== 'End' ? 0 : key === 'End' ? last : at + {ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8}[key];
+  showPerson(names[Math.max(0, Math.min(last, to))]);
+}
+function openPerson(key) {
+  clearTimeout(searchTimer);
+  V.person = key; V.who = $('who').value = '';
+  if (S.blocked?.[key]) V.showBlocked = true;
+  openPage('people');
+  showPerson(key);
+}
+
+// ---------- settings ----------
+// Appearance is this page's own. The rest is the settings page at setup, in a
+// frame that shows one panel at a time (settings.html's INSIDE).
+const CATS = [['look', 'Appearance', 'view'], ['settings', 'Account', 'key'], ['signature', 'Signature', 'f-sign'], ['picture', 'Picture', 'f-pic'], ['relay', 'Relay', 'relay'], ['health', 'Health check', 'health'], ...(DESKTOP ? [['notifications', 'Notifications', 'bell']] : [])];
+function openSettings(cat) {
+  V.cat = cat;
+  if (built) openPage('settings');
+  else V.tabs.push({key: V.tab = 'settings'});
+}
+window.onaSettings = openSettings;
+function drawSettings() {
+  if (V.tab !== 'settings' || V.cat !== 'settings') hideSecret();
+  if (V.tab !== 'settings') return;
+  put($('cats'), CATS.map(([id, label, i]) => `<button class="f${V.cat === id ? ' on' : ''}" data-cat="${id}" data-k="cat-${id}"${V.cat === id ? ' aria-current="page"' : ''}>${icon(i)}<span class="cut">${label}</span></button>`).join(''));
+  const mine = V.cat === 'look', panel = $('panel');
+  $('look').hidden = !mine; panel.hidden = mine;
+  if (mine) return void put($('look'), appearance());
+  if (panel.dataset.at === V.cat) return;
+  const address = new URL(`setup#${V.cat}`, location.href);
+  if (panel.dataset.at) panel.contentWindow.location.replace(address);
+  else { panel.onload = () => keysFrom(panel); panel.src = address; }
+  panel.dataset.at = V.cat;
+}
+// The window's own keys work while the focus is in a frame, and in the
+// editors inside it
+function keysFrom(frame) {
+  frame.contentWindow.addEventListener('keydown', e => { const key = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (key === 'F5' || (e.ctrlKey || e.metaKey) && !e.shiftKey && ['w', 'n'].includes(key) || e.ctrlKey && key === 'Tab') onKey(e); });
+  for (const f of frame.contentDocument.querySelectorAll('iframe')) f.onload = () => keysFrom(f);
+}
+// Your secret key, if it's on show there, goes once you look elsewhere
+function hideSecret() {
+  const inside = $('panel')?.contentWindow;
+  if (inside?.document.getElementById('shown-key')?.hidden === false) inside.hideKey();
+}
+function closePanel() { hideSecret(); const old = $('panel'), next = old.cloneNode(); next.removeAttribute('src'); delete next.dataset.at; old.replaceWith(next); }
+// Settings changed something: your address, how Ona signs, the relay
+window.onaChanged = () => poll(200);
+// Each choice as a small drawing: a is what's bright in it
+const lines_ = (h, gap) => Array.from({length: Math.floor((56 + gap) / (h + gap))}, (_, i) => `<rect y="${i * (h + gap)}" width="120" height="${h}" rx="2"${i ? '' : ' class="a"'}/>`).join('');
+const DRAWN = {
+  'layout:side': '<rect width="22" height="56" rx="3"/><rect class="a" x="26" width="34" height="56" rx="3"/><rect class="b" x="64" width="56" height="56" rx="3"/>',
+  'layout:below': '<rect width="22" height="56" rx="3"/><rect class="a" x="26" width="94" height="24" rx="3"/><rect class="b" x="26" y="28" width="94" height="28" rx="3"/>',
+  'layout:none': '<rect width="22" height="56" rx="3"/><rect class="a" x="26" width="94" height="56" rx="3"/>',
+  'list:cards': lines_(16, 4), 'list:table': lines_(7, 3), 'spacing:compact': lines_(6, 2), 'spacing:default': lines_(9, 5), 'spacing:relaxed': lines_(12, 10),
+  'theme:': '<path class="day" d="M3 0h65L52 56H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3z"/><path class="night" d="M68 0h49a3 3 0 0 1 3 3v50a3 3 0 0 1-3 3H52z"/>', 'theme:light': '<rect class="day" width="120" height="56" rx="3"/>', 'theme:dark': '<rect class="night" width="120" height="56" rx="3"/>',
+};
+function appearance() {
+  const now = {layout: look.hideMessage ? 'none' : look.layout, list: look.list, spacing: look.spacing, theme: localStorage.getItem('ona-theme') || ''};
+  const choice = (name, title, opts, more = '') => `<fieldset><legend>${title}</legend><div class="opts">${opts.map(([v, label]) => `<label class="opt"><input type="radio" name="${name}" value="${name}:${v}" data-k="${name}:${v}"${now[name] === v ? ' checked' : ''}><svg viewBox="0 0 120 56" aria-hidden="true">${DRAWN[`${name}:${v}`]}</svg><span>${label}</span></label>`).join('')}</div>${more}</fieldset>`;
+  return `<h2>Appearance</h2><p class="muted">How this window looks${DESKTOP ? '' : ', in this browser'}.</p>
+    ${choice('theme', 'Colours', [['', `Like ${DESKTOP ? 'the computer' : 'the browser'}`], ['light', 'Light'], ['dark', 'Dark']])}
+    ${choice('layout', 'Where the message opens', [['side', 'Beside the list'], ['below', 'Below the list'], ['none', 'Only in a tab']], innerWidth < 900 && !look.hideMessage && look.layout === 'side' ? '<p class="muted">This window is narrow, so for now it opens below the list.</p>' : '')}
+    ${choice('list', 'The list', [['cards', 'Cards'], ['table', 'Table']])}
+    ${choice('spacing', 'Spacing', [['compact', 'Compact'], ['default', 'Normal'], ['relaxed', 'Relaxed']])}`;
+}
 
 // ---------- what can be done ----------
 // The actions for rows (all in one place): {id, label, icon, run, key}, for
@@ -765,12 +916,12 @@ function viewMenu() {
   const choice = (label, change, key) => ({label, key, on: Object.entries(change).every(([k, v]) => look[k] === v), run: () => changeLook(change)});
   menu($('view-menu'), [choice('Cards', {list: 'cards'}), choice('Table', {list: 'table'}), null,
     choice('Message beside the list', {layout: 'side', hideMessage: false}), choice('Message below the list', {layout: 'below', hideMessage: false}), choice('No message', {hideMessage: true}, 'F8'), null,
-    choice('Compact', {spacing: 'compact'}), choice('Normal spacing', {spacing: 'default'}), choice('Relaxed', {spacing: 'relaxed'}), null,
+    choice('Compact', {spacing: 'compact'}), choice('Normal', {spacing: 'default'}), choice('Relaxed', {spacing: 'relaxed'}), null,
     choice('Sort by date', {sort: 'at'}), choice('Sort by name', {sort: 'who'}), choice('Sort by subject', {sort: 'subject'}),
     choice(look.sort === 'at' ? 'Newest first' : 'A to Z', {reverse: false}), choice(look.sort === 'at' ? 'Oldest first' : 'Z to A', {reverse: true})]);
 }
 function appMenu() {
-  menu($('app-menu'), [{label: 'New message', icon: 'write', key: 'N', run: () => write()}, {label: 'Check for new mail', icon: 'refresh', key: DESKTOP ? 'F5' : '', run: refresh}, {label: 'Settings', icon: 'gear', run: () => location.assign('setup')}]);
+  menu($('app-menu'), [{label: 'New message', icon: 'write', key: 'N', run: () => write()}, {label: 'Check for new mail', icon: 'refresh', key: DESKTOP ? 'F5' : '', run: refresh}, null, {label: 'People', icon: 'people', run: () => openPage('people')}, {label: 'Settings', icon: 'gear', run: () => openPage('settings')}]);
 }
 
 // ---------- the panes' sizes ----------
@@ -802,13 +953,20 @@ document.addEventListener('click', e => {
   if (at('[data-write]')) return write();
   if (b = at('[data-folder]')) return goFolder(b.dataset.folder);
   if (at('[data-k="fold"]')) return changeLook({hideBoxes: !look.hideBoxes});
-  if (at('[data-k="theme"]')) { localStorage.setItem('ona-theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); return applyTheme(); }
+  if (at('[data-k="theme"]')) return setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  if (b = at('[data-space]')) return b.dataset.space ? openPage(b.dataset.space) : showTab(null);
+  if (b = at('[data-notice]')) return b.dataset.notice === 'clau' ? connectAgain() : openSettings(b.dataset.notice);
+  if (b = at('[data-cat]')) return openSettings(b.dataset.cat);
+  if (b = at('[data-person]')) { e.preventDefault(); return b.closest('#names') ? showPerson(b.dataset.person) : openPerson(b.dataset.person); }
+  if (b = at('[data-do]')) return personDo(b.dataset.do);
+  if (b = at('[data-conv]')) { const t = conv(b.dataset.conv); return openTab({key: t.key, t, folder: placeIn(t, '')}); }
   if (at('[data-more]')) { viewOf(current()).all = true; return drawMessage(); }
   if (b = at('[data-shut]')) return shutTab(b.dataset.shut);
   if (b = at('[data-tab]')) return showTab(b.dataset.tab);
   if (b = at('[data-act]')) return act(b.dataset.act);
   if (b = at('[data-only]')) { const o = b.dataset.only; V.only.delete(o) || V.only.add(o); return render(); }
   if (b = at('[data-by]')) { const by = b.dataset.by; return changeLook(look.sort === by ? {reverse: !look.reverse} : {sort: by, reverse: false}); }
+  if (at('[data-blocked]')) { V.showBlocked = !V.showBlocked; return drawPeople(); }
   if (at('[data-star]')) return act('star', [rows.find(r => r.key === at('#rows .row').dataset.key)]);
   if (b = at('#rows .row')) return choose(b.dataset.key, {add: e.ctrlKey || e.metaKey, range: e.shiftKey});
   if (V.peek && !at('#folders, #fold-folders')) { V.peek = false; frame(); }
@@ -825,7 +983,7 @@ document.addEventListener('auxclick', e => {
 // The letters: what each does to what's selected (docs/ona-desktop-ui.md)
 const BIN = ['delete', 'drop'];
 const KEYS = {a: ['archive'], s: ['star'], m: ['read', 'unread'], v: ['move'], p: ['pin'], Delete: BIN, ...(/Mac/.test(navigator.platform) ? {Backspace: BIN} : {}), r: ['reply'], f: ['forward']};
-document.addEventListener('keydown', e => {
+function onKey(e) {
   if (!built || e.altKey || $('box-back')) return;
   const el = document.activeElement, run = f => { e.preventDefault(); f(); }, ctrl = e.ctrlKey || e.metaKey, key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   // In a browser, F5 and Ctrl with N, R, L or W are the browser's
@@ -862,12 +1020,20 @@ document.addEventListener('keydown', e => {
     if (key === 'ArrowDown' || key === 'Enter') return run(() => { clearTimeout(searchTimer); V.words = $('words').value; render(); $('rows').focus(); if (!current()) stepTo('Home'); });
     return;
   }
+  if (el === $('who')) {
+    if (key === 'Escape' && el.value) return run(() => { clearTimeout(searchTimer); V.who = el.value = ''; drawPeople(); });
+    if (key === 'ArrowDown' || key === 'Enter') return run(() => { clearTimeout(searchTimer); V.who = el.value; drawPeople(); $('names').focus(); stepPerson('Home'); });
+    return;
+  }
   if (typing) return;
+  if (el === $('names') && arrow) return run(() => stepPerson(key));
+  if (el === $('names') && key === 'Enter') return run(() => $('person').focus());
   if (el.dataset?.split && /^Arrow/.test(key)) return run(() => {
     const r = el.getBoundingClientRect(), by = /Right|Down/.test(key) ? 16 : -16;
     resize(el.dataset.split, r.left + by, r.top + by); keepLook();
   });
   if (el.dataset?.tab !== undefined && /^Arrow(Left|Right)$/.test(key)) return run(() => { const all = [...$('tabs').querySelectorAll('[data-tab]')]; all.at((all.indexOf(el) + (key === 'ArrowRight' ? 1 : -1)) % all.length).focus(); });
+  if (key === '/' && V.tab === 'people') return run(() => { $('who').focus(); $('who').select(); });
   if (key === '/') return run(() => { if (V.tab) showTab(null); $('q').focus(); $('q').select(); });
   if (key === 'n') return run(() => { if (!e.repeat) write(); });
   if (key === 'r' && e.shiftKey) return run(replyAll);
@@ -881,7 +1047,8 @@ document.addEventListener('keydown', e => {
   // Out of a tab, or out of the message and back to the list
   if (key === 'Escape' && V.tab) return run(() => shutTab(V.tab));
   if (key === 'Escape' && $('readw').contains(el)) run(() => $('rows').focus());
-});
+}
+document.addEventListener('keydown', onKey);
 
 // ---------- the app ----------
 // A notification's click and the tray's Write (desktop.go's goTo), or the
@@ -906,19 +1073,22 @@ function goThere() {
   look.hideMessage = false;
 }
 function firstHash() {
-  const go = /^#(write|open=([0-9a-f]{64}))$/.exec(location.hash);
+  const go = /^#(write|settings|open=([0-9a-f]{64}))$/.exec(location.hash);
   if (!go) return;
   history.replaceState(null, '', location.pathname);
+  if (go[1] === 'settings') return openSettings('settings');
   window.onaGo(go[2] ? 'open' : 'write', go[2]);
 }
 
-// Clau, a key or new keys are connected in today's page for now
-function renderSignIn() {
-  if (built) drawn.delete($('root'));
+// Making keys, using yours or connecting Clau (shared.js draws it), in place
+// of everything else. Once it's done, Ona starts on Mail.
+function firstScreen() {
+  if (built) { shutMenu(); hideSecret(); }
   built = false;
-  shutMenu();
-  put($('root'), `<main class="signin"><img src="ona.svg" alt=""><h1>Sign in to Ona</h1><p>This window can’t sign you in yet. Do it in today’s Ona, then choose the logo at its top left to come back here.</p><a class="main-btn" href="inbox.html">Sign in</a></main>`);
+  V.tab = V.person = null; V.tabs = []; V.cat = 'look';
+  renderWelcome();
 }
+function connectAgain() { V.reconnect = true; V.reconnectSent = false; render(); }
 
 async function refresh() {
   try { S = await api('POST', 'api/inbox/refresh'); render(); poll(1500); }

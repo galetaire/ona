@@ -16,6 +16,11 @@ function applyTheme() {
 }
 applyTheme();
 themeQuery.addEventListener('change', applyTheme);
+addEventListener('storage', e => { if (e.key === 'ona-theme') applyTheme(); });
+// In a tab of the new inbox page (desktop.js), which has the way round and
+// back: only the panel shows, in that page's style
+const INSIDE = (() => { try { return parent !== window && !!parent.onaSettings; } catch (e) { return false; } })();
+document.documentElement.classList.toggle('inside', INSIDE);
 // Makes a button the toggle; it shows the theme a click switches to
 function themeToggle(button) {
   paintTheme = () => {
@@ -174,6 +179,16 @@ function themeToggle(button) {
   :root[data-app="android"] .checks { margin-top: 14px; }
   :root[data-app="android"] .checks .sum { padding-top: 0; }
   :root[data-app="android"] .pubkey, :root[data-app="android"] .secret { background: var(--sheet); }
+
+  /* A panel in the new inbox page, as desktop.css draws its own */
+  .inside { --paper: #F1F5FB; } .inside[data-theme="dark"] { --paper: #121C30; }
+  .inside body { background: var(--sheet); font-size: 14px; line-height: 1.45; }
+  .inside .app { display: block; min-height: 0; } .inside .side { display: none; }
+  .inside main { max-width: 740px; padding: 24px 34px 48px; }
+  .inside h1 { font-size: 20px; } .inside h2 { font-size: 15px; } .inside .lead { margin-bottom: 18px; }
+  .inside section { padding: 18px 0; margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+  .inside button { border-radius: 7px; padding: 7px 16px; } .inside .choice, .inside .mode, .inside .pubkey, .inside .secret { border-radius: 7px; }
+  @media (max-width: 720px) { .inside main { padding: 18px 16px 36px; } }
 
   /* Each flavour shows its own parts (last, so it wins) */
   :root:not([data-app]) [data-only]:not([data-only~="umbrel"]),
@@ -409,11 +424,15 @@ if (ANDROID) {
   $('name-input').placeholder = 'Such as hola@galetaire';
 }
 function say(id, text, bad, ok) { $(id).textContent = text; $(id).className = 'msg' + (bad ? ' bad' : ok ? ' ok' : ''); }
+// The new inbox page looks again after a change here
+const changed = () => { if (INSIDE) parent.onaChanged(); };
+if (INSIDE) document.querySelector('#tab-settings h1').textContent = 'Account';
 // The app's API: an error's text, or the answer
 async function api(method, path, body) {
   const r = await fetch(path, {method, headers: {'X-Ona': '1', 'Content-Type': 'application/json'}, cache: 'no-store', body: body ? JSON.stringify(body) : undefined});
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || r.statusText || `Error ${r.status}`);
+  if (method !== 'GET') changed();
   return data;
 }
 
@@ -488,6 +507,7 @@ $('form').addEventListener('submit', async event => {
     if (!res.ok) throw new Error(body.error || 'Not saved.');
     loaded = false;
     render(body);
+    changed();
     say('msg', body.restartNeeded ? 'Saved. Ona is restarting to apply it; this page reloads in a few seconds.' : 'Saved.', false, true);
     if (body.restartNeeded) setTimeout(() => location.reload(), 6000);
   } catch (e) {

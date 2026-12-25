@@ -4,18 +4,18 @@
 // or a frame inside the page when the browser won't open one. What's shared
 // with the other pages is above, from shared.js.
 //
-// Its address says what to write: #new, #topic=<message> (to the same people,
+// Its address says what to write: #new, #to=<someone's key>, #topic=<message> (to the same people,
 // about something else), #reply=, #all= or #forward=<message>, #draft=<draft>;
 // in the apps, &w= and the window's number.
 
 const V = {folder: 'drafts', query: ''};
-let [, what, about = '', number = 0] = /^#(new|topic|reply|all|forward|draft)(?:=([0-9a-f]{8,64}))?(?:&w=(\d+))?$/.exec(location.hash) || [, 'new'];
+let [, what, about = '', number = 0] = /^#(new|to|topic|reply|all|forward|draft)(?:=([0-9a-f]{8,64}))?(?:&w=(\d+))?$/.exec(location.hash) || [, 'new'];
 const FRAMED = parent !== window; // inside the inbox's page
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
 // Tells Ona's main window what happened here: 'saved', 'sent', 'left'. The
 // app passes it on, and acts on its own ones: 'ready', 'title', 'busy',
-// 'stay', 'close', 'today' (write.go).
+// 'stay', 'close', 'settings' (write.go).
 const line = DESKTOP ? null : new BroadcastChannel('ona');
 const tell = (did, more) => DESKTOP ? window.OnaDesktop.wrote({window: +number, did, ...more}).catch(() => {}) : Promise.resolve(line.postMessage({did, ...more}));
 
@@ -31,6 +31,7 @@ const changed = () => { if (!done) saver.changed(written()); drawTitle(); };
 function asked() {
   const people = keys => keys.map(targetOf).join(', ');
   if (what === 'new') return {to: ''};
+  if (what === 'to') return {to: targetOf(about)};
   if (what === 'draft') return S.drafts?.find(d => d.id === about) || null;
   const t = threads().find(x => x.messages.some(m => m.id === about));
   if (!t) return null;
@@ -49,7 +50,7 @@ function write(d) {
       <button type="button" class="tool" id="w-attach" title="Attach files, up to 25 MB each. You can also drop them here (Ctrl+Shift+A)">${icon('clip')}<span class="lab">Attach</span></button>
       <button type="button" class="tool" id="w-discard" title="Delete this draft">${icon('trash')}<span class="lab">Discard</span></button>
       <span class="saved cut" id="w-saved" role="status"></span></div>
-    <p class="notice" id="w-gate" hidden>Ona sends only from your Handshake name. <a href="inbox.html" target="_blank" id="w-today">Add your address in today’s Ona</a> to send. Until then, what you write is kept as a draft.</p>
+    <p class="notice" id="w-gate" hidden>Ona sends only from your Handshake name. <a href="./#settings" target="_blank" id="w-address">Add your address</a> to send. Until then, what you write is kept as a draft.</p>
     ${d.bccd ? '<p class="notice">You were Bcc’d: replying to all lets everyone see that you got this.</p>' : ''}
     <div class="heads"><div class="field" id="w-from-row"><span class="lbl">From</span><span class="cut" id="w-from"></span></div>
       <div class="field"><label class="lbl" for="w-to">To</label><input id="w-to" autocomplete="off" spellcheck="false" placeholder="ana@faro, separated by commas"><button type="button" class="tool" id="w-cc-open" title="Add people everyone sees">Cc</button><button type="button" class="tool" id="w-bcc-open" title="Add people nobody else sees">Bcc</button></div>
@@ -84,7 +85,14 @@ function write(d) {
     files.add([...e.clipboardData.files]);
   }, true);
   box('discard').onclick = discard;
-  if (DESKTOP) box('today').onclick = e => { e.preventDefault(); tell('today'); };
+  // In Settings, in the main window; without one, the link opens it
+  box('address').onclick = e => {
+    const main = FRAMED ? parent : opener;
+    if (DESKTOP) tell('settings');
+    else if (main?.onaSettings) { main.onaSettings('settings'); main.focus(); }
+    else return;
+    e.preventDefault();
+  };
   if (d.id) isDraft(d.id);
   render();
   if (!box('to').value) box('to').focus();

@@ -100,7 +100,7 @@ func (f *adminFixture) do(method, path, body string, headers map[string]string) 
 }
 
 // The new page (docs/ona-desktop-ui.md) is there only when asked for, with
-// today's beside it for phones and for writing
+// today's beside it for phones, and for Settings' signature and picture
 func TestAdminNewUI(t *testing.T) {
 	f := newAdmin(t, true)
 	f.admin.inbox = &ona.Inbox{}

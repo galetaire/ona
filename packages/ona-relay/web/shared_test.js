@@ -139,6 +139,40 @@ test('changes on their way to the server stay made', async () => {
   assert.equal(run('S.marks[2].read'), true);
 });
 
+test('People: who, why, and what can be done', () => {
+  const ZOE = 'e5'.repeat(32), run = page({
+    messages: [mail('1', ANA, [ME], 'a'), mail('2', ME, [ANA], 'b'), mail('3', MARC, [ME], 'c'), mail('4', LAIA, [ME], 'd'), mail('5', ZOE, [ME], 'e')],
+    contacts: {[ANA]: 'ana@faro', [MARC]: 'marc@tramuntana', [LAIA]: 'laia@horta'}, known: {[ANA]: true, [MARC]: true},
+    accepted: {[MARC]: 1766600000}, unverified: {[ZOE]: 'No record.'}, blocked: {},
+  });
+  const of = key => run(`(p => [p.status, personActs(p).map(a => a.id).join(' '), personHow(p)])(everyone().find(p => p.key === '${key}'))`);
+  const [status, acts, how] = of(ANA);
+  assert.deepEqual([status, acts], ['known', 'block forget']);
+  assert.match(how, /written to them/);
+  // Accepted, never written to: that can be taken back
+  assert.deepEqual(of(MARC).slice(0, 2), ['known', 'unaccept block forget']);
+  assert.match(of(MARC)[2], /You accepted them on/);
+  assert.deepEqual(of(LAIA).slice(0, 2), ['request', 'accept block forget']);
+  assert.deepEqual(of(ZOE).slice(0, 2), ['unverified', 'recheck block forget']);
+  assert.match(of(ZOE)[2], /No record\./);
+  vm.runInContext(`S.blocked['${LAIA}'] = 1`, run.it);
+  assert.deepEqual(of(LAIA).slice(0, 2), ['blocked', 'unblock']);
+  const found = query => run(`peopleFound(${JSON.stringify(query)}).map(p => p.key)`);
+  assert.deepEqual(found('FARO ana'), [ANA]);
+  assert.deepEqual(found(run(`toNpub('${ZOE}')`)), [ZOE]);
+  assert.equal(found('').length, 4);
+  assert.deepEqual(found('faro marc'), []);
+});
+
+// The first screen: without a signer, when connecting Clau again, and while
+// new keys are shown, wherever they were asked for
+test('the first screen shows when it should', () => {
+  assert.equal(page({connected: true})('welcoming()'), false);
+  assert.equal(page({connected: false})('welcoming()'), true);
+  assert.equal(page({connected: true}, {reconnect: true})('welcoming()'), true);
+  assert.equal(page({connected: true})('newKeys = {}, welcoming()'), true);
+});
+
 test('replies go to the right people', () => {
   const to = (messages, all) => page({messages})(`replyPeople(threads()[0], ${all})`);
   const group = [mail('1', ANA, [ME, MARC, LAIA], 'g', {cc: [LAIA]})];

@@ -54,8 +54,14 @@ func (d *desktop) tour(w *world, newUI bool) {
 					w.ExecJS(`(e => { e.focus(); document.execCommand('insertText', false, 'Half a reply'); setTimeout(() => window.onaClose(), 500); })(document.getElementById('w-text').rich)`)
 				}
 			}},
-			// Settings' editors open today's page in a frame
-			{"new-signature", func() { d.window.ExecJS(`location.assign('/setup#signature')`) }},
+			{"new-people", func() { d.window.ExecJS(`openPage('people'); stepPerson('Home')`) }},
+			// The settings page in a frame, and in it the signature's editor
+			{"new-settings", func() { d.window.ExecJS(`onaSettings('settings')`) }},
+			{"new-signature", func() { d.window.ExecJS(`onaSettings('signature')`) }},
+			// Signing out, there: the first screen
+			{"new-welcome", func() {
+				d.window.ExecJS(`onaSettings('settings'); setTimeout(() => { const w = document.getElementById('panel').contentWindow; w.confirm = () => true; w.document.getElementById('disconnect').click(); }, 300)`)
+			}},
 		}
 	}
 	// The window opens and its page loads

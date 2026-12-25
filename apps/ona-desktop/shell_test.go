@@ -478,6 +478,8 @@ func TestWriting(t *testing.T) {
 		// Reply and Reply all are one answer
 		{writing{"all", id}, true, "reply " + id, "/write#all=" + id + "&w=7"},
 		{writing{"draft", "d1d1d1d1"}, true, "draft d1d1d1d1", "/write#draft=d1d1d1d1&w=7"},
+		// To a person: their key
+		{writing{"to", id}, true, "to " + id, "/write#to=" + id + "&w=7"}, {w: writing{"to", "ana@faro"}},
 		{w: writing{"draft", ""}}, {w: writing{"reply", "d1d1d1d1"}}, {w: writing{"new", id}}, {w: writing{"", ""}}, {w: writing{"forward", id + "&w=1"}},
 	} {
 		if c.w.valid() != c.valid || c.valid && (c.w.key() != c.key || c.w.address(7) != c.address) {
