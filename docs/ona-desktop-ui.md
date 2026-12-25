@@ -1,6 +1,8 @@
-# Ona for desktop: a new interface, in Thunderbird's style
+# Ona for computers: a new interface, in Thunderbird's style
 
-A plan, 25 December 2026. Phases 1 and 2 are done: the new window opens with `Ona.exe -newui`, for reading. Without it nothing looks different. The goal: Ona on Windows, Linux and Mac laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. The Umbrel and Android keep today's interface.
+A plan, 25 December 2026. Phases 1 to 3 are done: the new interface reads and organises mail, and writing is still on today's page. It opens with `Ona.exe -newui`, and on the Umbrel with `ONA_NEWUI=1`. Without them nothing looks different. The goal: Ona on Windows, Linux, Mac and the Umbrel laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. Android, and the Umbrel's page opened on a phone, keep today's interface.
+
+The Umbrel joined the goal when phase 2 was done; until then it was to keep today's page.
 
 **The mockup:** [mockups/ona-desktop-ui.html](mockups/ona-desktop-ui.html), one file with invented mail. Open it in a browser and click around: nothing is sent or saved.
 
@@ -10,7 +12,7 @@ A plan, 25 December 2026. Phases 1 and 2 are done: the new window opens with `On
 |---|---|---|
 | Spaces, down the left edge | Mail, People, Settings, light or dark | In the folder menu |
 | Top bar | Search all mail, check for mail, the app menu | Search is above the list |
-| Tabs | A conversation, People and Settings each open in a tab | None |
+| Tabs | A conversation, People and Settings each open in a tab. The bar shows once there's one | None |
 | Folder pane | New message, the folders with their unread counts, your folders inside Archive. Drop a conversation on a folder to move it | The same folders, no dropping |
 | List | Cards or a table with columns that sort; three spacings; a quick filter (unread, starred, with an attachment, words) | One look, no sorting or filter |
 | Message pane | Beside the list, below it, or hidden (F8) | The message takes the list's place |
@@ -18,7 +20,7 @@ A plan, 25 December 2026. Phases 1 and 2 are done: the new window opens with `On
 | Write | A window of its own, so mail can be read meanwhile | Takes the list's place |
 | Status bar | Relays connected, last check, unread | Beside the folder's name |
 
-The panes are resized by dragging, and Ona remembers their sizes, the layout and the spacing (in `desktop.json`). Below 860 pixels wide the message goes under the list.
+The panes are resized by dragging, and Ona remembers their sizes, the layout, the spacing and the order (in `desktop.json`; on the Umbrel, in each browser). Below 860 pixels wide the message goes under the list.
 
 **What stays Ona's own:**
 
@@ -34,20 +36,21 @@ The layout and habits, not the code. Its interface is written for Firefox's engi
 
 ## Where it goes
 
-In this repository, in a folder of its own: `apps/ona-desktop/web/`.
+In this repository, beside today's pages, since the desktop app and the Umbrel both show it (it began in the app's own folder).
 
 ```
 packages/ona-relay/web/
   shared.js         what both interfaces do the same
-  inbox.html        today's page, for the Umbrel and Android
+  inbox.html        today's page
   settings.html
-apps/ona-desktop/web/
-  desktop.html      new: the desktop's page
+  desktop.html      new: the page for computers
   desktop.css
   desktop.js
 ```
 
-The new page uses the engine's calls as they are (`api/inbox/…`). The engine gets one new field, `Page` in `onaapp.Config`, so the app can hand it a page; empty, it serves `inbox.html` as now ([app.go](../packages/ona-app/app.go)). When it's given one, today's page stays at `/inbox.html`: Settings' Signature and Picture tabs show it in a frame, and what the new window can't do yet links there. The inbox's state also says when your relay was last read (`checkedAt`), for the status bar.
+`web.Desktop()` joins the new page's files into one. It's a function so that Android's engine, which never calls it, doesn't carry them.
+
+The new page uses the engine's calls as they are (`api/inbox/…`). The engine gets one new field, `Page` in `onaapp.Config`, so the app can hand it a page; empty, it serves `inbox.html` as now ([app.go](../packages/ona-app/app.go)). When it's given one, today's page stays at `/inbox.html`: Settings' Signature and Picture tabs show it in a frame, and what the new window can't do yet links there. The Umbrel does the same with `ONA_NEWUI=1` ([admin.go](../packages/ona-relay/admin.go)). The inbox's state also says when your relay was last read (`checkedAt`), for the status bar.
 
 ### The shared script
 
@@ -77,10 +80,17 @@ The new page uses the engine's calls as they are (`api/inbox/…`). The engine g
    - Tested with a made-up inbox (45 checks: folders, search, keys, menus, folding, notifications, no answer from the engine, signing out and in), in windows from 480 × 360 to 1280 × 820, and by the Go tests.
    - Tried in the real app, in the offline test world: Windows (reading, Settings and its signature, today's page and back, the layout kept after a restart), and Linux in WSL (reading, the table, the message below).
    - Not tried: a Mac (its tour now takes pictures of the new window too, the next time it runs), a screen reader, a real inbox.
-3. **Working with mail.** Every action, right-click, dragging, selecting several, undo, tabs, the quick filter, sorting, keys. Notification clicks and the tray's Write (`onaGo`).
-4. **Writing.** The write window, replies, drafts, attachments, formatting, emoji, autocomplete.
+3. **Working with mail, and the Umbrel: done (25 December 2026).** Every action, right-click, dragging, selecting several, undo, tabs, the quick filter, sorting, keys. The page moved to `packages/ona-relay/web/`, and the Umbrel serves it behind a flag.
+   - One list of actions (`actions` in `desktop.js`) feeds the bar over the message, the right-click menu, the keys and dragging, so they can't disagree about what a folder allows.
+   - Undo puts each message back in the folder it came from, and the conversations are selected again.
+   - Changes made quickly one after another no longer come back for a moment when the first answer arrives. That's in `shared.js`, so today's page gets it too. Over 2,000 messages go in several requests.
+   - Reply and Forward open the conversation in today's page until phase 4.
+   - Tested with a made-up inbox (133 checks, 89 of them new), and with 20,000 conversations: the page draws itself again in about 0.15 seconds. Looked at in light and dark, down to 620 × 460.
+   - Tried in the real Windows app, in the offline test world: every action, real key presses, and the look kept after a restart. Linux in WSL: the tests, and the tour. A test Umbrel in a container without a network: 12 made-up messages, a drag to Trash with the mouse, a reload, and a phone-sized visit.
+   - Not tried: a Mac, dragging by hand in the desktop apps' own windows, an installed Umbrel, a screen reader, a real inbox.
+4. **Writing.** The write window, replies, drafts, attachments, formatting, emoji, autocomplete. On the Umbrel, a browser window; inside the page where the browser blocks it.
 5. **People, Settings, first run.** Settings opens today's `settings.html` in a tab, with Appearance added. Connecting Clau or a key gets its screens too.
-6. **The switch.** A release where Settings offers the new interface; the next one makes it the default. Today's page leaves the desktop app once nobody needs it, and stays for the Umbrel and Android.
+6. **The switch.** A release where Settings offers the new interface; the next one makes it the default. Not before phase 5. Today's page stays for Android and for phones on the Umbrel.
 
 Each phase is tried in the offline test world (`-offline`) on Windows and in WSL, and on GitHub's Mac, whose tour takes screenshots of the new window.
 
@@ -98,15 +108,24 @@ Mostly Thunderbird's, and Ona's `/` for search. `N`, `R` and `F` pressed alone a
 | A | Archive | `e` (`a` is Accept or Reply all) |
 | S | Star | `s` |
 | M | Read or unread | `U` |
+| V | Move to a folder | |
+| P | Pin to the top | |
 | Delete | Move to Trash | `#` |
 | Ctrl+Shift+K | Quick filter | |
 | F8 | Message pane | |
+| Ctrl+A, Shift and an arrow | Select all, or a row more | |
+| Ctrl+Z | Undo, while Undo is on screen | |
+| Escape, Ctrl+W | Close the tab | |
+| Ctrl+Tab | Next tab | |
+
+In a browser on the Umbrel, Ctrl with N, R, L, W or Tab and F5 stay the browser's; the letters alone do the same.
 
 `A` changes meaning, so today's letters can't all be kept beside these.
 
 ## The difficulties
 
 - **Two interfaces to keep up.** A new feature needs its screen drawn twice. The shared script keeps that to the drawing.
+- **A browser isn't an app.** On the Umbrel some keys belong to the browser, windows can be blocked, and the look is kept per browser.
 - **The write window** is a second window on the same engine. On Linux and Mac the app vouches for the main window's requests; the second must be let in the same way, and closing it must save the draft first.
 - **Three web views.** WebView2, WebKitGTK and the Mac's WebKit differ in dragging, scroll bars and fonts.
 

@@ -32,7 +32,7 @@ type Config struct {
 	NativeToken string
 	// The page's data-app: "android" or "desktop"
 	App string
-	// The app's own inbox page (made with web.WithShared), served in place of
+	// The app's own inbox page (such as web.Desktop), served in place of
 	// web.Inbox, which then stays at /inbox.html: Settings' editors open in
 	// it. Empty: web.Inbox
 	Page []byte

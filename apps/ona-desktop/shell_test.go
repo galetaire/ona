@@ -327,12 +327,12 @@ func TestDesktopPrefs(t *testing.T) {
 	}
 	// The new window's look: kept whole, without what the page doesn't know,
 	// and left alone by the other choices
-	ask(`{"look": {"layout": "below", "list": "tiles", "spacing": "compact", "hideFolders": true, "foldersWidth": 260, "listWidth": -5}}`)
+	ask(`{"look": {"layout": "below", "list": "tiles", "spacing": "compact", "hideFolders": true, "foldersWidth": 260, "listWidth": -5, "hideFilter": true, "sort": "who", "reverse": true}}`)
 	ask(`{"notify": true}`)
-	if again, want := openPrefs(filepath.Dir(sh.prefs.file)).get().Look, (look{Layout: "below", Spacing: "compact", HideFolders: true, FoldersWidth: 260}); again != want {
+	if again, want := openPrefs(filepath.Dir(sh.prefs.file)).get().Look, (look{Layout: "below", Spacing: "compact", HideFolders: true, HideFilter: true, Sort: "who", Reverse: true, FoldersWidth: 260}); again != want {
 		t.Errorf("the look kept: %+v, want %+v", again, want)
 	}
-	if _, out := do(sh, "POST", "/app/prefs", `{}`, "X-Ona-Token", sh.token); !strings.Contains(out, `"look":{"layout":"below","spacing":"compact","hideFolders":true,"foldersWidth":260}`) {
+	if _, out := do(sh, "POST", "/app/prefs", `{}`, "X-Ona-Token", sh.token); !strings.Contains(out, `"look":{"layout":"below","spacing":"compact","hideFolders":true,"hideFilter":true,"sort":"who","reverse":true,"foldersWidth":260}`) {
 		t.Errorf("the look told to the page: %s", out)
 	}
 	ask(`{"startWithWindows": true}`)

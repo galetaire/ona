@@ -14,7 +14,8 @@ function page(status = {}, view = {}) {
   it.status = {pubkey: ME, messages: [], marks: {}, contacts: {}, known: {}, folders: {}, ...status};
   vm.runInContext('S = status', it);
   // Plain values out: another context's arrays aren't this one's
-  return src => { const r = vm.runInContext(src, it); return r === undefined ? r : JSON.parse(JSON.stringify(r)); };
+  const run = src => { const r = vm.runInContext(src, it); return r === undefined ? r : JSON.parse(JSON.stringify(r)); };
+  return Object.assign(run, {it});
 }
 let at = 1000;
 const mail = (id, from, to, subject, more = {}) => ({id, from, to, subject, content: subject, createdAt: at++, ...more});
@@ -101,6 +102,41 @@ test('each folder shows its own mail', () => {
   assert.deepEqual(inside('box:b1'), ['box']);
   assert.deepEqual(inside('trash'), ['bin']);
   assert.deepEqual(inside('search'), ['new']);
+});
+
+test('a filter has words of its own', () => {
+  const it = page({messages: [mail('1', ANA, [ME], 'Harbour maps')]}, {query: 'walk'});
+  const matches = words => it(`threads().map(t => matches(t, t.messages${words === undefined ? '' : `, ${JSON.stringify(words)}`}))`)[0];
+  assert.equal(matches(), false);
+  assert.equal(matches('hárbour MAPS'), true);
+  assert.equal(matches('harbour walk'), false);
+});
+
+// Archiving two conversations one after another: the first answer, which
+// doesn't have the second yet, mustn't bring it back for a moment
+test('changes on their way to the server stay made', async () => {
+  const run = page({messages: [mail('1', ANA, [ME], 'One'), mail('2', MARC, [ME], 'Two')], marks: {2: {read: true}}});
+  const server = {1: {}, 2: {read: true}}, answers = [];
+  run.it.toast = text => { run.it.said = text; };
+  run.it.fetch = (path, {body}) => new Promise((done, fail) => {
+    const {ids, folder} = JSON.parse(body);
+    answers.push(ok => {
+      if (!ok) return fail(new Error('gone'));
+      for (const id of ids) server[id] = {...server[id], folder};
+      done({ok: true, status: 200, json: async () => JSON.parse(JSON.stringify({...run.it.status, marks: server}))});
+    });
+  });
+  vm.runInContext("var both = [setMarks([S.messages[0]], {folder: 'archive'}), setMarks([S.messages[1]], {folder: 'archive'})]", run.it);
+  const folders = () => run("['1', '2'].map(id => S.marks[id].folder || '')");
+  assert.deepEqual(folders(), ['archive', 'archive']);
+  answers[0](true);
+  await run.it.both[0];
+  assert.deepEqual(folders(), ['archive', 'archive']);
+  // The second is refused: only that one goes back
+  answers[1](false);
+  await run.it.both[1];
+  assert.deepEqual(folders(), ['archive', '']);
+  assert.equal(run('S.marks[2].read'), true);
 });
 
 test('replies go to the right people', () => {

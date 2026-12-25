@@ -1,4 +1,4 @@
-package main
+package web
 
 import (
 	"bytes"
@@ -8,14 +8,13 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/galetaire/ona/packages/ona-relay/web"
 )
 
 // The new window's page is whole: its styles and scripts in place, once, and
-// JavaScript a browser can read (by Node, as packages/ona-relay/web's test).
+// JavaScript a browser can read (by Node).
 func TestDesktopPage(t *testing.T) {
-	for _, mark := range []string{cssMark, jsMark, "/* shared.js */"} {
+	desktopPage := Desktop()
+	for _, mark := range []string{cssMark, jsMark, sharedMark} {
 		if n := bytes.Count(desktopHTML, []byte(mark)); n != 1 {
 			t.Errorf("desktop.html has %s %d times", mark, n)
 		}
@@ -45,7 +44,7 @@ func TestDesktopPage(t *testing.T) {
 		}
 		t.Skip("no Node.js here: the page's scripts are NOT checked")
 	}
-	scripts := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindAllSubmatch(desktopPage, -1)
+	scripts := inlineScript.FindAllSubmatch(desktopPage, -1)
 	if len(scripts) != 2 {
 		t.Fatalf("%d scripts in the page", len(scripts))
 	}
@@ -64,17 +63,16 @@ func TestDesktopPage(t *testing.T) {
 // both would quietly take the shared one's place, for every use of it.
 func TestDesktopNames(t *testing.T) {
 	declared := regexp.MustCompile(`(?m)^(?:async )?(?:function|const|let) ([\w$]+)`)
-	shared := map[string]bool{}
-	all := web.WithShared([]byte("/* shared.js */"))
-	for _, m := range declared.FindAllSubmatch(all, -1) {
-		shared[string(m[1])] = true
+	names := map[string]bool{}
+	for _, m := range declared.FindAllSubmatch(shared, -1) {
+		names[string(m[1])] = true
 	}
-	if len(shared) < 100 {
-		t.Fatalf("only %d names found in shared.js", len(shared))
+	if len(names) < 100 {
+		t.Fatalf("only %d names found in shared.js", len(names))
 	}
 	var both []string
-	for _, m := range declared.FindAllSubmatch(append(desktopHTML, desktopJS...), -1) {
-		if shared[string(m[1])] {
+	for _, m := range declared.FindAllSubmatch(append(bytes.Clone(desktopHTML), desktopJS...), -1) {
+		if names[string(m[1])] {
 			both = append(both, string(m[1]))
 		}
 	}

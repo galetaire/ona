@@ -10,6 +10,14 @@
 // (./#signature, ./#picture): those are in today's inbox page
 const EMBED = false;
 if (/^#(signature|picture)$/.test(location.hash)) location.replace('inbox.html' + location.hash);
+// The Umbrel's page opened on a phone, too small for the panes: today's. The
+// screen may still be 0 by 0 while the page loads, so it looks again then.
+function offPhones() {
+  const size = Math.min(screen.width, screen.height);
+  if (!document.documentElement.dataset.app && size && size < 600) location.replace('inbox.html' + location.hash);
+}
+offPhones();
+addEventListener('load', offPhones);
 // Light or dark: the saved choice, which Settings and today's page share,
 // else the system's. Before the page paints, so it never flashes the other.
 const themeQuery = matchMedia('(prefers-color-scheme: dark)');

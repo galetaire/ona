@@ -225,8 +225,8 @@ const unreadIn = list => list.filter(m => fromOthers(m) && !mk(m).read);
 // Every word must appear somewhere in the conversation: its subject, the
 // people's names, addresses and npubs, or the text. Accents don't count.
 const fold = s => String(s || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-function matches(t, list) {
-  const words = fold(V.query).split(/\s+/).filter(Boolean);
+function matches(t, list, query = V.query) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return false;
   const hay = fold([t.subject, ...t.people.map(p => `${nameOf(p)} ${known(p) || ''} ${aliasOf(p)} ${toNpub(p)}`),
     ...list.map(m => `${m.subject || ''} ${m.content} ${m.file?.name || ''}`)].join('\n'));
@@ -3302,10 +3302,7 @@ async function react(target, emoji, picture = '') {
 
 // ---------- marks, blocking, accepting ----------
 
-// Changes marks at once on the page, then on the server
-async function setMarks(list, change, redraw = true) {
-  const ids = list.map(m => m.id);
-  const before = Object.fromEntries(ids.map(id => [id, S.marks[id]]));
+function putMarks({ids, change}) {
   for (const id of ids) {
     const m = {...S.marks[id]};
     if (change.folder === 'inbox') { delete m.folder; delete m.at; delete m.box; }
@@ -3315,10 +3312,26 @@ async function setMarks(list, change, redraw = true) {
     if ('pinned' in change) m.pinned = change.pinned;
     S.marks[id] = m;
   }
+}
+// The changes still on their way to the server. A state that arrives
+// meanwhile doesn't have them yet: they're made again on it.
+const marksOut = new Set();
+const keepMarks = () => { if (S.marks) for (const out of marksOut) putMarks(out); };
+const MARKS_AT_ONCE = 2000; // messages in one request, which the server limits
+// Changes marks at once on the page, then on the server
+async function setMarks(list, change, redraw = true) {
+  const out = {ids: list.map(m => m.id), change};
+  const before = Object.fromEntries(out.ids.map(id => [id, S.marks[id]]));
+  marksOut.add(out);
+  putMarks(out);
   if (redraw) render();
   const body = isBox(change.folder) ? {...change, folder: 'archive', box: change.folder.slice(4)} : change;
-  try { S = await api('POST', 'api/inbox/marks', {ids, ...body}); }
-  catch (e) { for (const id of ids) before[id] ? S.marks[id] = before[id] : delete S.marks[id]; toast(e.message); }
+  let done = 0;
+  try {
+    for (; done < out.ids.length; done += MARKS_AT_ONCE) S = await api('POST', 'api/inbox/marks', {ids: out.ids.slice(done, done + MARKS_AT_ONCE), ...body});
+  } catch (e) { for (const id of out.ids.slice(done)) before[id] ? S.marks[id] = before[id] : delete S.marks[id]; toast(e.message); }
+  marksOut.delete(out);
+  keepMarks();
   render();
 }
 

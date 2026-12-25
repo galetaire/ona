@@ -26,7 +26,7 @@ type prefs struct {
 	// Mail up to here has been notified (or was there before): old mail
 	// isn't news
 	NotifiedUpTo int64 `json:"notifiedUpTo,omitempty"`
-	// How the new window looks (web/desktop.js)
+	// How the new window looks (packages/ona-relay/web/desktop.js)
 	Look look `json:"look"`
 }
 
@@ -38,7 +38,10 @@ type look struct {
 	Spacing     string `json:"spacing,omitempty"` // "compact", "default" or "relaxed"
 	HideMessage bool   `json:"hideMessage,omitempty"`
 	HideFolders bool   `json:"hideFolders,omitempty"`
-	HideBoxes   bool   `json:"hideBoxes,omitempty"` // Archive's folders, shut
+	HideBoxes   bool   `json:"hideBoxes,omitempty"`  // Archive's folders, shut
+	HideFilter  bool   `json:"hideFilter,omitempty"` // the quick filter
+	Sort        string `json:"sort,omitempty"`       // "at", "who" or "subject"
+	Reverse     bool   `json:"reverse,omitempty"`    // the other way round: oldest first, or Z to A
 	// The panes' sizes, in the page's pixels
 	FoldersWidth int `json:"foldersWidth,omitempty"`
 	ListWidth    int `json:"listWidth,omitempty"`
@@ -55,6 +58,7 @@ func (l look) sane() look {
 	one(&l.Layout, "side", "below")
 	one(&l.List, "cards", "table")
 	one(&l.Spacing, "compact", "default", "relaxed")
+	one(&l.Sort, "at", "who", "subject")
 	for _, n := range []*int{&l.FoldersWidth, &l.ListWidth, &l.ListHeight} {
 		if *n < 0 || *n > 10000 {
 			*n = 0

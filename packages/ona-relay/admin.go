@@ -28,8 +28,8 @@ import (
 // The settings page, shared with the apps; without data-app it's the Umbrel's
 var adminPage = web.Settings
 
-// The inbox page and the logo (web/)
-var inboxPage, logo = web.Inbox, web.Logo
+// The logo (web/)
+var logo = web.Logo
 
 type Admin struct {
 	settings *SettingsStore
@@ -49,6 +49,9 @@ type Admin struct {
 	inbox *ona.Inbox
 	// Where your secret key is kept, if you sign with one (key.go)
 	dataDir string
+	// The new inbox page (web.Desktop) at /, with today's at /inbox.html
+	// (ONA_NEWUI, while it's being made: docs/ona-desktop-ui.md)
+	newUI bool
 }
 
 type ownerView struct {
@@ -124,7 +127,14 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/" && r.Method == http.MethodGet && a.inbox != nil:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(inboxPage)
+		if a.newUI {
+			w.Write(web.Desktop())
+			return
+		}
+		w.Write(web.Inbox)
+	case r.URL.Path == "/inbox.html" && r.Method == http.MethodGet && a.inbox != nil && a.newUI:
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(web.Inbox)
 	case (r.URL.Path == "/ona.svg" || r.URL.Path == "/favicon.ico") && r.Method == http.MethodGet:
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("Cache-Control", "max-age=3600")

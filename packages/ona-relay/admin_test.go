@@ -99,6 +99,31 @@ func (f *adminFixture) do(method, path, body string, headers map[string]string) 
 	return rec.Code, out
 }
 
+// The new page (docs/ona-desktop-ui.md) is there only when asked for, with
+// today's beside it for phones and for writing
+func TestAdminNewUI(t *testing.T) {
+	f := newAdmin(t, true)
+	f.admin.inbox = &ona.Inbox{}
+	get := func(path string) (int, string) {
+		req := httptest.NewRequest("GET", path, nil)
+		req.RemoteAddr = "127.0.0.1:5555"
+		rec := httptest.NewRecorder()
+		f.admin.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	_, today := get("/")
+	if code, _ := get("/inbox.html"); code != http.StatusNotFound {
+		t.Errorf("/inbox.html without the new page: %d, want 404", code)
+	}
+	f.admin.newUI = true
+	if code, page := get("/"); code != http.StatusOK || page == today || page != string(web.Desktop()) {
+		t.Errorf("/ with the new page: %d, and not the new page", code)
+	}
+	if code, page := get("/inbox.html"); code != http.StatusOK || page != today {
+		t.Errorf("/inbox.html with the new page: %d, and not today's page", code)
+	}
+}
+
 func TestAdminSavesAndAppliesOwners(t *testing.T) {
 	f := newAdmin(t, true)
 	owner := newKey()

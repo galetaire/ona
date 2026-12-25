@@ -32,6 +32,27 @@ func WithShared(page []byte) []byte {
 	return bytes.Replace(page, []byte(sharedMark), shared, 1)
 }
 
+// Desktop is the new inbox page for computers (docs/ona-desktop-ui.md):
+// desktop.html with its styles, shared.js and its own script put in, so it's
+// one file too. It calls the same API, and links to inbox.html, beside it,
+// for what it can't do yet. A function, so an app that doesn't use it
+// (Android's) doesn't carry it.
+func Desktop() []byte {
+	page := bytes.Replace(desktopHTML, []byte(cssMark), desktopCSS, 1)
+	return WithShared(bytes.Replace(page, []byte(jsMark), desktopJS, 1))
+}
+
+const cssMark, jsMark = "/* desktop.css */", "/* desktop.js */"
+
+//go:embed desktop.html
+var desktopHTML []byte
+
+//go:embed desktop.css
+var desktopCSS []byte
+
+//go:embed desktop.js
+var desktopJS []byte
+
 // Settings is the settings page (settings.html), at setup beside the inbox:
 // the Umbrel's relay and signing in, or an app's relay and signer. It calls
 // api/status and api/settings on the Umbrel, api/phone in the apps, and

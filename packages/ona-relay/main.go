@@ -106,6 +106,7 @@ func main() {
 		restart:  exitForRestart,
 		inbox:    inbox,
 		dataDir:  dataDir,
+		newUI:    os.Getenv("ONA_NEWUI") == "1",
 	}
 	// Connecting Clau replaces your secret key: it isn't kept any more
 	inbox.OnClauConnected(func() {
