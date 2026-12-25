@@ -5,8 +5,8 @@ Private mail between **Handshake** names, over **Nostr**. You write to
 only they can read it. There's no mail server, no port 25 and no provider
 holding your address: the name itself says where your mail goes.
 
-Ona runs on your **Windows**, on **Android** and on **Umbrel** (with an inbox
-relay of its own), and all three share one mailbox.
+Ona runs on **Windows**, **Linux**, **Mac** and **Android**, and on **Umbrel**
+(with an inbox relay of its own), and they all share one mailbox.
 
 ## Why
 
@@ -32,7 +32,7 @@ flowchart LR
     R["<b>Name record</b><br/>hola._nostr.galetaire<br/>key + inbox relays, DNSSEC"]
     U["<b>Your relay</b><br/>on your Umbrel"]
     P["<b>Public relays</b><br/>hold mail while it's off"]
-    C["<b>You</b><br/>Ona on Umbrel, Windows<br/>or Android"]
+    C["<b>You</b><br/>Ona on Umbrel, your<br/>computer or Android"]
     S -- "1 look up the name" --> R
     S -- "2 send" --> U
     S -- "2 send" --> P
@@ -56,7 +56,7 @@ subject.
 
 **Your relay is the mailbox's home.** Besides your mail, it keeps your
 drafts, folders, read and starred marks, aliases and signature, encrypted to
-your key, so your Umbrel, your PC and your phone always show the same
+your key, so your Umbrel, your computer and your phone always show the same
 mailbox.
 
 Because messages are plain NIP-17, Ona users can write to anyone on Nostr,
@@ -68,13 +68,15 @@ and Nostr apps that support NIP-17 can write to Ona users.
 |---|---|---|
 | **Umbrel** | In umbrelOS, App Store → **⋯ → Community App Stores**, add `https://github.com/galetaire/ona`, then install **Ona** | The inbox relay, and the inbox in your browser |
 | **Windows** | [GitHub Releases](https://github.com/galetaire/ona/releases): `Ona-X.Y.Z-setup.exe`, or the standalone `.exe` | A desktop app that updates itself; Windows 10 or 11 |
+| **Linux** | [GitHub Releases](https://github.com/galetaire/ona/releases): `Ona-X.Y.Z-x86_64.AppImage` | The same app; 64-bit, with GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04, Debian 13, Fedora 40 or newer) |
+| **Mac** (beta) | [GitHub Releases](https://github.com/galetaire/ona/releases): `Ona-X.Y.Z.dmg` | The same app, for Apple Silicon and Intel; macOS 12 or newer |
 | **Android** | [Zapstore](https://zapstore.dev/apps/io.github.galetaire.ona), or the `.apk` from [GitHub Releases](https://github.com/galetaire/ona/releases) | Android 10 or newer, 64-bit ARM phones |
 | **Command line** | [`packages/ona-cli`](packages/ona-cli) | Send and read from a terminal (Node.js) |
 
-The Windows and Android apps don't need your Umbrel: they talk to your
-relays directly and prove names themselves. The Windows beta isn't
-code-signed yet, so Windows warns about it; each release lists the files'
-SHA-256 to check first.
+The desktop and Android apps don't need your Umbrel: they talk to your
+relays directly and prove names themselves. The Windows and Mac apps aren't
+code-signed yet, so the system warns about them the first time; each release
+says how to open them, and lists the files' SHA-256 to check first.
 
 ## Get an address
 
@@ -99,7 +101,7 @@ says what's missing.
 Your key can stay out of Ona: sign with
 [Clau](https://github.com/galetaire/clau) (a `bunker://` link) or, on
 Android, a signer app such as Amber. Or let Ona keep it: it's sealed on the
-device, and the Windows and Android apps can create a new key for you.
+device, and the desktop and Android apps can create a new key for you.
 
 ## What you can do
 
@@ -112,8 +114,8 @@ device, and the Windows and Android apps can create a new key for you.
   like the mail; custom emoji.
 - **People:** aliases, pictures from the sender's record, blocking.
 - **Search** across your mail.
-- **Notifications** for new mail on Windows and Android, checked every 15
-  minutes on the phone even with Ona closed.
+- **Notifications** for new mail on your computer and on Android, checked
+  every 15 minutes on the phone even with Ona closed.
 
 ## Security and privacy
 
@@ -132,9 +134,10 @@ device, and the Windows and Android apps can create a new key for you.
   hides those copies from then on. They stay encrypted to you, and the
   other person's copy of a conversation is theirs, as with email.
 - **On your devices:** opened mail is cached encrypted with a key the
-  system protects (the Android Keystore, or Windows' DPAPI). The Android app
-  is signed with Ona's release key, and the Windows app installs an update
-  only when it's signed with Ona's key.
+  system protects (the Android Keystore, Windows' DPAPI, the Mac's Keychain
+  or your Linux desktop's keyring; without a keyring, a file only you can
+  read). The Android app is signed with Ona's release key, and the desktop
+  app installs an update only when it's signed with Ona's key.
 
 ## Known limits
 
@@ -146,8 +149,9 @@ device, and the Windows and Android apps can create a new key for you.
   own.
 - **A name can lapse.** If your Handshake name expires, someone else could
   point it at their key. Keep it renewed.
-- **The Windows app isn't code-signed yet,** and the Android app is built
-  for 64-bit ARM phones only.
+- **The Windows and Mac apps aren't code-signed yet.** The Mac app is a
+  beta, tested only on GitHub's Macs so far. The Linux app is built for
+  64-bit PCs (x86_64) only, and the Android app for 64-bit ARM phones only.
 
 ## Repository layout
 
@@ -156,11 +160,11 @@ device, and the Windows and Android apps can create a new key for you.
 | [`packages/ona-resolve`](packages/ona-resolve) | Turns an address into a key and inbox relays, DNSSEC-checked |
 | [`packages/ona-cli`](packages/ona-cli) | The command line |
 | [`packages/ona-relay`](packages/ona-relay) | Ona on the Umbrel: the inbox relay, the web inbox and its pages, shared by every app |
-| [`packages/ona-app`](packages/ona-app) | The apps' shared engine, run by the Windows and Android apps |
-| [`apps/ona-desktop`](apps/ona-desktop) | Ona for Windows |
+| [`packages/ona-app`](packages/ona-app) | The apps' shared engine, run by the desktop and Android apps |
+| [`apps/ona-desktop`](apps/ona-desktop) | Ona for Windows, Linux and Mac |
 | [`apps/ona-android`](apps/ona-android) | Ona for Android |
 | [`ona-inbox`](ona-inbox) | The Umbrel app's listing; this repository is its community app store |
-| [`docs`](docs) | The design ([`ona-design.md`](docs/ona-design.md)) and the plans for Windows and Android |
+| [`docs`](docs) | The design ([`ona-design.md`](docs/ona-design.md)) and the plans for Windows, Linux, Mac, Android and the desktop interface |
 
 The READMEs in `packages/` and `apps/` say how to build, run and test each part.
 
@@ -169,5 +173,5 @@ The READMEs in `packages/` and `apps/` say how to build, run and test each part.
 MIT, see [LICENSE](LICENSE). Ona is built on
 [khatru](https://github.com/fiatjaf/khatru) (the relay),
 [go-nostr](https://github.com/nbd-wtf/go-nostr) and
-[Wails](https://wails.io/) (the Windows app), and Handshake proofs from
+[Wails](https://wails.io/) (the desktop app), and Handshake proofs from
 [ShakePortal](https://github.com/galetaire/shakeportal).
