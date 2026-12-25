@@ -55,7 +55,7 @@ func main() {
 	inTray := flag.Bool("tray", false, "start in the tray, without the window (as the system starts it at sign-in)")
 	notify := flag.Bool("notify", false, "with -offline: the system's notifications too, as Ona has without -offline")
 	tour := flag.Bool("tour", false, "with -offline: show the window's main views one after another, saying each on standard output (for screenshots), and quit")
-	newUI := flag.Bool("newui", false, "the new window (docs/ona-desktop-ui.md): folders, list and message together. Writing is still today's page")
+	newUI := flag.Bool("newui", false, "the new window (docs/ona-desktop-ui.md): folders, list and message together, and a window to write in")
 	quit := flag.Bool("quit", false, "quit the Ona running for this data folder (the installer, before it replaces Ona)")
 	flag.CommandLine.Parse(launchArgs(os.Args[1:]))
 	if *dataDir != home {
@@ -70,7 +70,7 @@ func main() {
 
 	// One copy at a time for a data folder: opening Ona again brings its
 	// window forward (Wails ends the second copy here)
-	d := &desktop{}
+	d := &desktop{newUI: *newUI, dataDir: *dataDir}
 	sh := &shell{token: randomHex(32), native: randomHex(32), prefs: openPrefs(*dataDir)}
 	d.sh = sh
 	// Notifications register Ona with Windows (HKCU), so the offline test
@@ -97,8 +97,9 @@ func main() {
 			WebviewUserDataPath: filepath.Join(*dataDir, "webview"),
 		},
 		// As on the other systems: Ona quits when its window closes, unless
-		// Settings keeps it in the menu bar (keepOnClose)
-		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		// Settings keeps it in the menu bar (keepOnClose). For macOS a hidden
+		// window is closed, so with write windows Ona decides by itself
+		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: !*newUI},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "io.github.galetaire.ona." + instance,
 			OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
@@ -128,7 +129,8 @@ func main() {
 	var startTour func() // -tour, once the window is there
 	cfg := onaapp.Config{DataDir: *dataDir, CacheKey: key, Token: sh.token, NativeToken: sh.native, App: "desktop", Head: []byte(pageHead + systemHead(thisSystem()))}
 	if *newUI {
-		cfg.Page = web.Desktop()
+		cfg.Page, cfg.Write = web.Desktop(), web.Write()
+		sh.write, sh.wrote = d.write, d.wrote
 	}
 	if *offline {
 		w, err := newWorld(*dataDir, cfg)
@@ -190,7 +192,7 @@ func main() {
 		// The engine's token, once: the page keeps it as a cookie
 		URL: "/?t=" + sh.token,
 	}
-	start, ok := loadPlace(*dataDir, onScreen)
+	start, ok := loadPlace(*dataDir, placeFile, onScreen)
 	if *inTray && !hasTray() {
 		opts.StartState = application.WindowStateMinimised
 	}
@@ -205,7 +207,7 @@ func main() {
 	if startTour != nil {
 		startTour()
 	}
-	keepPlace(*dataDir, window, start)
+	keepPlace(*dataDir, placeFile, window, start)
 	sh.sys = windowSystem{
 		hwnd:     func() uintptr { return uintptr(window.NativeWindow()) },
 		onWindow: application.InvokeSyncWithError,

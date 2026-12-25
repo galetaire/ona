@@ -36,6 +36,9 @@ type Config struct {
 	// web.Inbox, which then stays at /inbox.html: Settings' editors open in
 	// it. Empty: web.Inbox
 	Page []byte
+	// The page of that inbox's write window (web.Write), served at /write.
+	// Empty: nothing there
+	Write []byte
 	// The app's pipes, for a signer app (Android only; nil elsewhere)
 	Bridge *AppBridge
 	// Put in both pages' <head>: the app's own script for the page (the
@@ -65,6 +68,9 @@ func New(c Config) (*Engine, error) {
 	if len(c.Page) > 0 {
 		e.page, e.inboxPage = web.ForApp(c.Page, e.app), e.page
 	}
+	if len(c.Write) > 0 {
+		e.writePage = web.ForApp(c.Write, e.app)
+	}
 	if len(c.Head) > 0 {
 		head := func(page []byte) []byte {
 			return bytes.Replace(page, []byte("</head>"), append(append([]byte{}, c.Head...), "</head>"...), 1)
@@ -72,6 +78,9 @@ func New(c Config) (*Engine, error) {
 		e.page, e.setupPage = head(e.page), head(e.setupPage)
 		if e.inboxPage != nil {
 			e.inboxPage = head(e.inboxPage)
+		}
+		if e.writePage != nil {
+			e.writePage = head(e.writePage)
 		}
 	}
 	return e, nil

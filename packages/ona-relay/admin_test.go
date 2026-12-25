@@ -115,7 +115,13 @@ func TestAdminNewUI(t *testing.T) {
 	if code, _ := get("/inbox.html"); code != http.StatusNotFound {
 		t.Errorf("/inbox.html without the new page: %d, want 404", code)
 	}
+	if code, _ := get("/write"); code != http.StatusNotFound {
+		t.Errorf("/write without the new page: %d, want 404", code)
+	}
 	f.admin.newUI = true
+	if code, page := get("/write"); code != http.StatusOK || page != string(web.Write()) {
+		t.Errorf("/write with the new page: %d, and not its write window", code)
+	}
 	if code, page := get("/"); code != http.StatusOK || page == today || page != string(web.Desktop()) {
 		t.Errorf("/ with the new page: %d, and not the new page", code)
 	}

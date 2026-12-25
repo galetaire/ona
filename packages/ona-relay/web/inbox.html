@@ -794,13 +794,10 @@ function actionsFor(t, list) {
 function forward(m, list) {
   composeSaver.flush();
   clearCompose();
-  const nm = p => p === S.pubkey ? 'me' : nameOf(p);
-  const to = m.to.filter(p => p !== m.from && !(m.cc || []).includes(p)).map(nm).join(', ') || 'me';
-  const cc = (m.cc || []).map(nm).join(', ');
-  const subject = bareSubject(m.subject) || threads().find(t => t.messages.includes(m))?.subject || '';
-  $('c-subject').value = subject ? `Fwd: ${subject}` : '';
-  $('c-text').value = `\n\n---------- Forwarded message ----------\nFrom: ${m.from === S.pubkey ? (S.address || 'me') : targetOf(m.from)}\nDate: ${when(m.createdAt, true)}\nSubject: ${subject || '(no subject)'}\nTo: ${to}${cc ? `\nCc: ${cc}` : ''}\n\n${m.content}`;
-  composeFiles.forward(filesOf(m, list));
+  const f = forwardOf(m, list);
+  $('c-subject').value = f.subject;
+  $('c-text').value = f.text;
+  composeFiles.forward(f.files);
   openCompose();
   $('c-to').focus();
   composeSaver.changed(composeNow());

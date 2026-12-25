@@ -72,6 +72,8 @@ type Engine struct {
 	// web.Inbox, at /inbox.html, when the app brings a page of its own (nil
 	// otherwise)
 	inboxPage []byte
+	// Its write window's, at /write (nil: none)
+	writePage []byte
 	// "android" or "desktop": what the engine calls the device in what it says
 	app string
 }
@@ -344,6 +346,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Cache-Control", "no-store")
 		w.Write(e.inboxPage)
+	case path == "/write" && e.writePage != nil && r.Method == http.MethodGet:
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		h.Set("Cache-Control", "no-store")
+		w.Write(e.writePage)
 	case path == "/setup" && r.Method == http.MethodGet:
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Cache-Control", "no-store")

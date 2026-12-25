@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip19"
@@ -206,27 +208,27 @@ func TestLinksOut(t *testing.T) {
 func TestPlace(t *testing.T) {
 	dir := t.TempDir()
 	everywhere := func(x, y int) bool { return true }
-	if _, ok := loadPlace(dir, everywhere); ok {
+	if _, ok := loadPlace(dir, placeFile, everywhere); ok {
 		t.Error("a place before any was saved")
 	}
 	want := place{X: 100, Y: 80, Width: 1100, Height: 700, Maximised: true}
-	if err := savePlace(dir, want); err != nil {
+	if err := savePlace(dir, placeFile, want); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := loadPlace(dir, everywhere); !ok || got != want {
+	if got, ok := loadPlace(dir, placeFile, everywhere); !ok || got != want {
 		t.Errorf("got %+v %v", got, ok)
 	}
 	// Its monitor unplugged: forgotten
-	if _, ok := loadPlace(dir, func(x, y int) bool { return false }); ok {
+	if _, ok := loadPlace(dir, placeFile, func(x, y int) bool { return false }); ok {
 		t.Error("a place off every screen")
 	}
 	// Too small, or not JSON
-	savePlace(dir, place{Width: 100, Height: 50})
-	if _, ok := loadPlace(dir, everywhere); ok {
+	savePlace(dir, placeFile, place{Width: 100, Height: 50})
+	if _, ok := loadPlace(dir, placeFile, everywhere); ok {
 		t.Error("a window too small to use")
 	}
 	os.WriteFile(filepath.Join(dir, placeFile), []byte("{"), 0o600)
-	if _, ok := loadPlace(dir, everywhere); ok {
+	if _, ok := loadPlace(dir, placeFile, everywhere); ok {
 		t.Error("a broken file")
 	}
 }
@@ -428,5 +430,107 @@ func TestSystemHead(t *testing.T) {
 	s := thisSystem()
 	if s.Name == "" || s.Unlock == "" || s.Kept == "" || s.Start == "" || s.SignIn == "" {
 		t.Errorf("thisSystem leaves words out: %+v", s)
+	}
+}
+
+// The page asks for write windows and says what they did, like its other
+// calls; only with the new window
+func TestWriteRoutes(t *testing.T) {
+	sh, _, _ := newShell(t)
+	page := []string{"Cookie", "ona=" + sh.token}
+	if code, _ := do(sh, "POST", "/app/write", `{"what": "new"}`, page...); code != http.StatusNotFound {
+		t.Errorf("without the new window: %d", code)
+	}
+	var asked []writing
+	var said []wrote
+	sh.write = func(w writing) error {
+		asked = append(asked, w)
+		if !w.valid() {
+			return errors.New("what?")
+		}
+		return nil
+	}
+	sh.wrote = func(m wrote) error { said = append(said, m); return nil }
+	id := strings.Repeat("ab", 32)
+	if code, body := do(sh, "POST", "/app/write", `{"what": "reply", "id": "`+id+`"}`, page...); code != 200 || len(asked) != 1 || asked[0] != (writing{"reply", id}) {
+		t.Errorf("a reply: %d %s %v", code, body, asked)
+	}
+	if code, body := do(sh, "POST", "/app/write", `{"what": "reply", "id": "x');"}`, page...); code != http.StatusBadRequest || !strings.Contains(body, "what?") {
+		t.Errorf("not a message: %d %s", code, body)
+	}
+	if code, _ := do(sh, "POST", "/app/wrote", `{"window": 3, "did": "sent", "to": "ana@faro"}`, page...); code != 200 || len(said) != 1 || said[0] != (wrote{Window: 3, Did: "sent", To: "ana@faro"}) {
+		t.Errorf("what it did: %d %v", code, said)
+	}
+	if code, _ := do(sh, "GET", "/app/write", "", page...); code != http.StatusForbidden {
+		t.Errorf("a GET: %d", code)
+	}
+}
+
+func TestWriting(t *testing.T) {
+	id := strings.Repeat("ab", 32)
+	for _, c := range []struct {
+		w            writing
+		valid        bool
+		key, address string
+	}{
+		{writing{"new", ""}, true, "", "/write#new&w=7"},
+		{writing{"reply", id}, true, "reply " + id, "/write#reply=" + id + "&w=7"},
+		// Reply and Reply all are one answer
+		{writing{"all", id}, true, "reply " + id, "/write#all=" + id + "&w=7"},
+		{writing{"draft", "d1d1d1d1"}, true, "draft d1d1d1d1", "/write#draft=d1d1d1d1&w=7"},
+		{w: writing{"draft", ""}}, {w: writing{"reply", "d1d1d1d1"}}, {w: writing{"new", id}}, {w: writing{"", ""}}, {w: writing{"forward", id + "&w=1"}},
+	} {
+		if c.w.valid() != c.valid || c.valid && (c.w.key() != c.key || c.w.address(7) != c.address) {
+			t.Errorf("%v: %v %q %q", c.w, c.w.valid(), c.w.key(), c.w.address(7))
+		}
+	}
+}
+
+// A write window closes once its page has kept the draft; at once if the
+// page isn't there, or has stopped answering
+func TestWriterCloses(t *testing.T) {
+	var ws writers
+	now := time.Now()
+	n, _ := ws.add("")
+	other, _ := ws.add("reply x")
+	if ask, left := ws.closing(n, now); ask || left != 1 {
+		t.Errorf("a page that never loaded: asked %v, %d left", ask, left)
+	}
+	if ws.said(wrote{Window: n, Did: "ready"}) != nil || len(ws.open) != 1 {
+		t.Error("a closed window answered")
+	}
+	ws.said(wrote{Window: other, Did: "ready"})
+	if ask, _ := ws.closing(other, now); !ask {
+		t.Error("closed without asking its page")
+	}
+	// It's saving: however long it takes, it isn't cut off
+	ws.said(wrote{Window: other, Did: "busy"})
+	if ask, _ := ws.closing(other, now.Add(time.Minute)); !ask {
+		t.Error("closed while its page was saving")
+	}
+	if ask, _ := ws.closing(other, now.Add(time.Minute+time.Second)); !ask {
+		t.Error("closed on an impatient second click")
+	}
+	if ws.silent(other, now.Add(time.Minute+time.Second)) || !ws.silent(other, now.Add(time.Minute+closePatience)) {
+		t.Error("given up on too soon, or never")
+	}
+	if ask, _ := ws.closing(other, now.Add(time.Minute+closePatience)); ask || len(ws.open) != 0 {
+		t.Error("a page that stopped answering keeps its window")
+	}
+	// The draft it keeps is what it's found by
+	n, _ = ws.add("reply x")
+	ws.said(wrote{Window: n, Did: "saved", Draft: "d1d1d1d1"})
+	if a, _ := ws.find("draft d1d1d1d1"); !a {
+		t.Error("not found by its draft")
+	}
+	if a, _ := ws.find("reply x"); a {
+		t.Error("still found by what it answered")
+	}
+	if a, _ := ws.find(""); a {
+		t.Error("a new message found another's window")
+	}
+	ws.said(wrote{Window: n, Did: "close"})
+	if ask, left := ws.closing(n, now); ask || left != 0 {
+		t.Error("asked again once done")
 	}
 }

@@ -13,7 +13,11 @@ import (
 // The new window's page is whole: its styles and scripts in place, once, and
 // JavaScript a browser can read (by Node).
 func TestDesktopPage(t *testing.T) {
-	desktopPage := Desktop()
+	t.Run("inbox", func(t *testing.T) { wholePage(t, Desktop(), desktopJS, "function drawRows(") })
+	t.Run("write", func(t *testing.T) { wholePage(t, Write(), writeJS, "function asked(") })
+}
+
+func wholePage(t *testing.T, desktopPage, script []byte, inScript string) {
 	for _, mark := range []string{cssMark, jsMark, sharedMark} {
 		if n := bytes.Count(desktopHTML, []byte(mark)); n != 1 {
 			t.Errorf("desktop.html has %s %d times", mark, n)
@@ -22,7 +26,7 @@ func TestDesktopPage(t *testing.T) {
 			t.Errorf("the page still has %s", mark)
 		}
 	}
-	for what, in := range map[string]string{"desktop.css": ".win {", "shared.js": "function md(", "desktop.js": "function drawRows("} {
+	for what, in := range map[string]string{"desktop.css": ".win {", "shared.js": "function md(", "its script": inScript} {
 		if n := bytes.Count(desktopPage, []byte(in)); n != 1 {
 			t.Errorf("%s is in the page %d times", what, n)
 		}
@@ -34,8 +38,8 @@ func TestDesktopPage(t *testing.T) {
 	if bytes.Index(desktopPage, []byte("</head>")) > bytes.Index(desktopPage, []byte("<body>")) {
 		t.Error("the first </head> isn't the head's")
 	}
-	if bytes.Contains(desktopJS, []byte("</script")) || bytes.Contains(desktopJS, []byte("<!--")) {
-		t.Error("desktop.js would end its own script")
+	if bytes.Contains(script, []byte("</script")) || bytes.Contains(script, []byte("<!--")) {
+		t.Error("the page would end its own script")
 	}
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -59,7 +63,7 @@ func TestDesktopPage(t *testing.T) {
 	}
 }
 
-// desktop.js and shared.js are one script: a function of the same name in
+// desktop.js, or write.js, and shared.js are one script: a function of the same name in
 // both would quietly take the shared one's place, for every use of it.
 func TestDesktopNames(t *testing.T) {
 	declared := regexp.MustCompile(`(?m)^(?:async )?(?:function|const|let) ([\w$]+)`)
@@ -71,12 +75,12 @@ func TestDesktopNames(t *testing.T) {
 		t.Fatalf("only %d names found in shared.js", len(names))
 	}
 	var both []string
-	for _, m := range declared.FindAllSubmatch(append(bytes.Clone(desktopHTML), desktopJS...), -1) {
+	for _, m := range declared.FindAllSubmatch(bytes.Join([][]byte{desktopHTML, desktopJS, writeJS}, []byte("\n")), -1) {
 		if names[string(m[1])] {
 			both = append(both, string(m[1]))
 		}
 	}
 	if len(both) > 0 {
-		t.Errorf("in both scripts: %s", strings.Join(both, ", "))
+		t.Errorf("in shared.js and a page: %s", strings.Join(both, ", "))
 	}
 }

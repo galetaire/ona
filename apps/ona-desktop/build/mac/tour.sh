@@ -26,6 +26,6 @@ data="${TMPDIR:-/tmp}/ona-tour-$$"
 tour ona.log -data "$data"
 # The new window (docs/ona-desktop-ui.md)
 tour ona-new.log -data "$data-new" -newui
-for view in inbox message write settings notifications hidden new-inbox new-message new-table new-dark new-signature; do
+for view in inbox message write settings notifications hidden new-inbox new-message new-table new-dark new-reply new-draft new-signature; do
   [ -s "$out/$view.png" ] || { echo "no screenshot of $view" >&2; cat "$out"/*.log >&2; exit 1; }
 done

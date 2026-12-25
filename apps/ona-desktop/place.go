@@ -1,7 +1,8 @@
 package main
 
 // The window opens where you left it: its size and place, or maximised,
-// kept in window.json in Ona's data folder. A place that's no longer on a
+// kept in window.json in Ona's data folder (the write window's in
+// write.json). A place that's no longer on a
 // screen (a monitor unplugged) is forgotten, and the window opens centred.
 
 import (
@@ -28,8 +29,8 @@ const placeFile = "window.json"
 const minWidth, minHeight = 480, 360
 
 // loadPlace: the saved place, if it's sane and on a screen now
-func loadPlace(dataDir string, onScreen func(x, y int) bool) (place, bool) {
-	data, err := os.ReadFile(filepath.Join(dataDir, placeFile))
+func loadPlace(dataDir, file string, onScreen func(x, y int) bool) (place, bool) {
+	data, err := os.ReadFile(filepath.Join(dataDir, file))
 	if err != nil {
 		return place{}, false
 	}
@@ -44,12 +45,12 @@ func loadPlace(dataDir string, onScreen func(x, y int) bool) (place, bool) {
 	return p, true
 }
 
-func savePlace(dataDir string, p place) error {
+func savePlace(dataDir, file string, p place) error {
 	data, err := json.Marshal(p)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(filepath.Join(dataDir, placeFile), data)
+	return writeFileAtomic(filepath.Join(dataDir, file), data)
 }
 
 // applyPlace sets the window's options from the saved place. A maximised
@@ -63,7 +64,7 @@ func applyPlace(o *application.WebviewWindowOptions, p place) {
 // keepPlace follows the window's size and place while it's neither
 // maximised nor minimised (so a maximised window keeps the place it comes
 // back to), and saves it when the window closes.
-func keepPlace(dataDir string, w *application.WebviewWindow, start place) {
+func keepPlace(dataDir, file string, w *application.WebviewWindow, start place) {
 	var mu sync.Mutex
 	last := start
 	note := func(*application.WindowEvent) {
@@ -91,7 +92,7 @@ func keepPlace(dataDir string, w *application.WebviewWindow, start place) {
 		mu.Unlock()
 		p.Maximised = w.IsMaximised()
 		if p.Width >= minWidth {
-			savePlace(dataDir, p)
+			savePlace(dataDir, file, p)
 		}
 	})
 }

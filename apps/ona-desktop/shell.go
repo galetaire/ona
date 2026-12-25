@@ -48,6 +48,9 @@ type shell struct {
 	prefs  *prefStore
 	// Where files are opened: the engine (a test's stand-in otherwise)
 	files http.Handler
+	// The new window's write windows (write.go); nil without it
+	write func(writing) error
+	wrote func(wrote) error
 	// Updates from GitHub's releases; nil offline
 	updates *updater
 }
@@ -84,7 +87,8 @@ window.OnaFiles = {save: (id, name) => fetch('/app/save', {method: 'POST', cache
 window.OnaDesktop = (() => {
   const call = (path, body) => fetch(path, {method: 'POST', cache: 'no-store', headers: {'X-Ona': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body || {})})
     .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Error ' + r.status); return d; });
-  return {prefs: change => call('/app/prefs', change), update: what => call('/app/update', what)};
+  return {prefs: change => call('/app/prefs', change), update: what => call('/app/update', what),
+    write: (what, id) => call('/app/write', {what, id}), wrote: did => call('/app/wrote', did)};
 })();
 // Links out of Ona (in mail, Clau's approval page) open in your browser
 // or mail app, never inside Ona's window, which has no Back
@@ -138,7 +142,7 @@ const helloMessage = "Show your secret key in Ona. Anyone who sees it can read y
 func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !followsRedirects {
 		// WebKitGTK keeps no cookie from Wails' scheme, so the shell vouches
-		// for the window itself. Only the window reaches it: no port is
+		// for the windows themselves. Only they reach it: no port is
 		// opened, and no other page opens inside it (linkOut).
 		r.Header.Set("X-Ona-Token", s.token)
 	}
@@ -172,6 +176,9 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ShowSender       *bool `json:"showSender"`
 		StartWithWindows *bool `json:"startWithWindows"`
 		CheckUpdates     *bool `json:"checkUpdates"`
+		// The new window's write windows
+		writing
+		wrote
 		// How the new window looks, all of it
 		Look *look `json:"look"`
 		// Updates: ask GitHub now, or install the newer Ona
@@ -231,6 +238,22 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, http.StatusOK, map[string]bool{"opened": true})
+	case "/app/write", "/app/wrote":
+		if s.write == nil {
+			http.NotFound(w, r)
+			return
+		}
+		var err error
+		if r.URL.Path == "/app/write" {
+			err = s.write(writing{body.What, body.ID})
+		} else {
+			err = s.wrote(body.wrote)
+		}
+		if err != nil {
+			reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		reply(w, http.StatusOK, map[string]bool{"done": true})
 	case "/app/save":
 		s.save(w, body.ID, body.Name)
 	case "/app/prefs":

@@ -1,6 +1,6 @@
 # Ona for computers: a new interface, in Thunderbird's style
 
-A plan, 25 December 2026. Phases 1 to 3 are done: the new interface reads and organises mail, and writing is still on today's page. It opens with `Ona.exe -newui`, and on the Umbrel with `ONA_NEWUI=1`. Without them nothing looks different. The goal: Ona on Windows, Linux, Mac and the Umbrel laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. Android, and the Umbrel's page opened on a phone, keep today's interface.
+A plan, 25 December 2026. Phases 1 to 4 are done: the new interface reads, organises and writes mail. Signing in, accepting or blocking someone, and Settings are still today's pages. It opens with `Ona.exe -newui`, and on the Umbrel with `ONA_NEWUI=1`. Without them nothing looks different. The goal: Ona on Windows, Linux, Mac and the Umbrel laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. Android, and the Umbrel's page opened on a phone, keep today's interface.
 
 The Umbrel joined the goal when phase 2 was done; until then it was to keep today's page.
 
@@ -46,11 +46,12 @@ packages/ona-relay/web/
   desktop.html      new: the page for computers
   desktop.css
   desktop.js
+  write.js          new: the write window's page, in desktop.html's place for desktop.js
 ```
 
-`web.Desktop()` joins the new page's files into one. It's a function so that Android's engine, which never calls it, doesn't carry them.
+`web.Desktop()` joins the new page's files into one, and `web.Write()` the write window's, served at `/write`. They're functions so that Android's engine, which never calls it, doesn't carry them. In the desktop app, `write.go` opens and closes the write windows.
 
-The new page uses the engine's calls as they are (`api/inbox/…`). The engine gets one new field, `Page` in `onaapp.Config`, so the app can hand it a page; empty, it serves `inbox.html` as now ([app.go](../packages/ona-app/app.go)). When it's given one, today's page stays at `/inbox.html`: Settings' Signature and Picture tabs show it in a frame, and what the new window can't do yet links there. The Umbrel does the same with `ONA_NEWUI=1` ([admin.go](../packages/ona-relay/admin.go)). The inbox's state also says when your relay was last read (`checkedAt`), for the status bar.
+The new page uses the engine's calls as they are (`api/inbox/…`). The engine gets two new fields, `Page` and `Write` in `onaapp.Config`, so the app can hand it the pages; empty, it serves `inbox.html` as now ([app.go](../packages/ona-app/app.go)). When it's given one, today's page stays at `/inbox.html`: Settings' Signature and Picture tabs show it in a frame, and what the new window can't do yet links there. The Umbrel does the same with `ONA_NEWUI=1` ([admin.go](../packages/ona-relay/admin.go)). The inbox's state also says when your relay was last read (`checkedAt`), for the status bar.
 
 ### The shared script
 
@@ -76,7 +77,7 @@ The new page uses the engine's calls as they are (`api/inbox/…`). The engine g
    - The list keeps about 20 rows in the page whatever its length. With 3,000 conversations, opening one takes about 15 ms; with 20,000 (40,000 messages), about 75 ms, and a search 270 ms. New mail arriving doesn't move the rows you're looking at.
    - Older messages are folded, and a long conversation shows its last ones first.
    - The layout, the spacing and the sizes are kept in `desktop.json`, under `look`.
-   - Until its phase comes, writing, signing in, and accepting or blocking someone happen on today's page, one link away; its logo leads back.
+   - Until its phase comes, writing (now phase 4), signing in, and accepting or blocking someone happen on today's page, one link away; its logo leads back.
    - Tested with a made-up inbox (45 checks: folders, search, keys, menus, folding, notifications, no answer from the engine, signing out and in), in windows from 480 × 360 to 1280 × 820, and by the Go tests.
    - Tried in the real app, in the offline test world: Windows (reading, Settings and its signature, today's page and back, the layout kept after a restart), and Linux in WSL (reading, the table, the message below).
    - Not tried: a Mac (its tour now takes pictures of the new window too, the next time it runs), a screen reader, a real inbox.
@@ -88,7 +89,17 @@ The new page uses the engine's calls as they are (`api/inbox/…`). The engine g
    - Tested with a made-up inbox (133 checks, 89 of them new), and with 20,000 conversations: the page draws itself again in about 0.15 seconds. Looked at in light and dark, down to 620 × 460.
    - Tried in the real Windows app, in the offline test world: every action, real key presses, and the look kept after a restart. Linux in WSL: the tests, and the tour. A test Umbrel in a container without a network: 12 made-up messages, a drag to Trash with the mouse, a reload, and a phone-sized visit.
    - Not tried: a Mac, dragging by hand in the desktop apps' own windows, an installed Umbrel, a screen reader, a real inbox.
-4. **Writing.** The write window, replies, drafts, attachments, formatting, emoji, autocomplete. On the Umbrel, a browser window; inside the page where the browser blocks it.
+4. **Writing: done (25 December 2026).** The write window, replies, drafts, attachments, formatting, emoji, autocomplete. On the Umbrel, a browser window; inside the page where the browser blocks it.
+   - Several can be open. Asking again for a reply or a draft that's already open brings its window forward.
+   - Closing a window keeps the draft first; if it can't be kept, Ona says so and asks. If someone didn't get the message, the window stays open and says who.
+   - Quitting waits for every write window to keep its draft. One that has stopped answering is given three seconds. With the tray off, closing the main window leaves the write windows open, and Ona quits after the last.
+   - An unfinished reply shows under its conversation, and Reply goes on with it.
+   - Reply all has its own button where there are several people, and "Write about something else" starts a new conversation with the same ones.
+   - The write windows' size and place are kept in `write.json`.
+   - Tested with a made-up inbox: 217 checks, 84 of them new, in light and dark and down to 480 × 360.
+   - Tried in the real Windows app, in the offline test world: real key presses, sending, a draft closed with the window's X and opened again, quitting with two half-written messages, with a frozen page, and with the tray off. Linux in WSL: the tests, and the tour, which writes a reply and checks the draft is kept. A test Umbrel in a container without a network: real windows in Edge, the page's own when blocked, a real attachment, and the browser closing a window right after a word was typed.
+   - Not tried: a Mac (its tour now writes too, the next time it runs), looking at the write window on Linux, attachments in the desktop app (the offline world has no file server; Ona says the upload failed), sending from the Umbrel, an installed Umbrel, a screen reader, a real inbox.
+   - Known limit: quitting from the Mac's Dock, or logging out, doesn't wait for the pages, so up to the last two seconds of typing can be lost.
 5. **People, Settings, first run.** Settings opens today's `settings.html` in a tab, with Appearance added. Connecting Clau or a key gets its screens too.
 6. **The switch.** A release where Settings offers the new interface; the next one makes it the default. Not before phase 5. Today's page stays for Android and for phones on the Umbrel.
 
@@ -101,9 +112,10 @@ Mostly Thunderbird's, and Ona's `/` for search. `N`, `R` and `F` pressed alone a
 | Key | Does | Today in Ona |
 |---|---|---|
 | ↑ ↓ | Previous, next conversation | `k` `j` |
-| Enter | Open in a tab | |
+| Enter | Open in a tab; go on with a draft | |
 | N, Ctrl+N | New message | `c` |
 | R, Ctrl+R | Reply | `r` |
+| Shift+R, Ctrl+Shift+R | Reply all | `a` |
 | F, Ctrl+L | Forward | `f` |
 | A | Archive | `e` (`a` is Accept or Reply all) |
 | S | Star | `s` |
@@ -118,6 +130,15 @@ Mostly Thunderbird's, and Ona's `/` for search. `N`, `R` and `F` pressed alone a
 | Escape, Ctrl+W | Close the tab | |
 | Ctrl+Tab | Next tab | |
 
+In the write window:
+
+| Key | Does |
+|---|---|
+| Ctrl+Enter | Send |
+| Ctrl+S | Keep the draft now |
+| Ctrl+Shift+A | Attach |
+| Escape, Ctrl+W | Close, keeping the draft |
+
 In a browser on the Umbrel, Ctrl with N, R, L, W or Tab and F5 stay the browser's; the letters alone do the same.
 
 `A` changes meaning, so today's letters can't all be kept beside these.
@@ -126,7 +147,7 @@ In a browser on the Umbrel, Ctrl with N, R, L, W or Tab and F5 stay the browser'
 
 - **Two interfaces to keep up.** A new feature needs its screen drawn twice. The shared script keeps that to the drawing.
 - **A browser isn't an app.** On the Umbrel some keys belong to the browser, windows can be blocked, and the look is kept per browser.
-- **The write window** is a second window on the same engine. On Linux and Mac the app vouches for the main window's requests; the second must be let in the same way, and closing it must save the draft first.
+- **The write window** is a second window on the same engine. On Linux and Mac the app vouches for its requests as for the main window's, and it closes only once its page says the draft is kept.
 - **Three web views.** WebView2, WebKitGTK and the Mac's WebKit differ in dragging, scroll bars and fonts.
 
 ## Choices

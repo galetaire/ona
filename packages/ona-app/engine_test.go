@@ -446,7 +446,11 @@ func TestOwnPage(t *testing.T) {
 	if code, _ := get(e, "/inbox.html"); code != 404 {
 		t.Errorf("no page of its own, and /inbox.html is there: %d", code)
 	}
+	if code, _ := get(e, "/write"); code != 404 {
+		t.Errorf("no write window, and /write is there: %d", code)
+	}
 	c.DataDir, c.Page = t.TempDir(), []byte(`<html lang="en"><head></head>mine</html>`)
+	c.Write = []byte(`<html lang="en"><head></head>writing</html>`)
 	own, err := New(c)
 	if err != nil {
 		t.Fatal(err)
@@ -454,6 +458,9 @@ func TestOwnPage(t *testing.T) {
 	t.Cleanup(own.Close)
 	if _, body := get(own, "/"); body != `<html lang="en" data-app="desktop"><head><!--app--></head>mine</html>` {
 		t.Errorf("its own page: %s", body)
+	}
+	if _, body := get(own, "/write"); body != `<html lang="en" data-app="desktop"><head><!--app--></head>writing</html>` {
+		t.Errorf("its write window: %s", body)
 	}
 	_, was := get(e, "/")
 	if code, body := get(own, "/inbox.html"); code != 200 || body != was {

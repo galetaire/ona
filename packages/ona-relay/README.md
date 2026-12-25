@@ -510,7 +510,8 @@ Four packages:
     `shared_test.js` tests it in Node, run by `go test`.
   - `desktop.html`, `desktop.css`, `desktop.js`: the new inbox page for
     computers, still being made (`docs/ona-desktop-ui.md`). `web.Desktop`
-    joins them with `shared.js`. Shown on the Umbrel with `ONA_NEWUI=1`, and
+    joins them with `shared.js`; `web.Write` joins `write.js` instead, for
+    the window a message is written in (`/write`). Shown on the Umbrel with `ONA_NEWUI=1`, and
     in the desktop app with `-newui`.
 
 `third_party/khatru` is khatru v0.19.1 with one fix: broadcasting an event

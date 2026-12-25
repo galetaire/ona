@@ -49,7 +49,8 @@ type Admin struct {
 	inbox *ona.Inbox
 	// Where your secret key is kept, if you sign with one (key.go)
 	dataDir string
-	// The new inbox page (web.Desktop) at /, with today's at /inbox.html
+	// The new inbox page (web.Desktop) at /, its write window's at /write,
+	// and today's at /inbox.html
 	// (ONA_NEWUI, while it's being made: docs/ona-desktop-ui.md)
 	newUI bool
 }
@@ -135,6 +136,9 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/inbox.html" && r.Method == http.MethodGet && a.inbox != nil && a.newUI:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(web.Inbox)
+	case r.URL.Path == "/write" && r.Method == http.MethodGet && a.inbox != nil && a.newUI:
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(web.Write())
 	case (r.URL.Path == "/ona.svg" || r.URL.Path == "/favicon.ico") && r.Method == http.MethodGet:
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("Cache-Control", "max-age=3600")

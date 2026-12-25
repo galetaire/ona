@@ -43,6 +43,17 @@ func (d *desktop) tour(w *world, newUI bool) {
 			{"new-message", func() { d.goTo("open", id) }},
 			{"new-table", func() { d.window.ExecJS(`changeLook({list: 'table', layout: 'below'})`) }},
 			{"new-dark", func() { d.window.ExecJS(`localStorage.setItem('ona-theme', 'dark'); applyTheme()`) }},
+			// A window of its own to answer in, which keeps the draft as it closes
+			{"new-reply", func() {
+				if err := d.write(writing{What: "reply", ID: id}); err != nil {
+					log.Printf("tour: %v", err)
+				}
+			}},
+			{"new-draft", func() {
+				for _, w := range d.writers.windows() {
+					w.ExecJS(`(e => { e.focus(); document.execCommand('insertText', false, 'Half a reply'); setTimeout(() => window.onaClose(), 500); })(document.getElementById('w-text').rich)`)
+				}
+			}},
 			// Settings' editors open today's page in a frame
 			{"new-signature", func() { d.window.ExecJS(`location.assign('/setup#signature')`) }},
 		}
@@ -52,6 +63,10 @@ func (d *desktop) tour(w *world, newUI bool) {
 	for _, s := range steps {
 		application.InvokeSync(s.do)
 		time.Sleep(3 * time.Second)
+		if s.name == "new-draft" && (len(w.me.Status().Drafts) != 1 || len(d.writers.windows()) != 0) {
+			log.Printf("tour: %s: %d drafts kept, %d windows still open", s.name, len(w.me.Status().Drafts), len(d.writers.windows()))
+			continue
+		}
 		fmt.Printf("tour: %s\n", s.name)
 		time.Sleep(3 * time.Second)
 	}

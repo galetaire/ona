@@ -71,8 +71,12 @@ const DEVICE = DESKTOP ? 'computer' : 'phone';
 // Where the device keeps the key your secret key is sealed with
 const KEPT = DESKTOP ? (window.OnaSystem?.kept || 'a key Windows keeps for your account') : "a key Android's keystore holds";
 
-async function api(method, path, body) {
-  const res = await fetch(path, {method, cache: 'no-store', headers: {'X-Ona': '1', ...(body ? {'Content-Type': 'application/json'} : {})}, body: body ? JSON.stringify(body) : undefined});
+// outlive: the request goes on if the page closes meanwhile. Browsers do so
+// for up to 64 KB; the apps' own addresses can't, and don't need it.
+async function api(method, path, body, outlive = false) {
+  const json = body ? JSON.stringify(body) : undefined;
+  const res = await fetch(path, {method, cache: 'no-store', headers: {'X-Ona': '1', ...(body ? {'Content-Type': 'application/json'} : {})}, body: json,
+    ...(outlive && !APPS && json.length < 20000 ? {keepalive: true} : {})});
   let data = {};
   try { data = await res.json(); } catch (e) {}
   if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
@@ -344,7 +348,17 @@ function wireAttach(button, input, target, att) {
   input.onchange = () => { att.add([...input.files]); input.value = ''; };
   target.ondragover = e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); target.classList.add('dropping'); } };
   target.ondragleave = () => target.classList.remove('dropping');
-  target.ondrop = e => { e.preventDefault(); target.classList.remove('dropping'); att.add([...e.dataTransfer.files]); };
+  target.ondrop = e => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); target.classList.remove('dropping'); att.add([...e.dataTransfer.files]); };
+}
+
+// A new message that forwards m, one of list: its subject and its text
+function forwardOf(m, list) {
+  const nm = p => p === S.pubkey ? 'me' : nameOf(p);
+  const to = m.to.filter(p => p !== m.from && !(m.cc || []).includes(p)).map(nm).join(', ') || 'me';
+  const cc = (m.cc || []).map(nm).join(', ');
+  const subject = bareSubject(m.subject) || threads().find(t => t.messages.includes(m))?.subject || '';
+  return {subject: subject ? `Fwd: ${subject}` : '', files: filesOf(m, list),
+    text: `\n\n---------- Forwarded message ----------\nFrom: ${m.from === S.pubkey ? (S.address || 'me') : targetOf(m.from)}\nDate: ${when(m.createdAt, true)}\nSubject: ${subject || '(no subject)'}\nTo: ${to}${cc ? `\nCc: ${cc}` : ''}\n\n${m.content}`};
 }
 
 // ---------- people ----------
@@ -431,18 +445,21 @@ function keepDraft(d) { S.drafts = [d, ...(S.drafts || []).filter(x => x.id !== 
 function forgetDraft(id) { S.drafts = (S.drafts || []).filter(x => x.id !== id); render(); }
 function draftSaver(id, show) {
   let timer = null, pending = null, running = null, discarded = false;
+  let lost = null; // what the last save couldn't keep: flush tries it again
   const s = {
     get id() { return id; },
+    // Something written isn't kept yet
+    get unsaved() { return !!(pending || running || lost); },
     // d: what's written now; saved shortly, or deleted if it's all empty
     changed(d) { if (discarded) return; pending = d; clearTimeout(timer); timer = setTimeout(s.flush, 2000); },
-    flush() { clearTimeout(timer); if (pending && !running) running = run(); return running || Promise.resolve(); },
+    flush() { clearTimeout(timer); pending ||= lost; if (pending && !running) running = run(); return running || Promise.resolve(); },
     // Stops saving (before sending or discarding); resolves with the id
-    async hold() { clearTimeout(timer); pending = null; while (running) await running; return id; },
+    async hold() { clearTimeout(timer); pending = null; while (running) await running; lost = null; return id; },
     // Off the list at once; a save still on its way is deleted when it lands
     async discard() {
       discarded = true;
       clearTimeout(timer);
-      pending = null;
+      pending = lost = null;
       if (id) forgetDraft(id);
       // A new draft has no id until its first save answers
       if (!id && running) await s.hold();
@@ -457,20 +474,20 @@ function draftSaver(id, show) {
   async function run() {
     while (pending) {
       const d = pending;
-      pending = null;
+      pending = lost = null;
       try {
         if (!d.to.trim() && !d.cc?.trim() && !d.bcc?.trim() && !d.subject.trim() && !withoutSig(d.text).trim() && !d.files?.length) {
           if (id) { const gone = id; id = ''; await api('POST', 'api/inbox/drafts/delete', {draft: gone}); forgetDraft(gone); }
           show('', s);
         } else {
           show('Saving…', s);
-          const saved = await api('POST', 'api/inbox/drafts', {...d, draft: id});
+          const saved = await api('POST', 'api/inbox/drafts', {...d, draft: id}, true);
           if (discarded) { if (!id) id = saved.id; break; }
           id = saved.id;
           keepDraft(saved);
           show('Draft saved', s);
         }
-      } catch (e) { if (!discarded) show(`Couldn't save the draft: ${e.message}`, s); }
+      } catch (e) { if (!discarded) { lost = d; show(`Couldn't save the draft: ${e.message}`, s); } }
     }
     running = null;
   }

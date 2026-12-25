@@ -20,7 +20,7 @@
   [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; }
   body { background: var(--sheet); color: var(--ink); overflow: hidden; }
-  button, input { font: inherit; color: inherit; }
+  button, input, select { font: inherit; color: inherit; }
   button { cursor: pointer; }
   a { color: var(--link); }
   :focus-visible { outline: 2px solid var(--sky); outline-offset: -2px; }
@@ -94,6 +94,7 @@
   .branch .fold:hover { background: var(--select); }
   .branch .fold svg { width: 14px; height: 14px; transform: rotate(-90deg); } .branch .fold[aria-expanded="true"] svg { transform: none; }
   .space-between { height: 10px; }
+  .folders .head { padding: 0 2px 10px; } .folders .head .main-btn { width: 100%; }
 
   .split { flex: none; background: var(--line); position: relative; z-index: 2; touch-action: none; }
   .split::after { content: ""; position: absolute; inset: 0 -4px; }
@@ -182,6 +183,7 @@
   .conv { padding: 18px 26px 36px; max-width: 900px; }
   .conv > h2 { font-size: 20px; line-height: 1.3; margin: 0 0 14px; overflow-wrap: anywhere; }
   .note { background: var(--warn); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; } .note p { margin: 0; } .note p + p { margin-top: 6px; }
+  .note.kept { background: var(--pane); margin: 16px 0 0; }
   .doing { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .more { display: block; width: 100%; margin: 0 0 10px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--pane); color: var(--muted); text-align: left; }
   .more:hover { background: var(--chip); color: var(--ink); }
@@ -296,6 +298,59 @@
 
   .signin { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; }
   .signin img { width: 88px; height: 88px; } .signin h1 { margin: 6px 0 0; font-size: 22px; } .signin p { margin: 0 0 8px; max-width: 46ch; color: var(--muted); }
+
+  /* ---------- the write window (write.js) ---------- */
+  .write { display: flex; flex-direction: column; height: 100vh; height: 100dvh; margin: 0; background: var(--sheet); overflow-y: auto; }
+  .write > * { flex: none; }
+  .wbar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 6px; padding: 7px 10px; background: var(--pane); border-bottom: 1px solid var(--line); min-width: 0; }
+  .wbar .saved { margin-left: auto; padding-left: 8px; color: var(--muted); font-size: 12.5px; }
+  .field { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); min-height: 36px; }
+  .field .lbl { flex: none; width: 58px; color: var(--muted); }
+  .field input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 7px 0; }
+  .field:focus-within { box-shadow: inset 2px 0 0 var(--sky); }
+  .field input::placeholder { color: var(--muted); opacity: .75; }
+  /* People you know, as you type (shared.js's suggester) */
+  .suggest { position: absolute; z-index: 5; left: 66px; right: 10px; top: calc(100% + 2px); max-height: 270px; overflow-y: auto; background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 10px 30px rgba(10, 19, 35, .22); }
+  .suggest button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; border-radius: 6px; padding: 5px 8px; text-align: left; }
+  .suggest button.on, .suggest button:hover { background: var(--select); }
+  .suggest .av { width: 28px; height: 28px; font-size: 13px; }
+  .suggest .who { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; } .suggest .sub { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+  /* The formatting bar, and the message as it will read */
+  .fmt { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; padding: 4px 10px; border-bottom: 1px solid var(--line); }
+  .fmt .icon-btn { display: grid; place-items: center; min-width: 30px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--muted); padding: 0 6px; }
+  .fmt .icon-btn:hover, .fmt .icon-btn.on { background: var(--chip); color: var(--ink); }
+  .fmt .g { display: block; width: 18px; font: 15px/18px Georgia, "Times New Roman", serif; text-align: center; } .fmt .g sup { font-size: 9px; line-height: 0; }
+  .fmt .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+  .fmt-sel { border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 13px; padding: 5px 4px; max-width: 10em; field-sizing: content; }
+  .fmt-sel option { background: var(--sheet); color: var(--ink); }
+  .fmt-sel:hover { background: var(--chip); }
+  .rich { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+  .rich[data-placeholder]:empty::before { content: attr(data-placeholder); color: var(--muted); }
+  .rich td, .rich th { min-width: 4em; }
+  textarea.src { border: 0; outline: none; resize: none; background: none; color: inherit; font: 13.5px/1.6 ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; }
+  .write .rich, .write textarea.src { flex: 1 1 0; min-height: 90px; overflow-y: auto; padding: 14px 16px; }
+  .wfiles { display: flex; flex-wrap: wrap; gap: 6px; max-height: 30vh; overflow-y: auto; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--pane); } .wfiles:empty { display: none; }
+  .wfiles .chip { display: inline-flex; align-items: center; gap: 7px; max-width: 280px; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); padding: 3px 4px 3px 9px; font-size: 13px; }
+  .wfiles .chip svg.i { width: 14px; height: 14px; } .wfiles .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wfiles .sz { color: var(--muted); white-space: nowrap; }
+  .wfiles .failed { border-color: var(--bad); } .wfiles .failed .sz { color: var(--bad); }
+  .wfiles .icon-btn { display: grid; border: 0; border-radius: 5px; background: none; color: var(--muted); padding: 3px; } .wfiles .icon-btn:hover { background: var(--chip); color: var(--ink); }
+  .wout { max-height: 34vh; overflow-y: auto; padding: 9px 16px; border-top: 1px solid var(--line); background: var(--warn); font-size: 13.5px; } .wout:empty { display: none; }
+  .wout p { margin: 0 0 4px; } .wout p:last-child { margin: 8px 0 0; } .deliveries { margin: 4px 0 0; padding-left: 18px; }
+  .write.dropping { outline: 2px dashed var(--orange); outline-offset: -5px; }
+  /* The signature's own editor (shared.js's openSignature), and a link's */
+  .sheet:has(.fmt) { width: min(560px, calc(100vw - 32px)); } .sheet-back:has(.fmt) { grid-template-columns: minmax(0, 560px); }
+  .sheet p { margin: 0 0 10px; color: var(--muted); }
+  .sheet .fmt { border: 1px solid var(--line); border-radius: 7px 7px 0 0; border-bottom: 0; padding: 4px 6px; }
+  .sheet .rich, .sheet textarea.src { display: block; width: 100%; min-height: 110px; max-height: 40vh; overflow-y: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 0 0 7px 7px; }
+  .link-pop { width: 340px; } .link-pop .row { position: static; height: auto; border: 0; background: none; display: flex; justify-content: flex-end; gap: 8px; margin: 0 2px; }
+  .link-pop .plain, .link-pop .act { font-size: 14px; line-height: 1.4; padding: 5px 12px; } .link-pop .plain { border: 1px solid var(--line); } .link-pop .act, .link-pop .act:hover { background: var(--orange); }
+  @media (max-width: 480px) { .wbar .lab { display: none; } .field { padding-left: 12px; } .field .lbl { width: 50px; } }
+
+  /* ...and inside the page, where the browser won't open a window */
+  .cwin { position: fixed; z-index: 40; right: 32px; bottom: 40px; width: min(760px, calc(100vw - 32px)); height: min(600px, calc(100vh - 72px)); display: flex; flex-direction: column; background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: 0 18px 50px rgba(10, 19, 35, .34); }
+  .cwin .bar { display: flex; align-items: center; gap: 8px; background: var(--frame); color: var(--frame-ink); padding: 5px 6px 5px 14px; cursor: move; user-select: none; -webkit-user-select: none; touch-action: none; }
+  .cwin .bar b { margin-right: auto; font-weight: 650; } .cwin .bar .tool { color: var(--frame-ink); } .cwin .bar .tool:hover { background: var(--frame-hover); }
+  .cwin iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
 
   /* ---------- narrow windows ---------- */
   @media (max-width: 860px) {

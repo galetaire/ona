@@ -1,13 +1,14 @@
 // The new inbox page for computers (docs/ona-desktop-ui.md), in the desktop
 // app and in a browser on the Umbrel: the folders, the list and the message
-// on screen together. It reads and organises mail; writing is still in
-// today's page, at inbox.html. What's shared with that page is above, from
-// shared.js. V and render() are among what shared.js asks for.
+// on screen together. Writing is in windows of its own (write.js). What's
+// shared with today's page, at inbox.html, is above, from shared.js. V and
+// render() are among what shared.js asks for.
 
 Object.assign(ICONS, {
   more: '<circle cx="5" cy="12" r=".9"/><circle cx="12" cy="12" r=".9"/><circle cx="19" cy="12" r=".9"/>',
   view: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  replyall: '<path d="M7 14 2 9l5-5"/><path d="m12 14-5-5 5-5"/><path d="M7 9h8a6 6 0 0 1 6 6v4"/>',
   filter: '<path d="M4 5h16l-6.2 7.2V19l-3.6-2v-4.8z"/>',
   moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
 });
@@ -102,7 +103,7 @@ function build() {
     <nav class="spaces" id="spaces" aria-label="Spaces"></nav>
     <header class="top"><div class="left"><button class="tool" id="fold-folders">${icon('menu')}</button><span class="me cut" id="me"></span></div>
       <label class="find">${icon('search')}<input id="q" type="search" placeholder="Search all mail" aria-label="Search all mail" title="Search all mail (/)" autocomplete="off" spellcheck="false"></label>
-      <div class="right"><button class="tool" id="refresh" title="Check for new mail${DESKTOP ? ' (F5)' : ''}" aria-label="Check for new mail">${icon('refresh')}</button><button class="tool" id="app-menu" title="Ona’s menu" aria-label="Ona’s menu" aria-haspopup="menu">${icon('more')}</button></div></header>
+      <div class="right"><button class="tool" id="write" data-write title="New message (N)" aria-label="New message">${icon('write')}</button><button class="tool" id="refresh" title="Check for new mail${DESKTOP ? ' (F5)' : ''}" aria-label="Check for new mail">${icon('refresh')}</button><button class="tool" id="app-menu" title="Ona’s menu" aria-label="Ona’s menu" aria-haspopup="menu">${icon('more')}</button></div></header>
     <div class="tabs" id="tabs" role="tablist" aria-label="Tabs" hidden></div>
     <main class="body">
       <nav class="folders" id="folders" aria-label="Folders"></nav>
@@ -218,6 +219,7 @@ function frame() {
   root.style.setProperty('--top', look.listHeight ? `${look.listHeight}px` : '46%');
   root.style.setProperty('--row', `${rowHeight()}px`);
   $('folders').hidden = $('fsplit').hidden = !folders;
+  $('write').hidden = folders;
   const b = $('fold-folders'), what = `${folders ? 'Hide' : 'Show'} the folders`;
   b.title = what; b.setAttribute('aria-label', what); b.setAttribute('aria-expanded', folders);
   $('panes').dataset.layout = l;
@@ -276,7 +278,7 @@ function drawFolders() {
     return `<button class="f${sub ? ' sub' : ''}${on ? ' on' : ''}${n && f !== 'drafts' ? ' has' : ''}" data-k="${esc(f)}" data-folder="${esc(f)}" title="${esc(folderTitle(f))}"${on ? ' aria-current="page"' : ''}>${icon(i)}<span class="cut">${esc(folderTitle(f))}</span>${n ? `<span class="n${f === 'drafts' ? ' quiet' : ''}" aria-label="${what}">${n}</span>` : ''}</button>`;
   };
   const boxes = boxIds(), open = !look.hideBoxes;
-  put($('folders'), PLACES.map(p => {
+  put($('folders'), `<div class="head"><button class="main-btn" data-write data-k="write" title="New message (N)">${icon('write')}New message</button></div>` + PLACES.map(p => {
     if (!p) return '<div class="space-between"></div>';
     if (p[0] !== 'archive' || !boxes.length) return row(...p);
     return `<div class="branch">${row(...p)}<button class="fold" data-k="fold" aria-expanded="${open}" title="${open ? 'Hide' : 'Show'} the folders in Archive" aria-label="${open ? 'Hide' : 'Show'} the folders in Archive">${icon('down')}</button></div>${open ? boxes.map(id => row(`box:${id}`, 'folder', true)).join('') : ''}`;
@@ -414,11 +416,11 @@ function stepTo(key, how) {
   const to = key === 'Home' || (at < 0 && key !== 'End') ? 0 : key === 'End' ? last : at + {ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page}[key];
   choose(rows[Math.max(0, Math.min(last, to))].key, how);
 }
-// Enter and a double click: in a tab. A draft isn't one: into the message.
+// Enter and a double click: in a tab, or on with a draft
 function openChosen() {
   const r = current();
   if (r?.t) return openTab(r);
-  if (r) { if (look.hideMessage) changeLook({hideMessage: false}); $('readp').focus(); }
+  if (r) act('edit');
 }
 
 function clearFilter() { V.only.clear(); V.words = ''; if (built) $('words').value = ''; }
@@ -483,7 +485,7 @@ const tool = (a, words) => `<button class="tool${a.lit ? ' lit' : ''}" data-act=
 function drawBar() {
   const rs = picked(), acts = actions(rs), some = ids => ids.map(id => acts.find(a => a.id === id)).filter(Boolean);
   $('mbar').hidden = !acts.length;
-  put($('mbar'), !acts.length ? '' : some(['reply', 'forward', 'recheck', 'restore', 'archive', 'inbox', 'delete', 'move', 'drop']).map(a => tool(a, true)).join('') + '<span class="far"></span>'
+  put($('mbar'), !acts.length ? '' : some(['edit', 'reply', 'all', 'forward', 'recheck', 'restore', 'archive', 'inbox', 'delete', 'move', 'drop']).map(a => tool(a, true)).join('') + '<span class="far"></span>'
     + some(['read', 'unread', 'star']).map(a => tool(a)).join('') + (several() || V.tab || !rs[0].t ? '' : tool({id: 'tab', label: 'Open in a tab', key: 'Enter', icon: 'plus'}))
     + (rs[0].t ? tool({id: 'more', label: 'More', icon: 'more', pop: true}) : ''));
 }
@@ -496,11 +498,13 @@ function conversationHtml({t, list, folder}, v) {
   const labels = {recheck: 'Check again', accept: 'Accept', delete: 'Delete', block: 'Block', unblock: 'Unblock'};
   const acts = actions([{key: t.key, t, list, folder}]).map(a => a.id);
   const doing = (...ids) => `<div class="doing">${ids.filter(id => acts.includes(id)).map((id, i) => `<button class="${i || id === 'unblock' ? 'btn' : 'main-btn'}" data-act="${id}" data-k="note-${id}">${labels[id]}</button>`).join('')}</div>`;
+  const kept = acts.includes('reply') && draftOf(t), start = kept && plain(withoutSig(kept.text)).replace(/\s+/g, ' ').trim().slice(0, 200);
   const note = waiting.length ? `<p>Ona couldn’t confirm who sent this, so it waits here and can’t be answered.</p>${waiting.map(k => `<p>${names([k])}: ${esc(S.unverified[k] || 'Checking their name…')}</p>`).join('')}${doing('recheck', 'delete', 'block')}`
     : asking.length ? `<p>${names(asking)} ${asking.length > 1 ? 'aren’t people' : 'isn’t someone'} you’ve written to. Accept to get their mail in your Inbox from now on, or delete this. Replying accepts them too.</p>${doing('accept', 'delete', 'block')}`
     : blocked.length ? `<p>You blocked ${names(blocked)}: their mail goes to Trash, which deletes it after 30 days.</p>${doing('unblock')}` : '';
   return `<article class="conv">${note ? `<div class="note">${note}</div>` : ''}<h2>${esc(t.subject || '(no subject)')}</h2>
-    ${from ? `<button class="more" data-more data-k="more">Show ${from} earlier message${from === 1 ? '' : 's'}</button>` : ''}${mails.slice(from).map(m => mailHtml(t, m, list, mails.length === 1, auto, canReact)).join('')}</article>`;
+    ${from ? `<button class="more" data-more data-k="more">Show ${from} earlier message${from === 1 ? '' : 's'}</button>` : ''}${mails.slice(from).map(m => mailHtml(t, m, list, mails.length === 1, auto, canReact)).join('')}
+    ${kept ? `<div class="note kept"><p><b>Your draft</b>, saved ${esc(when(kept.updatedAt, true))}</p>${start ? `<p class="cut">${esc(start)}</p>` : ''}<div class="doing"><button class="main-btn" data-act="reply" data-k="note-draft">Keep writing</button></div></div>` : ''}</article>`;
 }
 function mailHtml(t, m, list, alone, auto, canReact) {
   const mine = m.from === S.pubkey, own = bareSubject(m.subject), files = filesOf(m, list);
@@ -514,10 +518,52 @@ function mailHtml(t, m, list, alone, auto, canReact) {
 }
 function draftHtml(d) {
   const to = [d.to.trim() && `to ${d.to}`, d.cc?.trim() && `cc ${d.cc}`, d.bcc?.trim() && `bcc ${d.bcc}`].filter(Boolean).join(' · ') || 'No recipient yet';
-  return `<article class="conv"><div class="note"><p>This window can’t write yet. Finish this draft in <a href="inbox.html">today’s Ona</a>, in Drafts.</p></div><h2>${esc(d.subject || '(no subject)')}</h2>
+  return `<article class="conv"><h2>${esc(d.subject || '(no subject)')}</h2>
     <div class="mail alone"><div class="mhead">${avatar(S.pubkey)}<span class="name"><b>Draft</b></span><span class="date">Saved ${esc(when(d.updatedAt, true))}</span><span class="sm to">${esc(to)}</span></div>
     <div class="inside"><div class="md${lookClass(d.font, d.fontSize)}">${md(d.text)}</div>${d.files?.length ? `<div class="attached">${d.files.map(f => `<span class="file">${icon('file')}<span class="meta"><span class="nm">${esc(f.name)}</span><span class="sz">${f.size ? size(f.size) : ''}</span></span></span>`).join('')}</div>` : ''}</div></div></article>`;
 }
+
+// ---------- writing ----------
+// In a window of its own (write.js): 'new', or 'topic', 'reply', 'all' or
+// 'forward' with a message, or 'draft' with a draft. The desktop app opens
+// it, or brings forward the one it's open in; in a browser its name does.
+function write(what = 'new', id = '') {
+  if (!S?.connected) return;
+  if (DESKTOP) return window.OnaDesktop.write(what, id).catch(e => toast(e.message));
+  const address = `write#${what}${id && `=${id}`}`, name = `ona-${what === 'all' ? 'reply' : what}-${id || Date.now()}`;
+  if (cwin()?.name === name) return cwin().focus();
+  const w = 780, h = 680, at = (from, size, mine) => Math.max(0, Math.round(from + (size - mine) / 2));
+  const win = window.open('', name, `popup,width=${w},height=${h},left=${at(screenX, outerWidth, w)},top=${at(screenY, outerHeight, h)}`);
+  if (!win || win.closed) return writeInside(name, address);
+  // Nothing in it yet: it's a new window, not the one that was open
+  if (win.location.href === 'about:blank') win.location.replace(new URL(address, location.href));
+  win.focus();
+}
+// The browser wouldn't open a window: a frame over the page, which you can
+// move by its bar. One at a time; the last one's draft is saved first
+const cwin = () => $('cwin')?.querySelector('iframe').contentWindow;
+async function writeInside(name, address) {
+  await cwin()?.onaClose?.();
+  if (cwin()) return;
+  document.body.insertAdjacentHTML('beforeend', `<section class="cwin" id="cwin" role="dialog" aria-labelledby="cwin-title"><div class="bar"><b class="cut" id="cwin-title">New message</b><button class="tool" title="Save the draft and close (Esc)" aria-label="Save the draft and close">${icon('close')}</button></div><iframe name="${esc(name)}" src="${esc(address)}" title="Write"></iframe></section>`);
+  const el = $('cwin'), bar = el.querySelector('.bar');
+  bar.querySelector('button').onclick = () => cwin().onaClose ? cwin().onaClose() : window.onaWriteShut();
+  bar.onpointerdown = e => {
+    if (e.button || e.target.closest('button')) return;
+    const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    bar.setPointerCapture(e.pointerId);
+    bar.onpointermove = ev => Object.assign(el.style, {left: `${Math.max(8 - r.width / 2, Math.min(innerWidth - r.width / 2, ev.clientX - dx))}px`, top: `${Math.max(0, Math.min(innerHeight - 40, ev.clientY - dy))}px`, right: 'auto', bottom: 'auto'});
+    bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = null; };
+  };
+}
+window.onaWriteTitle = t => { if ($('cwin-title')) $('cwin-title').textContent = t; };
+window.onaWriteShut = () => { $('cwin')?.remove(); $('rows')?.focus(); };
+// What a write window did, from the window itself or passed on by the app
+window.onaWrote = m => {
+  if (m.did === 'sent') toast(m.to ? `Sent to ${m.to}.` : 'Sent.');
+  poll(m.did === 'left' ? 1500 : 200);
+};
+if (!DESKTOP) new BroadcastChannel('ona').onmessage = e => window.onaWrote(e.data);
 
 // ---------- what can be done ----------
 // The actions for rows (all in one place): {id, label, icon, run, key}, for
@@ -525,7 +571,7 @@ function draftHtml(d) {
 function actions(rs) {
   if (!rs.length) return [];
   const acts = [], n = rs.length, one = n === 1, {folder} = rs[0], add = (id, label, i, run, key, more) => acts.push({id, label, icon: i, run, key, ...more});
-  if (rs[0].draft) return [{id: 'drop', label: 'Delete draft', icon: 'trash', key: 'Delete', run: () => deleteDraft(rs[0].draft)}];
+  if (rs[0].draft) return [{id: 'edit', label: 'Keep writing', icon: 'write', key: 'Enter', run: () => write('draft', rs[0].draft.id)}, {id: 'drop', label: 'Delete draft', icon: 'trash', key: 'Delete', run: () => deleteDraft(rs[0].draft)}];
   const all = rs.flatMap(r => r.list), them = one ? strangers(rs[0].t).filter(k => !S.blocked?.[k]) : [], blocked = one ? strangers(rs[0].t).filter(k => S.blocked?.[k]) : [];
   const to = (list, f, did, name = '') => () => move(list, f, list.length === 1 ? `${did}${name}.` : `${did} ${list.length.toLocaleString()}${name}.`);
   const block_ = keys => { if (keys.length) add('block', `Block ${keys.map(nameOf).join(', ')}`, 'block', () => block(keys)); };
@@ -542,9 +588,13 @@ function actions(rs) {
     return acts;
   }
   if (one) {
-    const last = mailsOf(all).at(-1) || all.at(-1), go = () => location.assign(`inbox.html#open=${last.id}`);
-    add('reply', 'Reply in today’s Ona', 'reply', go, 'R', {short: 'Reply'});
-    add('forward', 'Forward in today’s Ona', 'forward', go, 'F', {short: 'Forward'});
+    const last = mailsOf(all).at(-1) || all.at(-1);
+    // A reply you started goes on, in the window it's open in if there's one
+    const kept = draftOf(rs[0].t), everyone = replyPeople(rs[0].t, true), go = what => () => kept && what !== 'forward' ? write('draft', kept.id) : write(what, last.id);
+    add('reply', 'Reply', 'reply', go('reply'), 'R');
+    if (everyone.to.length + everyone.cc.length > 1) add('all', 'Reply all', 'replyall', go('all'), 'Shift+R');
+    add('forward', 'Forward', 'forward', go('forward'), 'F');
+    add('topic', 'Write about something else', 'write', () => write('topic', last.id));
   }
   const asking = rs.filter(r => shown(r.t, 'requests')), inbox = rs.filter(r => shown(r.t, 'inbox')), kept = rs.filter(r => !inbox.includes(r) && archives().some(f => shown(r.t, f)));
   if (asking.length) add('accept', 'Accept', 'accept', () => accept({messages: asking.flatMap(r => r.t.messages)}));
@@ -646,7 +696,7 @@ addEventListener('blur', () => shutMenu());
 // Conversations' own menu: right-click, or More over the message
 function rowMenu(rs) {
   const acts = actions(rs), some = (...ids) => ids.map(id => acts.find(a => a.id === id)).filter(Boolean);
-  const parts = [[...(rs.length === 1 && rs[0].t && rs[0].key !== V.tab ? [{label: 'Open in a tab', icon: 'plus', key: 'Enter', run: () => openTab(rs[0])}] : []), ...some('reply', 'forward')],
+  const parts = [[...(rs.length === 1 && rs[0].t && rs[0].key !== V.tab ? [{label: 'Open in a tab', icon: 'plus', key: 'Enter', run: () => openTab(rs[0])}] : []), ...some('edit', 'reply', 'all', 'forward', 'topic')],
     some('accept', 'recheck'), some('read', 'unread', 'star', 'pin'), some('archive', 'inbox', 'restore', 'move', 'delete', 'drop'), some('block', 'unblock')].filter(p => p.length);
   return parts.flatMap((p, i) => i ? [null, ...p] : p);
 }
@@ -720,8 +770,7 @@ function viewMenu() {
     choice(look.sort === 'at' ? 'Newest first' : 'A to Z', {reverse: false}), choice(look.sort === 'at' ? 'Oldest first' : 'Z to A', {reverse: true})]);
 }
 function appMenu() {
-  menu($('app-menu'), [{label: 'Check for new mail', icon: 'refresh', key: DESKTOP ? 'F5' : '', run: refresh}, {label: 'Settings', icon: 'gear', run: () => location.assign('setup')}, null,
-    {label: 'Write in today’s Ona', icon: 'write', key: 'N', run: () => location.assign('inbox.html#write')}]);
+  menu($('app-menu'), [{label: 'New message', icon: 'write', key: 'N', run: () => write()}, {label: 'Check for new mail', icon: 'refresh', key: DESKTOP ? 'F5' : '', run: refresh}, {label: 'Settings', icon: 'gear', run: () => location.assign('setup')}]);
 }
 
 // ---------- the panes' sizes ----------
@@ -750,6 +799,7 @@ document.addEventListener('click', e => {
   if (!built) return;
   const at = sel => e.target.closest(sel);
   let b;
+  if (at('[data-write]')) return write();
   if (b = at('[data-folder]')) return goFolder(b.dataset.folder);
   if (at('[data-k="fold"]')) return changeLook({hideBoxes: !look.hideBoxes});
   if (at('[data-k="theme"]')) { localStorage.setItem('ona-theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); return applyTheme(); }
@@ -785,14 +835,18 @@ document.addEventListener('keydown', e => {
   if (menuFrom || el.closest?.('#emoji-pop')) return;
   const typing = el.matches?.('input, textarea'), list = !V.tab && (el === document.body || el === $('rows'));
   const does = ids => { const rs = picked(), a = actions(rs).find(a => ids.includes(a.id)); if (a) run(() => { if (!e.repeat) a.run(); }); };
+  // With only one person to answer, a reply
+  const replyAll = () => does([actions(picked()).some(a => a.id === 'all') ? 'all' : 'reply']);
   if (ctrl) {
     if (key === 'Tab' && V.tabs.length) return run(() => { const all = [null, ...V.tabs.map(x => x.key)]; showTab(all.at((all.indexOf(V.tab) + (e.shiftKey ? -1 : 1)) % all.length)); });
     if (typing) return;
     if (key === 'a' && list && V.folder !== 'drafts') return run(() => { V.sel = new Set(rows.map(r => r.key)); V.thread ||= rows[0]?.key || null; render(); });
     if (key === 'z' && !$('toast').hidden && $('undo')) return run(() => $('undo').click());
-    if (!DESKTOP || e.shiftKey) return;
+    if (!DESKTOP) return;
+    if (key === 'r' && e.shiftKey) return run(replyAll);
+    if (e.shiftKey) return;
     if (key === 'w') return run(() => { if (V.tab) shutTab(V.tab); });
-    if (key === 'n') return run(() => window.onaGo('write'));
+    if (key === 'n') return run(() => { if (!e.repeat) write(); });
     if (key === 'r') return run(() => does(['reply']));
     if (key === 'l') return run(() => does(['forward']));
     return;
@@ -815,7 +869,8 @@ document.addEventListener('keydown', e => {
   });
   if (el.dataset?.tab !== undefined && /^Arrow(Left|Right)$/.test(key)) return run(() => { const all = [...$('tabs').querySelectorAll('[data-tab]')]; all.at((all.indexOf(el) + (key === 'ArrowRight' ? 1 : -1)) % all.length).focus(); });
   if (key === '/') return run(() => { if (V.tab) showTab(null); $('q').focus(); $('q').select(); });
-  if (key === 'n') return run(() => window.onaGo('write'));
+  if (key === 'n') return run(() => { if (!e.repeat) write(); });
+  if (key === 'r' && e.shiftKey) return run(replyAll);
   if (key === 'Escape' && V.peek) return run(() => { V.peek = false; frame(); });
   if (list) {
     if (arrow) return run(() => stepTo(key, {held: e.repeat, range: e.shiftKey && V.folder !== 'drafts'}));
@@ -831,9 +886,9 @@ document.addEventListener('keydown', e => {
 // ---------- the app ----------
 // A notification's click and the tray's Write (desktop.go's goTo), or the
 // address when another page was showing (/#open=…, /#write)
-let going = null;
+let going = null, writeSoon = false;
 window.onaGo = (what, id) => {
-  if (what === 'write') return location.assign('inbox.html#write');
+  if (what === 'write') return S ? write() : void (writeSoon = true);
   going = {id, tries: 3};
   if (S) { render(); if (going) poll(); }
 };
@@ -881,6 +936,7 @@ function poll(after = 0) {
     // Before the next look is planned: opening something may ask for one sooner
     poll(going || (S && (S.connecting || S.refreshing)) ? 2000 : 10000);
     render();
+    if (writeSoon && S) { writeSoon = false; write(); }
   }, after);
 }
 loadLook().then(() => { firstHash(); poll(); });
