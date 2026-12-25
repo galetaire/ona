@@ -5,4 +5,4 @@ package main
 // (build/release.sh and build/linux/release.sh read it from here). Each
 // system's release has its own tag (windows-v, linux-v). Its own
 // numbering, like the Android app's.
-var version = "0.1.18"
+var version = "0.1.19"
