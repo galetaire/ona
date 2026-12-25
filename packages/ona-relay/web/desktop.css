@@ -198,6 +198,9 @@
   .mhead .name { overflow-wrap: anywhere; } .mhead .name b { font-weight: 650; }
   .mhead .alias { color: var(--muted); margin-left: 6px; }
   .mhead .date { color: var(--muted); font-size: 13px; white-space: nowrap; align-self: start; }
+  /* Reacting, beside the date: no taller than its line */
+  .mhead .at { display: flex; align-items: center; gap: 8px; align-self: start; } .mail:not([open]):not(.alone) .icon-btn { display: none; }
+  .mhead .icon-btn { display: grid; border: 0; background: none; border-radius: 50%; padding: 4px; margin: -4px 0; color: var(--muted); } .mhead .icon-btn:hover { background: var(--chip); color: var(--ink); }
   .mhead .sm { grid-column: 2 / 4; color: var(--muted); font-size: 13px; }
   .mail:not([open]):not(.alone) .to, .mail[open] .start, .mail.alone .start { display: none; }
   .mail:not([open]):not(.alone) .av { width: 28px; height: 28px; font-size: 12.5px; justify-self: center; }
@@ -218,7 +221,6 @@
   .reactions .chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--pane); border-radius: 12px; padding: 2px 9px; font-size: 15px; line-height: 1.4; }
   .reactions .chip .n { font-size: 12.5px; font-weight: 650; color: var(--muted); }
   .reactions button.chip:hover { border-color: var(--orange); }
-  .reactions .icon-btn { display: grid; border: 0; background: none; border-radius: 50%; padding: 4px; color: var(--muted); } .reactions .icon-btn:hover { background: var(--chip); color: var(--ink); }
   .reactions .chip.on { border-color: var(--orange); }
   .reactions .code { font-size: 13px; color: var(--muted); }
   img.emo { display: inline-block; height: 1.4em; width: auto; max-width: 4em; vertical-align: -0.35em; object-fit: contain; }

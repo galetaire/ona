@@ -3309,7 +3309,9 @@ function withEmoji(html, emoji) {
 // Choosing yours again takes it back. "+" is a like; a custom emoji shows
 // its picture once Ona has it, and its :name: until then.
 const reactionFace = e => e === '+' ? '👍' : e === '-' ? '👎' : e;
-function reactionsOf(m, canReact) {
+const reactButton = m => `<button type="button" class="icon-btn" data-react="${esc(m.id)}" aria-label="React" title="React">${icon('react')}</button>`;
+// The button to add one comes after them, unless the page has it elsewhere
+function reactionsOf(m, canReact, button = canReact) {
   const groups = new Map();
   for (const r of S.reactions || []) {
     if (r.target !== m.id) continue;
@@ -3318,7 +3320,7 @@ function reactionsOf(m, canReact) {
     if (!groups.has(key)) groups.set(key, {face, picture, who: []});
     groups.get(key).who.push(r.from);
   }
-  if (!groups.size && !canReact) return '';
+  if (!groups.size && !button) return '';
   const chips = [...groups.values()].map(({face, picture, who}) => {
     const on = who.includes(S.pubkey);
     const names = who.map(k => k === S.pubkey ? 'You' : nameOf(k)).join(', ');
@@ -3330,8 +3332,7 @@ function reactionsOf(m, canReact) {
       ? `<button type="button" class="chip${on ? ' on' : ''}" data-target="${esc(m.id)}" data-emoji="${esc(face)}" data-picture="${esc(picture)}" title="${esc(label)}${on ? ' (choose it again to take yours back)' : ''}" aria-label="${esc(label)}${on ? ', yours: take it back' : ''}" aria-pressed="${on}">${inner}</button>`
       : `<span class="chip${on ? ' on' : ''}" title="${esc(label)}" aria-label="${esc(label)}">${inner}</span>`;
   }).join('');
-  const add = canReact ? `<button type="button" class="icon-btn" data-react="${esc(m.id)}" aria-label="React" title="React">${icon('react')}</button>` : '';
-  return `<div class="reactions">${chips}${add}</div>`;
+  return `<div class="reactions">${chips}${button ? reactButton(m) : ''}</div>`;
 }
 function wireReactions(box) {
   for (const b of box.querySelectorAll('[data-react]')) b.onclick = () => emojiPicker(e => react(b.dataset.react, e), b);
