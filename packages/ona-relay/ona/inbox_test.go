@@ -474,6 +474,18 @@ func readAs(t *testing.T, url string, k key) []Message {
 
 func waitRefresh(t *testing.T, in *Inbox, remote bool) InboxStatus {
 	t.Helper()
+	// StartRefresh joins one already running, which may have read the relays
+	// before the test's mail got there: that one ends first
+	in.mu.Lock()
+	running, done := in.refreshing, in.refreshDone
+	in.mu.Unlock()
+	if running {
+		select {
+		case <-done:
+		case <-time.After(20 * time.Second):
+			t.Fatal("the refresh already running didn't finish")
+		}
+	}
 	select {
 	case <-in.StartRefresh(remote):
 	case <-time.After(20 * time.Second):
