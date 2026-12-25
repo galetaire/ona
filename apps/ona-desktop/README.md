@@ -80,7 +80,7 @@ To build the release yourself (Linux or Docker, with Go and `nsis`):
 `sh build/release.sh` writes `dist/` with the installer, the program alone
 (`Ona-X.Y.Z-standalone.exe`) and `SHA256SUMS`.
 
-## Linux (not released yet)
+## Linux
 
 The same app builds for Linux as an AppImage (`docs/ona-linux.md`): what
 Windows' own files do is in `system_linux.go`, `keyring_linux.go` and
