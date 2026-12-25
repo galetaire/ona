@@ -1,6 +1,6 @@
 Ona for Linux VERSION: private mail between Handshake names, on your Linux desktop.
 
-**New in this version:** the button to react to a message sits beside its date.
+**New in this version:** the reactions to a message sit beside its date, next to the button to react.
 
 **Ona opens with its new interface:** folders, the list and the message side by side, tabs, a right-click menu, dragging to folders, sorting, a quick filter, and a window of its own to write in. Your mail, drafts and settings are the same.
 

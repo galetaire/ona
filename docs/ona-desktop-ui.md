@@ -118,7 +118,7 @@ The new page uses the engine's calls as they are (`api/inbox/…`). The engine g
    - Tested: the Go tests; the 396 checks again; today's page compared before and after (181 steps for each of the three, no difference). Tried in the real Windows app, in the offline test world: there and back with a message half written, and opened again. Linux in WSL: the tests, and the tour, which now switches. A test Umbrel in a container without a network: the same in Edge, after a restart, and with a phone's screen size.
    - Not tried: a Mac, an installed Umbrel, a real inbox.
    - **Made the default: released (25 December 2026),** in Ona 0.2.62 and 0.1.18 for Windows, Linux and Mac. New installs open with it, and so does whoever never chose. `-newui=false` and `ONA_NEWUI=0` show the classic one to someone who hasn't chosen. Tried on Windows and on a test Umbrel, with data the release before had made: never having chosen gives the new one, having chosen the classic one keeps it. Linux in WSL: the tour, without a flag, shows the new one.
-   - **Since then:** the button to react to a message sits beside its date, not under the message (Ona 0.2.63, 0.1.19).
+   - **Since then:** the button to react to a message sits beside its date, not under the message (Ona 0.2.63, 0.1.19), and so do the reactions (0.2.64, 0.1.20).
 
 Each phase is tried in the offline test world (`-offline`) on Windows and in WSL, and on GitHub's Mac, whose tour takes screenshots of the new window.
 
