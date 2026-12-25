@@ -3142,6 +3142,9 @@ function openFromSettings() {
   // The Windows app's tray and notifications, when another page was showing
   const go = /^#(write|open=([0-9a-f]{64}))$/.exec(location.hash);
   if (go) { history.replaceState(null, '', location.pathname); window.onaGo(go[2] ? 'open' : 'write', go[2]); return; }
+  // A write window of the new page's, asking for Settings, after this one
+  // was chosen again
+  if (location.hash === '#settings') return location.replace('setup');
   const open = {'#signature': openSignature, '#picture': openPicture}[location.hash];
   if (!open) return;
   // Alone, the address forgets it, so a reload shows the inbox; in the frame it stays

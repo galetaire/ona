@@ -355,7 +355,7 @@ that file exists, they come from the environment:
 | `ONA_OWNERS` | none | Owner keys, npub or hex. With none, the relay accepts nothing |
 | `ONA_RELAY_URL` | from each request | The relay's public address, e.g. `wss://ona.galetaire`. Sign-in events must name it |
 | `ONA_MIN_POW` | `0` | NIP-13 difficulty required on gift wraps |
-| `ONA_DATA` | `data` (`/data` in Docker) | `settings.json`, the Badger store (`events/`), `signer.json` or `key.json`, `inbox.json`, the files (`files/`), and what Ona remembers about names, pictures and relays (`names.json`, `names-checked.json`, `avatars.json`, `relays-kept.json`) |
+| `ONA_DATA` | `data` (`/data` in Docker) | `settings.json`, `interface.json`, the Badger store (`events/`), `signer.json` or `key.json`, `inbox.json`, the files (`files/`), and what Ona remembers about names, pictures and relays (`names.json`, `names-checked.json`, `avatars.json`, `relays-kept.json`) |
 | `ONA_LISTEN` | `:4848` | The relay |
 | `ONA_ADMIN_LISTEN` | `:3000` | The inbox and setup page |
 | `ONA_RESOLVER` | `host.docker.internal:5300` | The validating resolver for Handshake names (Dit on the Umbrel), `host:port` |
@@ -363,7 +363,7 @@ that file exists, they come from the environment:
 | `ONA_PROXY_HOST` | none | Umbrel's app proxy container, trusted by the setup page |
 | `ONA_TRUSTED_IPS` | none | More addresses the setup page trusts, comma separated |
 | `ONA_ALLOW_ANY_SOURCE` | off | `true` lets anyone reach the setup page: only for local testing |
-| `ONA_NEWUI` | off | `1` shows the new inbox page, still being made (`docs/ona-desktop-ui.md`), with today's at `/inbox.html`. Phones get today's |
+| `ONA_NEWUI` | off | `1` shows the new interface (`docs/ona-desktop-ui.md`) until one is chosen in Settings, Appearance. Phones always get today's |
 | `ONA_NSEC` | none | A test key (nsec or hex) to sign with instead of Clau: only for a second identity while testing |
 
 Owner keys and proof of work apply as soon as they're saved. A new relay
@@ -496,6 +496,8 @@ Four packages:
   - `main.go`: storage, wiring and the two listeners.
   - `settings.go`: `settings.json` and parsing owner keys.
   - `key.go`: your secret key, when you keep it here (`key.json`).
+  - `ui.go`: which interface computers get, chosen in Settings, Appearance
+    (`interface.json`).
   - `admin.go`: the setup page behind the Umbrel login (`web/settings.html`),
     which also serves the inbox page.
   - `source.go`: who may reach those pages.
@@ -510,11 +512,11 @@ Four packages:
     so another page can use it too. `web.go` puts it into the page's script.
     `shared_test.js` tests it in Node, run by `go test`.
   - `desktop.html`, `desktop.css`, `desktop.js`: the new inbox page for
-    computers, still being made (`docs/ona-desktop-ui.md`). `web.Desktop`
+    computers (`docs/ona-desktop-ui.md`). `web.Desktop`
     joins them with `shared.js`; `web.Write` joins `write.js` instead, for
     the window a message is written in (`/write`). Its Settings are
-    `settings.html` in a frame. Shown on the Umbrel with `ONA_NEWUI=1`, and
-    in the desktop app with `-newui`.
+    `settings.html` in a frame. Shown on the Umbrel and in the desktop app
+    once it's chosen in Settings, Appearance.
 
 `third_party/khatru` is khatru v0.19.1 with one fix: broadcasting an event
 no longer races with a client closing a subscription. Its README says what

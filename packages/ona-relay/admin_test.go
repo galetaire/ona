@@ -70,7 +70,8 @@ func newAdmin(t *testing.T, trusted bool) *adminFixture {
 	t.Setenv("ONA_MIN_POW", "")
 	t.Setenv("ONA_ALLOW_ANY_SOURCE", "")
 	t.Setenv("ONA_TRUSTED_IPS", "")
-	store, err := OpenSettings(t.TempDir())
+	dir := t.TempDir()
+	store, err := OpenSettings(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func newAdmin(t *testing.T, trusted bool) *adminFixture {
 		// Only a made-up address counts as Umbrel's
 		source = &SourceCheck{static: map[string]bool{"10.99.99.99": true}, proxyIPs: map[string]bool{}, logged: map[string]bool{}}
 	}
-	f.admin = &Admin{settings: store, rules: f.rules, source: source, hostPort: "4848",
+	f.admin = &Admin{settings: store, ui: openUI(dir, false), rules: f.rules, source: source, hostPort: "4848",
 		count:   func(context.Context, nostr.Filter) (int64, error) { return 2, nil },
 		restart: func() { f.restarts.Add(1) }}
 	return f
@@ -99,8 +100,9 @@ func (f *adminFixture) do(method, path, body string, headers map[string]string) 
 	return rec.Code, out
 }
 
-// The new page (docs/ona-desktop-ui.md) is there only when asked for, with
-// today's beside it for phones, and for Settings' signature and picture
+// Which page is at / is Settings' choice (docs/ona-desktop-ui.md), kept
+// after a restart. Today's is always at /inbox.html too: for phones, and for
+// Settings' signature and picture
 func TestAdminNewUI(t *testing.T) {
 	f := newAdmin(t, true)
 	f.admin.inbox = &ona.Inbox{}
@@ -111,23 +113,62 @@ func TestAdminNewUI(t *testing.T) {
 		f.admin.ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
 	}
-	_, today := get("/")
-	if code, _ := get("/inbox.html"); code != http.StatusNotFound {
-		t.Errorf("/inbox.html without the new page: %d, want 404", code)
+	shows := func(when, want string) {
+		t.Helper()
+		page := map[string]string{"classic": string(web.Inbox), "new": string(web.Desktop())}[want]
+		if code, got := get("/"); code != http.StatusOK || got != page {
+			t.Errorf("%s, /: %d, and not the %s page", when, code, want)
+		}
+		if _, status := f.do("GET", "/api/status", "", nil); status["interface"] != want {
+			t.Errorf("%s, the settings page hears %v, want %s", when, status["interface"], want)
+		}
+		if code, got := get("/inbox.html"); code != http.StatusOK || got != string(web.Inbox) {
+			t.Errorf("%s, /inbox.html: %d, and not today's page", when, code)
+		}
+		if code, got := get("/write"); code != http.StatusOK || got != string(web.Write()) {
+			t.Errorf("%s, /write: %d, and not the write window", when, code)
+		}
 	}
-	if code, _ := get("/write"); code != http.StatusNotFound {
-		t.Errorf("/write without the new page: %d, want 404", code)
+	dir := filepath.Dir(f.admin.ui.path)
+	choose := func(name string, headers map[string]string) int {
+		code, _ := f.do("PUT", "/api/interface", `{"interface": "`+name+`"}`, headers)
+		return code
 	}
-	f.admin.newUI = true
-	if code, page := get("/write"); code != http.StatusOK || page != string(web.Write()) {
-		t.Errorf("/write with the new page: %d, and not its write window", code)
+	ours := map[string]string{"X-Ona": "1"}
+
+	shows("nothing chosen", "classic")
+	if code := choose("new", nil); code != http.StatusForbidden {
+		t.Errorf("without X-Ona: %d", code)
 	}
-	if code, page := get("/"); code != http.StatusOK || page == today || page != string(web.Desktop()) {
-		t.Errorf("/ with the new page: %d, and not the new page", code)
+	if code := choose("newer", ours); code != http.StatusBadRequest {
+		t.Errorf("no such interface: %d", code)
 	}
-	if code, page := get("/inbox.html"); code != http.StatusOK || page != today {
-		t.Errorf("/inbox.html with the new page: %d, and not today's page", code)
+	shows("refused", "classic")
+	if code := choose("new", ours); code != http.StatusOK {
+		t.Fatalf("choosing: %d", code)
 	}
+	shows("the new one chosen", "new")
+	f.admin.ui = openUI(dir, false)
+	shows("after a restart", "new")
+	// The relay's settings are kept apart: neither touches the other
+	if _, err := os.Stat(filepath.Join(dir, "settings.json")); !os.IsNotExist(err) {
+		t.Errorf("choosing wrote settings.json: %v", err)
+	}
+	if code, _ := f.do("PUT", "/api/settings", `{"minPow": 3}`, ours); code != http.StatusOK {
+		t.Fatalf("saving the relay's: %d", code)
+	}
+	shows("the relay's settings saved", "new")
+
+	// Once the new one is the default: who chose today's keeps it
+	choose("classic", ours)
+	f.admin.ui = openUI(dir, true)
+	shows("today's chosen, the new one the default", "classic")
+	f.admin.ui = openUI(t.TempDir(), true)
+	shows("nothing chosen, the new one the default", "new")
+	// A file that can't be read doesn't keep the inbox shut
+	os.WriteFile(filepath.Join(dir, "interface.json"), []byte("{"), 0o600)
+	f.admin.ui = openUI(dir, false)
+	shows("a broken file", "classic")
 }
 
 func TestAdminSavesAndAppliesOwners(t *testing.T) {

@@ -3,7 +3,7 @@ package main
 // -offline -tour: the window's main views one after another, each announced
 // on standard output ("tour: inbox") and held a few seconds, so a script can
 // take a screenshot of each. It's how the Mac's CI shows us a window no
-// person watches. With -newui, the new window's views. Then Ona quits.
+// person watches. With -newui, the new interface's views. Then Ona quits.
 
 import (
 	"fmt"
@@ -13,7 +13,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-func (d *desktop) tour(w *world, newUI bool) {
+func (d *desktop) tour(w *world) {
 	id := ""
 	if _, err := waitFor(w.me, "Hello from pal"); err != nil {
 		log.Printf("tour: %v", err)
@@ -33,11 +33,14 @@ func (d *desktop) tour(w *world, newUI bool) {
 		{"write", func() { d.goTo("write", "") }},
 		{"settings", func() { d.window.ExecJS(`location.assign('/setup')`) }},
 		{"notifications", func() { d.window.ExecJS(`location.hash = 'notifications'`) }},
+		// To the new interface, by its button in Settings
+		{"appearance", func() { d.window.ExecJS(`location.hash = 'look'`) }},
+		{"switched", func() { d.window.ExecJS(`document.getElementById('ui-use').click()`) }},
 		// As while your secret key shows: the screenshot should leave the
 		// window out, where the system keeps to it
 		{"hidden", func() { hideFromCapture(uintptr(d.window.NativeWindow()), true) }},
 	}
-	if newUI {
+	if d.sh.showsNew() {
 		steps = []step{
 			{"new-inbox", func() {}},
 			{"new-message", func() { d.goTo("open", id) }},
@@ -71,6 +74,10 @@ func (d *desktop) tour(w *world, newUI bool) {
 		time.Sleep(3 * time.Second)
 		if s.name == "new-draft" && (len(w.me.Status().Drafts) != 1 || len(d.writers.windows()) != 0) {
 			log.Printf("tour: %s: %d drafts kept, %d windows still open", s.name, len(w.me.Status().Drafts), len(d.writers.windows()))
+			continue
+		}
+		if s.name == "switched" && !d.sh.showsNew() {
+			log.Printf("tour: %s: still the classic interface", s.name)
 			continue
 		}
 		fmt.Printf("tour: %s\n", s.name)

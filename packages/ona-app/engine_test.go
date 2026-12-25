@@ -466,6 +466,24 @@ func TestOwnPage(t *testing.T) {
 	if code, body := get(own, "/inbox.html"); code != 200 || body != was {
 		t.Errorf("/inbox.html isn't the inbox page: %d", code)
 	}
+	// Settings' choice: the inbox page at / too, until it's changed again
+	mine, use := func() string { _, body := get(own, "/"); return body }(), false
+	c.DataDir, c.UsePage = t.TempDir(), func() bool { return use }
+	chosen, err := New(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(chosen.Close)
+	if _, body := get(chosen, "/"); body != was {
+		t.Errorf("the inbox page chosen, / isn't it: %.80s", body)
+	}
+	if code, _ := get(chosen, "/write"); code != 200 {
+		t.Errorf("a write window left open can't load: %d", code)
+	}
+	use = true
+	if _, body := get(chosen, "/"); body != mine {
+		t.Errorf("its own page chosen, / isn't it: %.80s", body)
+	}
 	// As every page, only with the engine's token
 	rec := httptest.NewRecorder()
 	own.ServeHTTP(rec, httptest.NewRequest("GET", "/inbox.html", nil))

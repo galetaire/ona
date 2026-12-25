@@ -1,6 +1,6 @@
 # Ona for computers: a new interface, in Thunderbird's style
 
-A plan, 25 December 2026. Phases 1 to 5 are done: the new interface does all that today's does. What's left is the switch (phase 6). It opens with `Ona.exe -newui`, and on the Umbrel with `ONA_NEWUI=1`. Without them nothing looks different. The goal: Ona on Windows, Linux, Mac and the Umbrel laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. Android, and the Umbrel's page opened on a phone, keep today's interface.
+A plan, 25 December 2026. Phases 1 to 5 are done: the new interface does all that today's does. Phase 6's first half is written, not released: Settings, Appearance offers it. Until you choose it there, nothing looks different. The goal: Ona on Windows, Linux, Mac and the Umbrel laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. Android, and the Umbrel's page opened on a phone, keep today's interface.
 
 The Umbrel joined the goal when phase 2 was done; until then it was to keep today's page.
 
@@ -51,7 +51,7 @@ packages/ona-relay/web/
 
 `web.Desktop()` joins the new page's files into one, and `web.Write()` the write window's, served at `/write`. They're functions so that Android's engine, which never calls it, doesn't carry them. In the desktop app, `write.go` opens and closes the write windows.
 
-The new page uses the engine's calls as they are (`api/inbox/…`). The engine gets two new fields, `Page` and `Write` in `onaapp.Config`, so the app can hand it the pages; empty, it serves `inbox.html` as now ([app.go](../packages/ona-app/app.go)). When it's given one, today's page stays at `/inbox.html`: Settings' Signature and Picture tabs show it in a frame, and phones on the Umbrel get it. The Umbrel does the same with `ONA_NEWUI=1` ([admin.go](../packages/ona-relay/admin.go)). The inbox's state also says when your relay was last read (`checkedAt`), for the status bar.
+The new page uses the engine's calls as they are (`api/inbox/…`). The engine gets two new fields, `Page` and `Write` in `onaapp.Config`, so the app can hand it the pages; empty, it serves `inbox.html` as now ([app.go](../packages/ona-app/app.go)). When it's given one, today's page stays at `/inbox.html`: Settings' Signature and Picture tabs show it in a frame, and phones on the Umbrel get it. A third, `UsePage`, says which of the two is at `/` each time it opens: Settings' choice. The Umbrel does the same ([ui.go](../packages/ona-relay/ui.go)). The inbox's state also says when your relay was last read (`checkedAt`), for the status bar.
 
 ### The shared script
 
@@ -110,6 +110,14 @@ The new page uses the engine's calls as they are (`api/inbox/…`). The engine g
    - Tried in the real Windows app, in the offline test world: People, the Settings pages, keys pressed inside its frame, Appearance, disconnecting, and new keys made and used. Linux in WSL: the tests, and the tour, which now shows People, Settings and the first screen. A test Umbrel in a container without a network: the same, signing in with a throwaway key, adding it as an owner, and signing out.
    - Not tried: connecting a real Clau from the new screen (only wrong links), a Mac (its tour now shows these views too, the next time it runs), an installed Umbrel, a screen reader, a real inbox.
 6. **The switch.** A release where Settings offers the new interface; the next one makes it the default. Today's page stays for Android and for phones on the Umbrel.
+   - **Offered in Settings: written (25 December 2026), not released.** Settings has an Appearance page with "Use the new interface", and the new interface's own Appearance has "Use the classic interface". Ona calls today's page "classic" there. It changes at once, without a restart. Write windows stay open, and what's being written inside the Umbrel's page is kept as a draft first.
+   - The choice is kept in `desktop.json`, and on the Umbrel in `interface.json`, for every computer that opens it. That's apart from the relay's `settings.json`, so neither can undo the other.
+   - Not having chosen is kept apart from choosing the classic one. The next release only has to set `web.NewByDefault`, and whoever went back to the classic one stays there.
+   - `-newui` and `ONA_NEWUI=1` now only change what's shown to someone who hasn't chosen.
+   - On a Mac, Ona now always decides by itself whether closing the window quits it, since the interface can change while it runs.
+   - Tested: the Go tests; the 396 checks again; today's page compared before and after (181 steps for each of the three, no difference). Tried in the real Windows app, in the offline test world: there and back with a message half written, and opened again. Linux in WSL: the tests, and the tour, which now switches. A test Umbrel in a container without a network: the same in Edge, after a restart, and with a phone's screen size.
+   - Not tried: a Mac, an installed Umbrel, a real inbox.
+   - **Made the default:** the release after.
 
 Each phase is tried in the offline test world (`-offline`) on Windows and in WSL, and on GitHub's Mac, whose tour takes screenshots of the new window.
 

@@ -18,6 +18,7 @@ import (
 
 	"github.com/galetaire/ona/packages/ona-relay/ona"
 	"github.com/galetaire/ona/packages/ona-relay/relay"
+	"github.com/galetaire/ona/packages/ona-relay/web"
 )
 
 func env(name, fallback string) string {
@@ -106,7 +107,7 @@ func main() {
 		restart:  exitForRestart,
 		inbox:    inbox,
 		dataDir:  dataDir,
-		newUI:    os.Getenv("ONA_NEWUI") == "1",
+		ui:       openUI(dataDir, web.NewByDefault || os.Getenv("ONA_NEWUI") == "1"),
 	}
 	// Connecting Clau replaces your secret key: it isn't kept any more
 	inbox.OnClauConnected(func() {

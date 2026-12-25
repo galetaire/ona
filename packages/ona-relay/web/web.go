@@ -62,6 +62,28 @@ var desktopJS []byte
 //go:embed write.js
 var writeJS []byte
 
+// The two interfaces, as Settings' Appearance keeps the choice between them:
+// ClassicUI is Inbox, NewUI is Desktop.
+const NewUI, ClassicUI = "new", "classic"
+
+// NewByDefault: whoever hasn't chosen sees the new one. It becomes true in
+// the release after the one that first offers it (docs/ona-desktop-ui.md);
+// who has chosen keeps their choice.
+const NewByDefault = false
+
+// ShowsNew: whether what was chosen ("" if nothing was) is the new interface.
+func ShowsNew(chosen string, byDefault bool) bool {
+	return chosen == NewUI || chosen != ClassicUI && byDefault
+}
+
+// UIName is the interface shown, as the pages know it.
+func UIName(isNew bool) string {
+	if isNew {
+		return NewUI
+	}
+	return ClassicUI
+}
+
 // Settings is the settings page (settings.html), at setup beside the inbox:
 // the Umbrel's relay and signing in, or an app's relay and signer. It calls
 // api/status and api/settings on the Umbrel, api/phone in the apps, and

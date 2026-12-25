@@ -55,7 +55,7 @@ func main() {
 	inTray := flag.Bool("tray", false, "start in the tray, without the window (as the system starts it at sign-in)")
 	notify := flag.Bool("notify", false, "with -offline: the system's notifications too, as Ona has without -offline")
 	tour := flag.Bool("tour", false, "with -offline: show the window's main views one after another, saying each on standard output (for screenshots), and quit")
-	newUI := flag.Bool("newui", false, "the new window (docs/ona-desktop-ui.md): folders, list and message together, and a window to write in")
+	newUI := flag.Bool("newui", web.NewByDefault, "the new interface (docs/ona-desktop-ui.md) if none is chosen yet in Settings, Appearance")
 	quit := flag.Bool("quit", false, "quit the Ona running for this data folder (the installer, before it replaces Ona)")
 	flag.CommandLine.Parse(launchArgs(os.Args[1:]))
 	if *dataDir != home {
@@ -70,8 +70,8 @@ func main() {
 
 	// One copy at a time for a data folder: opening Ona again brings its
 	// window forward (Wails ends the second copy here)
-	d := &desktop{newUI: *newUI, dataDir: *dataDir}
-	sh := &shell{token: randomHex(32), native: randomHex(32), prefs: openPrefs(*dataDir)}
+	d := &desktop{dataDir: *dataDir}
+	sh := &shell{token: randomHex(32), native: randomHex(32), prefs: openPrefs(*dataDir), newByDefault: *newUI, write: d.write, wrote: d.wrote}
 	d.sh = sh
 	// Notifications register Ona with Windows (HKCU), so the offline test
 	// has them only when asked
@@ -97,9 +97,10 @@ func main() {
 			WebviewUserDataPath: filepath.Join(*dataDir, "webview"),
 		},
 		// As on the other systems: Ona quits when its window closes, unless
-		// Settings keeps it in the menu bar (keepOnClose). For macOS a hidden
-		// window is closed, so with write windows Ona decides by itself
-		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: !*newUI},
+		// Settings keeps it in the menu bar. For macOS a hidden window is
+		// closed, and write windows may be open, so Ona decides by itself
+		// (keepOnClose)
+		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "io.github.galetaire.ona." + instance,
 			OnSecondInstanceLaunch: func(second application.SecondInstanceData) {
@@ -127,11 +128,9 @@ func main() {
 		fail(err)
 	}
 	var startTour func() // -tour, once the window is there
-	cfg := onaapp.Config{DataDir: *dataDir, CacheKey: key, Token: sh.token, NativeToken: sh.native, App: "desktop", Head: []byte(pageHead + systemHead(thisSystem()))}
-	if *newUI {
-		cfg.Page, cfg.Write = web.Desktop(), web.Write()
-		sh.write, sh.wrote = d.write, d.wrote
-	}
+	cfg := onaapp.Config{DataDir: *dataDir, CacheKey: key, Token: sh.token, NativeToken: sh.native, App: "desktop", Head: []byte(pageHead + systemHead(thisSystem())),
+		// Both interfaces are there; Settings' choice says which opens
+		Page: web.Desktop(), Write: web.Write(), UsePage: sh.showsNew}
 	if *offline {
 		w, err := newWorld(*dataDir, cfg)
 		if err != nil {
@@ -150,7 +149,7 @@ func main() {
 		}
 		sh.engine = w.engine
 		if *tour {
-			startTour = func() { go d.tour(w, *newUI) }
+			startTour = func() { go d.tour(w) }
 		}
 		// To see a notification: pal writes again once you've had time to
 		// close the window

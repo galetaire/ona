@@ -30,9 +30,8 @@ type desktop struct {
 	sh       *shell
 	toasts   *notifications.NotificationService // nil: no notifications
 	quitting atomic.Bool
-	// The new window (-newui), which writes in windows of its own (write.go)
-	newUI   bool
-	dataDir string
+	dataDir  string
+	// The new interface writes in windows of its own (write.go)
 	writers writers
 	// Quit once the last write window has kept its draft and closed
 	leaving atomic.Bool
@@ -77,7 +76,7 @@ func (d *desktop) tray() {
 	menu := application.NewMenu()
 	menu.Add("Open Ona").OnClick(func(*application.Context) { d.bringBack() })
 	menu.Add("Write").OnClick(func(*application.Context) {
-		if !d.newUI {
+		if !d.sh.showsNew() {
 			d.goTo("write", "")
 		} else if err := d.write(writing{What: "new"}); err != nil {
 			log.Printf("The write window: %v", err)
@@ -104,7 +103,7 @@ func (d *desktop) keepOnClose() {
 		if !d.sh.prefs.get().CloseToTray || !hasTray() {
 			if len(d.writers.windows()) == 0 {
 				// The other systems quit with their last window (main.go)
-				if d.newUI && runtime.GOOS == "darwin" {
+				if runtime.GOOS == "darwin" {
 					go func() { application.InvokeSync(d.quit) }()
 				}
 				return

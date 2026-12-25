@@ -253,9 +253,10 @@ func (d *desktop) wrote(m wrote) error {
 		}
 		application.InvokeSync(func() { front(w) })
 	case "settings":
-		// To add your address, or change it
+		// To add your address, or change it: in the new interface's tab, or on
+		// the page itself if today's was chosen since
 		d.bringBack()
-		d.window.ExecJS("window.onaSettings ? window.onaSettings('settings') : location.assign('/#settings')")
+		d.window.ExecJS("window.onaSettings ? window.onaSettings('settings') : location.assign('/setup')")
 	case "close":
 		// Once the page has its answer
 		time.AfterFunc(50*time.Millisecond, func() { w.Close() })

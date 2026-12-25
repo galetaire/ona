@@ -337,6 +337,32 @@ func TestDesktopPrefs(t *testing.T) {
 	if _, out := do(sh, "POST", "/app/prefs", `{}`, "X-Ona-Token", sh.token); !strings.Contains(out, `"look":{"layout":"below","spacing":"compact","hideFolders":true,"hideFilter":true,"sort":"who","reverse":true,"foldersWidth":260}`) {
 		t.Errorf("the look told to the page: %s", out)
 	}
+	// The interface: today's until you choose, whatever the default becomes
+	shown := func() string {
+		_, out := do(sh, "POST", "/app/prefs", `{}`, "X-Ona-Token", sh.token)
+		var p struct{ Interface string }
+		json.Unmarshal([]byte(out), &p)
+		return p.Interface
+	}
+	if got := shown(); got != "classic" {
+		t.Errorf("nothing chosen: %q", got)
+	}
+	sh.newByDefault = true
+	if got := shown(); got != "new" || !sh.showsNew() {
+		t.Errorf("nothing chosen, the new one the default: %q", got)
+	}
+	ask(`{"interface": "classic"}`)
+	if got := shown(); got != "classic" || sh.showsNew() {
+		t.Errorf("today's chosen, the new one the default: %q", got)
+	}
+	sh.newByDefault = false
+	ask(`{"interface": "new"}`)
+	if code, _ := do(sh, "POST", "/app/prefs", `{"interface": "newer"}`, "X-Ona-Token", sh.token); code != http.StatusBadRequest {
+		t.Errorf("no such interface: %d", code)
+	}
+	if again := openPrefs(filepath.Dir(sh.prefs.file)).get(); again.Interface != "new" || again.Look.Layout != "below" {
+		t.Errorf("the interface kept: %+v", again)
+	}
 	ask(`{"startWithWindows": true}`)
 	if strings.Join(sys.calls, ",") != "start up" {
 		t.Errorf("Windows asked: %v", sys.calls)

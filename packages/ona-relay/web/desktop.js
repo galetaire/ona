@@ -138,6 +138,7 @@ function build() {
   $('filter').onclick = () => showFilter(look.hideFilter);
   $('words').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { V.words = $('words').value; render(); }, 120); };
   $('who').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { V.who = $('who').value; drawPeople(); }, 120); };
+  $('look').onclick = e => { if (e.target.closest('[data-do="classic"]')) useClassic(); };
   $('look').onchange = e => { const [k, v] = e.target.value.split(':'); k === 'theme' ? setTheme(v) : changeLook(k === 'layout' ? {layout: v === 'none' ? look.layout : v, hideMessage: v === 'none'} : {[k]: v}); };
   $('readp').onscroll = () => { const v = V.views.get(V.tab || ''); if (v?.seen) v.top = $('readp').scrollTop; };
 }
@@ -713,7 +714,20 @@ function appearance() {
     ${choice('theme', 'Colours', [['', `Like ${DESKTOP ? 'the computer' : 'the browser'}`], ['light', 'Light'], ['dark', 'Dark']])}
     ${choice('layout', 'Where the message opens', [['side', 'Beside the list'], ['below', 'Below the list'], ['none', 'Only in a tab']], innerWidth < 900 && !look.hideMessage && look.layout === 'side' ? '<p class="muted">This window is narrow, so for now it opens below the list.</p>' : '')}
     ${choice('list', 'The list', [['cards', 'Cards'], ['table', 'Table']])}
-    ${choice('spacing', 'Spacing', [['compact', 'Compact'], ['default', 'Normal'], ['relaxed', 'Relaxed']])}`;
+    ${choice('spacing', 'Spacing', [['compact', 'Compact'], ['default', 'Normal'], ['relaxed', 'Relaxed']])}
+    <h3>Classic interface</h3><p class="muted">Ona as it was: the list or a message, one at a time. Your mail, drafts and settings are the same in both, and Settings, Appearance brings you back here.${DESKTOP ? '' : ' It changes for every computer that opens this Ona.'}</p>
+    <button class="btn" data-do="classic" data-k="classic">Use the classic interface</button>`;
+}
+// To today's page (inbox.html), once what's being written in this page is
+// kept. Write windows of their own stay open.
+async function useClassic() {
+  await cwin()?.onaClose?.();
+  if (cwin()) return;
+  try {
+    const next = {interface: 'classic'};
+    await (DESKTOP ? window.OnaDesktop.prefs(next) : api('PUT', 'api/interface', next));
+    location.assign('./');
+  } catch (e) { toast(e.message); }
 }
 
 // ---------- what can be done ----------

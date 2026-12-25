@@ -49,10 +49,9 @@ type Admin struct {
 	inbox *ona.Inbox
 	// Where your secret key is kept, if you sign with one (key.go)
 	dataDir string
-	// The new inbox page (web.Desktop) at /, its write window's at /write,
-	// and today's at /inbox.html
-	// (ONA_NEWUI, while it's being made: docs/ona-desktop-ui.md)
-	newUI bool
+	// Which inbox page is at /, web.Desktop or web.Inbox (ui.go). The new
+	// one's write window is at /write, and web.Inbox always at /inbox.html
+	ui *uiChoice
 }
 
 type ownerView struct {
@@ -77,6 +76,8 @@ type statusView struct {
 	UsualRelays   []string `json:"usualRelays"`
 	UsualServers  []string `json:"usualServers"`
 	RunningPublic bool     `json:"runningPublic"`
+	// The interface at /, web.NewUI or web.ClassicUI
+	Interface string `json:"interface"`
 }
 
 func (a *Admin) status(ctx context.Context) statusView {
@@ -84,7 +85,7 @@ func (a *Admin) status(ctx context.Context) statusView {
 	view := statusView{Owners: []ownerView{}, RelayURL: s.RelayURL, RunningURL: a.running.RelayURL, MinPow: s.MinPow, HostPort: a.hostPort,
 		RestartNeeded: !s.sameHome(a.running), UsePublic: s.UsePublic, PublicRelays: s.publicRelays(), FileServers: s.fileServers(),
 		DefaultPublic: len(s.PublicRelays) == 0 && len(s.FileServers) == 0, UsualRelays: ona.DefaultPublicRelays, UsualServers: ona.DefaultFileServers,
-		RunningPublic: a.running.UsePublic}
+		RunningPublic: a.running.UsePublic, Interface: web.UIName(a.ui.isNew())}
 	for _, hex := range s.Owners {
 		npub, _ := nip19.EncodePublicKey(hex)
 		o := ownerView{Hex: hex, Npub: npub}
@@ -128,15 +129,17 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/" && r.Method == http.MethodGet && a.inbox != nil:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if a.newUI {
+		// Another page once Settings' choice changes
+		w.Header().Set("Cache-Control", "no-cache")
+		if a.ui.isNew() {
 			w.Write(web.Desktop())
 			return
 		}
 		w.Write(web.Inbox)
-	case r.URL.Path == "/inbox.html" && r.Method == http.MethodGet && a.inbox != nil && a.newUI:
+	case r.URL.Path == "/inbox.html" && r.Method == http.MethodGet && a.inbox != nil:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(web.Inbox)
-	case r.URL.Path == "/write" && r.Method == http.MethodGet && a.inbox != nil && a.newUI:
+	case r.URL.Path == "/write" && r.Method == http.MethodGet && a.inbox != nil:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(web.Write())
 	case (r.URL.Path == "/ona.svg" || r.URL.Path == "/favicon.ico") && r.Method == http.MethodGet:
@@ -152,6 +155,20 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(adminPage)
 	case r.URL.Path == "/api/status" && r.Method == http.MethodGet:
 		writeJSON(w, http.StatusOK, a.status(r.Context()))
+	case r.URL.Path == "/api/interface" && r.Method == http.MethodPut:
+		if r.Header.Get("X-Ona") != "1" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Missing X-Ona header."})
+			return
+		}
+		var body struct {
+			Interface string `json:"interface"`
+		}
+		json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+		if err := a.ui.choose(body.Interface); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"interface": web.UIName(a.ui.isNew())})
 	case r.URL.Path == "/api/settings" && r.Method == http.MethodPut:
 		// A header a plain form or another site's page can't send
 		if r.Header.Get("X-Ona") != "1" {

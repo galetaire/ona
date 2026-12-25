@@ -1,6 +1,6 @@
 package main
 
-// The Windows app's own choices, from Settings' Notifications tab, kept in
+// The app's own choices, from Settings' Notifications and Appearance, kept in
 // desktop.json in Ona's data folder. Starting with Windows isn't kept here:
 // Windows' Run key is the one record of it.
 
@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+
+	"github.com/galetaire/ona/packages/ona-relay/web"
 )
 
 const prefsFile = "desktop.json"
@@ -26,6 +28,8 @@ type prefs struct {
 	// Mail up to here has been notified (or was there before): old mail
 	// isn't news
 	NotifiedUpTo int64 `json:"notifiedUpTo,omitempty"`
+	// The interface chosen, web.NewUI or web.ClassicUI; "" until you choose
+	Interface string `json:"interface,omitempty"`
 	// How the new window looks (packages/ona-relay/web/desktop.js)
 	Look look `json:"look"`
 }
@@ -79,9 +83,14 @@ func openPrefs(dataDir string) *prefStore {
 	if data, err := os.ReadFile(s.file); err == nil {
 		json.Unmarshal(data, &s.p)
 		s.p.Look = s.p.Look.sane()
+		if !isInterface(s.p.Interface) {
+			s.p.Interface = ""
+		}
 	}
 	return s
 }
+
+func isInterface(name string) bool { return name == web.NewUI || name == web.ClassicUI }
 
 func (s *prefStore) get() prefs {
 	s.mu.Lock()

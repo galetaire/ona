@@ -7,7 +7,7 @@ and its phases are in `docs/ona-desktop.md`.
 
 | File | What it does |
 |---|---|
-| `main.go` | Start-up: the data folder, one copy at a time, Handshake, the engine, the window. With `-newui` it shows the new interface (`docs/ona-desktop-ui.md`), whose pages are in `packages/ona-relay/web/`, shared with the Umbrel; today's is then at `/inbox.html` |
+| `main.go` | Start-up: the data folder, one copy at a time, Handshake, the engine, the window. It has both interfaces, today's and the new one (`docs/ona-desktop-ui.md`), whose pages are in `packages/ona-relay/web/`, shared with the Umbrel; Settings, Appearance chooses which opens |
 | `dpapi_windows.go` | The engine's cache key, sealed with DPAPI for your Windows account |
 | `hello_windows.go` | Windows Hello's prompt before Ona shows your secret key (WinRT's `UserConsentVerifier`) |
 | `secret_windows.go` | The key kept out of screenshots while shown, and out of the clipboard history when copied |
@@ -16,7 +16,7 @@ and its phases are in `docs/ona-desktop.md`.
 | `desktop.go` | Ona's icon in the tray and its menu, closing to the tray, notifications' clicks |
 | `notify.go` | New mail as Windows notifications, by the phone's rule |
 | `write.go` | The new interface's write windows: one per message, brought forward if already open, closed once the page has kept the draft; quitting waits for them. Their size and place are in `write.json` |
-| `prefs.go` | Settings' Notifications tab: the tray, new mail, start with Windows, updates; and how you left the new interface's window: layout, spacing, sizes, sorting (`desktop.json`) |
+| `prefs.go` | Settings' Notifications tab: the tray, new mail, start with Windows, updates; which interface you chose in Appearance; and how you left the new interface's window: layout, spacing, sizes, sorting (`desktop.json`) |
 | `startup_windows.go` | Start with Windows: Ona's value in your account's Run key |
 | `update.go` | Updates: asks GitHub's releases for a newer Ona, believes only a manifest signed with Ona's key, downloads and checks the installer, runs it |
 | `version.go` | Ona for Windows' version, read by the build |
@@ -50,7 +50,7 @@ Ona.exe                       # your Ona
 Ona.exe -offline              # the world of its own, in %LOCALAPPDATA%\Ona-offline
 Ona.exe -offline -selftest    # sends between me and pal without a window
 Ona.exe -offline -notify      # with Windows notifications (registers Ona with Windows); pal writes again after 45 s
-Ona.exe -offline -newui       # the new interface
+Ona.exe -offline -newui       # the new interface, if Settings hasn't chosen one
 Ona.exe -tray                 # in the tray, without the window (as Windows starts it)
 Ona.exe -data <folder>        # another data folder
 Ona.exe -quit                 # quits the Ona running for that data folder (the installer does, before replacing it)

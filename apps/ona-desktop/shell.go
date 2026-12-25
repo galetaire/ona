@@ -20,6 +20,7 @@ import (
 	"time"
 
 	onaapp "github.com/galetaire/ona/packages/ona-app"
+	"github.com/galetaire/ona/packages/ona-relay/web"
 )
 
 // What the shell needs from Windows: kept apart so the routes can be
@@ -46,14 +47,19 @@ type shell struct {
 	native string // shows your secret key; never given to the page
 	sys    system
 	prefs  *prefStore
+	// The new interface for whoever hasn't chosen one in Settings
+	newByDefault bool
 	// Where files are opened: the engine (a test's stand-in otherwise)
 	files http.Handler
-	// The new window's write windows (write.go); nil without it
+	// The new window's write windows (write.go); nil in tests
 	write func(writing) error
 	wrote func(wrote) error
 	// Updates from GitHub's releases; nil offline
 	updates *updater
 }
+
+// showsNew: the new interface (web.Desktop), or today's (web.Inbox)
+func (s *shell) showsNew() bool { return web.ShowsNew(s.prefs.get().Interface, s.newByDefault) }
 
 // pageHead goes in both pages' <head> (onaapp.Config.Head)
 const pageHead = `<script>
@@ -181,6 +187,8 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		wrote
 		// How the new window looks, all of it
 		Look *look `json:"look"`
+		// Which interface, web.NewUI or web.ClassicUI. The page opens / again
+		Interface string `json:"interface"`
 		// Updates: ask GitHub now, or install the newer Ona
 		Check   bool `json:"check"`
 		Install bool `json:"install"`
@@ -257,6 +265,10 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/app/save":
 		s.save(w, body.ID, body.Name)
 	case "/app/prefs":
+		if body.Interface != "" && !isInterface(body.Interface) {
+			reply(w, http.StatusBadRequest, map[string]string{"error": "Ona has no such interface."})
+			return
+		}
 		if body.StartWithWindows != nil && *body.StartWithWindows != s.sys.startsUp() {
 			if err := s.sys.setStartUp(*body.StartWithWindows); err != nil {
 				reply(w, http.StatusInternalServerError, map[string]string{"error": systemName + " didn't take it: " + err.Error()})
@@ -272,12 +284,15 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if body.Look != nil {
 				p.Look = body.Look.sane()
 			}
+			if body.Interface != "" {
+				p.Interface = body.Interface
+			}
 		})
 		if err != nil {
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "Couldn't keep it: " + err.Error()})
 			return
 		}
-		reply(w, http.StatusOK, map[string]any{"closeToTray": p.CloseToTray, "notify": p.Notify, "showSender": p.ShowSender, "startWithWindows": s.sys.startsUp(), "checkUpdates": p.CheckUpdates, "look": p.Look})
+		reply(w, http.StatusOK, map[string]any{"closeToTray": p.CloseToTray, "notify": p.Notify, "showSender": p.ShowSender, "startWithWindows": s.sys.startsUp(), "checkUpdates": p.CheckUpdates, "look": p.Look, "interface": web.UIName(s.showsNew())})
 	case "/app/update":
 		if s.updates == nil {
 			reply(w, http.StatusOK, updateState{Current: version, Error: "This Ona doesn't look for updates (the offline test)."})

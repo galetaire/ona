@@ -36,6 +36,9 @@ type Config struct {
 	// web.Inbox, which then stays at /inbox.html: Settings' editors open in
 	// it. Empty: web.Inbox
 	Page []byte
+	// Asked each time the inbox opens: whether to serve Page now, or
+	// web.Inbox there too (Settings' choice). nil: always Page
+	UsePage func() bool
 	// The page of that inbox's write window (web.Write), served at /write.
 	// Empty: nothing there
 	Write []byte
@@ -66,7 +69,7 @@ func New(c Config) (*Engine, error) {
 		e.page, e.setupPage = web.ForApp(web.Inbox, c.App), web.ForApp(web.Settings, c.App)
 	}
 	if len(c.Page) > 0 {
-		e.page, e.inboxPage = web.ForApp(c.Page, e.app), e.page
+		e.page, e.inboxPage, e.usePage = web.ForApp(c.Page, e.app), e.page, c.UsePage
 	}
 	if len(c.Write) > 0 {
 		e.writePage = web.ForApp(c.Write, e.app)

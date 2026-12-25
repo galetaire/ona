@@ -150,6 +150,8 @@ function themeToggle(button) {
     .side .label { display: none; } .brand img { width: 32px; height: 32px; } .side .bottom { margin: 0 0 0 auto; flex-direction: row; }
     main { padding: 20px 16px 48px; }
   }
+  /* A phone on the Umbrel's page: only the icons fit across */
+  @media (max-width: 560px) { .brand { display: none; } .side { padding: 8px 6px; } .side .top .back { margin: 0; } .side .folder { padding: 9px; } }
 
   /* The phone: a bar with the way back, then every section in one column,
      flat, in the order of --o */
@@ -201,7 +203,7 @@ function themeToggle(button) {
 <nav class="side" aria-label="Ona" data-only="umbrel desktop">
   <a class="brand" href="./"><img src="ona.svg" alt=""><b>Ona</b></a>
   <div class="top"><a class="folder back" href="./" aria-label="Back to inbox"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg><span class="label">Back to inbox</span></a>
-    <a class="folder" href="#signature" data-tab="signature" aria-label="Signature"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c2.5 0 3.5-7 6-7 2 0 .5 6 3 6 2 0 2-3 4-3 1.5 0 2 2 5 2"/><path d="M3 21h18"/></svg><span class="label">Signature</span></a><a class="folder" href="#picture" data-tab="picture" aria-label="Picture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6a7 7 0 0 1 12.4 0"/></svg><span class="label">Picture</span></a><a class="folder" href="#relay" data-tab="relay" aria-label="Relay"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg><span class="label">Relay</span></a><a class="folder" href="#health" data-tab="health" aria-label="Health check"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg><span class="label">Health check</span></a><a class="folder" href="#notifications" data-tab="notifications" aria-label="Notifications" data-only="desktop"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span class="label">Notifications</span></a></div>
+    <a class="folder" href="#signature" data-tab="signature" aria-label="Signature"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c2.5 0 3.5-7 6-7 2 0 .5 6 3 6 2 0 2-3 4-3 1.5 0 2 2 5 2"/><path d="M3 21h18"/></svg><span class="label">Signature</span></a><a class="folder" href="#picture" data-tab="picture" aria-label="Picture"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.6a7 7 0 0 1 12.4 0"/></svg><span class="label">Picture</span></a><a class="folder" href="#relay" data-tab="relay" aria-label="Relay"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg><span class="label">Relay</span></a><a class="folder" href="#health" data-tab="health" aria-label="Health check"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg><span class="label">Health check</span></a><a class="folder" href="#look" data-tab="look" aria-label="Appearance"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg><span class="label">Appearance</span></a><a class="folder" href="#notifications" data-tab="notifications" aria-label="Notifications" data-only="desktop"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span class="label">Notifications</span></a></div>
   <div class="bottom"><button class="folder" id="theme"></button><a class="folder" href="#settings" data-tab="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.2a1.8 1.8 0 0 1 3.4 0l.3.9a1.8 1.8 0 0 0 2.5 1l.8-.4a1.8 1.8 0 0 1 2.4 2.4l-.4.8a1.8 1.8 0 0 0 1 2.5l.9.3a1.8 1.8 0 0 1 0 3.4l-.9.3a1.8 1.8 0 0 0-1 2.5l.4.8a1.8 1.8 0 0 1-2.4 2.4l-.8-.4a1.8 1.8 0 0 0-2.5 1l-.3.9a1.8 1.8 0 0 1-3.4 0l-.3-.9a1.8 1.8 0 0 0-2.5-1l-.8.4a1.8 1.8 0 0 1-2.4-2.4l.4-.8a1.8 1.8 0 0 0-1-2.5l-.9-.3a1.8 1.8 0 0 1 0-3.4l.9-.3a1.8 1.8 0 0 0 1-2.5l-.4-.8a1.8 1.8 0 0 1 2.4-2.4l.8.4a1.8 1.8 0 0 0 2.5-1z"/><circle cx="12" cy="12" r="3"/></svg><span class="label">Settings</span></a></div>
 </nav>
 <header class="bar" data-only="android">
@@ -305,6 +307,18 @@ function themeToggle(button) {
     <label class="check"><input type="checkbox" id="pc-updates"><span>Check for updates every day<span class="hint">Ona asks GitHub, where it's released, and installs nothing without you. An update is checked against Ona's own signing key before it runs.</span></span></label>
     <div class="row"><button class="quiet" id="up-check" type="button">Check now</button><button id="up-install" type="button" hidden>Update</button></div>
     <div class="msg" id="up-msg" role="status"></div>
+  </section>
+</div>
+
+<div class="tab" id="tab-look" data-only="umbrel desktop" hidden>
+  <h1>Appearance</h1>
+  <p class="lead">Which of its two interfaces Ona shows<span data-only="umbrel"> on a computer</span>.</p>
+  <section aria-labelledby="ui-h" class="last">
+    <h2 id="ui-h">…</h2>
+    <p id="ui-what"></p>
+    <p class="muted">Your mail, drafts and settings are the same in both, and you can change back at any time.<span data-only="umbrel"> It changes for every computer that opens this Ona. Phones keep the classic one.</span></p>
+    <div class="row"><button id="ui-use" type="button" disabled>…</button></div>
+    <div class="msg" id="ui-msg" role="status"></div>
   </section>
 </div>
 
@@ -442,6 +456,7 @@ let loaded = false;
 let me = null, lastStatus = null, filled = ''; // filled: what Ona last put in the name field
 
 function render(s) {
+  if (lastStatus?.interface !== s.interface) showInterface(s.interface);
   lastStatus = s;
   $('owners').innerHTML = s.owners.length
     ? `<table>${s.owners.map(o => `<tr><td class="mono" title="${esc(o.hex)}">${me?.pubkey === o.hex ? `<span class="you">${esc(me.address || 'You')}</span>` : ''}${esc(o.npub)}</td><td>${o.messages == null ? '' : `${o.messages} waiting`}</td></tr>`).join('')}</table>`
@@ -663,7 +678,7 @@ function showDesktop(p) {
   $('pc-tray').disabled = !SYS.tray;
 }
 async function loadDesktop() {
-  try { showDesktop(await window.OnaDesktop.prefs()); } catch (e) { say('pc-msg', e.message, true); }
+  try { const p = await window.OnaDesktop.prefs(); showDesktop(p); showInterface(p.interface); } catch (e) { say('pc-msg', e.message, true); say('ui-msg', e.message, true); }
   for (const [id, key] of Object.entries(PC)) $(id).onchange = async () => {
     say('pc-msg', '');
     try { showDesktop(await window.OnaDesktop.prefs({[key]: $(id).checked})); }
@@ -808,14 +823,34 @@ $('check').onclick = async () => {
   }
 };
 
+// ---------- Which interface ----------
+
+// Today's page (inbox.html) or the new one (desktop.js), which has this
+// choice in its own Appearance: here it's mostly the way there
+function showInterface(name) {
+  const isNew = name === 'new';
+  $('ui-h').textContent = isNew ? 'You\'re using the new interface' : 'Try the new interface';
+  $('ui-what').textContent = isNew ? 'The classic one shows the list or a message, one at a time.'
+    : 'Folders, the list and the message side by side, tabs, a right-click menu, dragging to folders, and a window of its own to write in.';
+  $('ui-use').textContent = isNew ? 'Use the classic interface' : 'Use the new interface';
+  $('ui-use').disabled = false;
+  $('ui-use').onclick = async () => {
+    const next = {interface: isNew ? 'classic' : 'new'};
+    $('ui-use').disabled = true;
+    say('ui-msg', '');
+    try { await (UMBREL ? api('PUT', 'api/interface', next) : window.OnaDesktop.prefs(next)); location.assign('./'); }
+    catch (e) { say('ui-msg', e.message, true); $('ui-use').disabled = false; }
+  };
+}
+
 // ---------- The panels ----------
 
-// Settings, Signature, Picture, Relay and Health check, on the Umbrel and
-// the computer, and the computer's Notifications (the phone shows them all,
+// Settings, Signature, Picture, Relay, Health check and Appearance, on the
+// Umbrel and the computer, and the computer's Notifications (the phone shows them all,
 // one under the other). The two
 // editors are the inbox page's own, in a frame that's loaded the first time
 // it's shown.
-const TABS = ['settings', 'signature', 'picture', 'relay', 'health', ...(APP === 'desktop' ? ['notifications'] : [])];
+const TABS = ['settings', 'signature', 'picture', 'relay', 'health', 'look', ...(APP === 'desktop' ? ['notifications'] : [])];
 function showTab() {
   const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'settings';
   for (const t of TABS) $(`tab-${t}`).hidden = t !== tab;
