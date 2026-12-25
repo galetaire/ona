@@ -128,6 +128,17 @@ func startFakeClau(t *testing.T, relayURL string, user key, secret string) *fake
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The relay counts the subscription a moment after it's asked for, and
+	// drops requests until then. Clau can't read these, so it answers none.
+	for start, stray := time.Now(), newKey(); ; time.Sleep(5 * time.Millisecond) {
+		ev := nostr.Event{Kind: KindNostrConnect, CreatedAt: nostr.Now(), Tags: nostr.Tags{{"p", user.pk}}, Content: "listening?"}
+		ev.Sign(stray.sk)
+		if err := conn.Publish(ctx, ev); err == nil {
+			break
+		} else if time.Since(start) > 10*time.Second {
+			t.Fatalf("Clau's relay: %v", err)
+		}
+	}
 	local := &localSigner{user.sk, user.pk}
 	go func() {
 		for {
