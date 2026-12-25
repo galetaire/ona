@@ -426,6 +426,47 @@ func TestAppPages(t *testing.T) {
 	}
 }
 
+// An app's own page takes the inbox's place, which stays at /inbox.html;
+// without one there's nothing there.
+func TestOwnPage(t *testing.T) {
+	lookup := func(context.Context, string) (ona.TXTAnswer, error) { return ona.TXTAnswer{}, nil }
+	get := func(e *Engine, path string) (int, string) {
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("X-Ona-Token", token)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	c := Config{DataDir: t.TempDir(), Lookup: lookup, CacheKey: make([]byte, 32), Token: token, App: "desktop", Head: []byte("<!--app-->")}
+	e, err := New(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.Close)
+	if code, _ := get(e, "/inbox.html"); code != 404 {
+		t.Errorf("no page of its own, and /inbox.html is there: %d", code)
+	}
+	c.DataDir, c.Page = t.TempDir(), []byte(`<html lang="en"><head></head>mine</html>`)
+	own, err := New(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(own.Close)
+	if _, body := get(own, "/"); body != `<html lang="en" data-app="desktop"><head><!--app--></head>mine</html>` {
+		t.Errorf("its own page: %s", body)
+	}
+	_, was := get(e, "/")
+	if code, body := get(own, "/inbox.html"); code != 200 || body != was {
+		t.Errorf("/inbox.html isn't the inbox page: %d", code)
+	}
+	// As every page, only with the engine's token
+	rec := httptest.NewRecorder()
+	own.ServeHTTP(rec, httptest.NewRequest("GET", "/inbox.html", nil))
+	if rec.Code != 403 {
+		t.Errorf("without the token: %d", rec.Code)
+	}
+}
+
 // Settings shows the Handshake chain's headers once the engine has them
 func TestHandshakeState(t *testing.T) {
 	lookup := func(context.Context, string) (ona.TXTAnswer, error) { return ona.TXTAnswer{}, nil }

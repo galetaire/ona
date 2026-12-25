@@ -582,6 +582,9 @@ func TestInbox(t *testing.T) {
 	if len(s.Messages) != 2 || s.Failed != 1 {
 		t.Fatalf("got %d messages, %d failed: %+v", len(s.Messages), s.Failed, s.Messages)
 	}
+	if age := time.Now().Unix() - s.CheckedAt; age < 0 || age > 60 {
+		t.Fatalf("checked at %d, %d s ago", s.CheckedAt, age)
+	}
 	ids := map[string]bool{s.Messages[0].ID: true, s.Messages[1].ID: true}
 	if !ids[first.ID] || !ids[second.ID] {
 		t.Fatal("missing a message")

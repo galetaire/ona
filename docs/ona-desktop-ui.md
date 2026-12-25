@@ -1,6 +1,6 @@
 # Ona for desktop: a new interface, in Thunderbird's style
 
-A plan, 25 December 2026. Phase 1 is done; nothing looks different yet. The goal: Ona on Windows, Linux and Mac laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. The Umbrel and Android keep today's interface.
+A plan, 25 December 2026. Phases 1 and 2 are done: the new window opens with `Ona.exe -newui`, for reading. Without it nothing looks different. The goal: Ona on Windows, Linux and Mac laid out like [Thunderbird](https://github.com/thunderbird/thunderbird-desktop)'s desktop app, with folders, the list and the message on screen together. The Umbrel and Android keep today's interface.
 
 **The mockup:** [mockups/ona-desktop-ui.html](mockups/ona-desktop-ui.html), one file with invented mail. Open it in a browser and click around: nothing is sent or saved.
 
@@ -18,7 +18,7 @@ A plan, 25 December 2026. Phase 1 is done; nothing looks different yet. The goal
 | Write | A window of its own, so mail can be read meanwhile | Takes the list's place |
 | Status bar | Relays connected, last check, unread | Beside the folder's name |
 
-The panes are resized by dragging, and Ona remembers their sizes, the layout and the spacing (in `desktop.json`). Below 900 pixels wide the message goes under the list.
+The panes are resized by dragging, and Ona remembers their sizes, the layout and the spacing (in `desktop.json`). Below 860 pixels wide the message goes under the list.
 
 **What stays Ona's own:**
 
@@ -47,7 +47,7 @@ apps/ona-desktop/web/
   desktop.js
 ```
 
-The new page uses the engine's calls as they are (`api/inbox/…`). The engine gets one new field, `Page` in `onaapp.Config`, so the app can hand it a page; empty, it serves `inbox.html` as now ([app.go](../packages/ona-app/app.go)).
+The new page uses the engine's calls as they are (`api/inbox/…`). The engine gets one new field, `Page` in `onaapp.Config`, so the app can hand it a page; empty, it serves `inbox.html` as now ([app.go](../packages/ona-app/app.go)). When it's given one, today's page stays at `/inbox.html`: Settings' Signature and Picture tabs show it in a frame, and what the new window can't do yet links there. The inbox's state also says when your relay was last read (`checkedAt`), for the status bar.
 
 ### The shared script
 
@@ -69,7 +69,14 @@ The new page uses the engine's calls as they are (`api/inbox/…`). The engine g
    - `shared_test.js` tests it without a page: Markdown (4,000 mixes of marks and HTML give only the tags Ona makes), conversations, folders and who a reply goes to. Ten faults put in on purpose were all caught.
    - Tried in the real apps: Windows in the offline test world (reply, reaction, draft, archive and undo, folder, alias, signature), and Android in the emulator without a network (its folders, writing, a conversation given to it).
    - Not tried: Linux and Mac, and an installed Umbrel. No release carries it yet.
-2. **The window.** `desktop.html` behind a flag (`Ona.exe -newui`): spaces, folders, list, message pane, layouts, light and dark. Reading only. The list draws only the rows on screen, so thousands of conversations scroll smoothly.
+2. **The window: done (25 December 2026).** `desktop.html` behind a flag (`Ona.exe -newui`): spaces, folders, list, message pane, layouts, light and dark. Reading only: opening mail marks it read, and nothing else changes it.
+   - The list keeps about 20 rows in the page whatever its length. With 3,000 conversations, opening one takes about 15 ms; with 20,000 (40,000 messages), about 75 ms, and a search 270 ms. New mail arriving doesn't move the rows you're looking at.
+   - Older messages are folded, and a long conversation shows its last ones first.
+   - The layout, the spacing and the sizes are kept in `desktop.json`, under `look`.
+   - Until its phase comes, writing, signing in, and accepting or blocking someone happen on today's page, one link away; its logo leads back.
+   - Tested with a made-up inbox (45 checks: folders, search, keys, menus, folding, notifications, no answer from the engine, signing out and in), in windows from 480 × 360 to 1280 × 820, and by the Go tests.
+   - Tried in the real app, in the offline test world: Windows (reading, Settings and its signature, today's page and back, the layout kept after a restart), and Linux in WSL (reading, the table, the message below).
+   - Not tried: a Mac (its tour now takes pictures of the new window too, the next time it runs), a screen reader, a real inbox.
 3. **Working with mail.** Every action, right-click, dragging, selecting several, undo, tabs, the quick filter, sorting, keys. Notification clicks and the tray's Write (`onaGo`).
 4. **Writing.** The write window, replies, drafts, attachments, formatting, emoji, autocomplete.
 5. **People, Settings, first run.** Settings opens today's `settings.html` in a tab, with Appearance added. Connecting Clau or a key gets its screens too.

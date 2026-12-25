@@ -172,6 +172,8 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ShowSender       *bool `json:"showSender"`
 		StartWithWindows *bool `json:"startWithWindows"`
 		CheckUpdates     *bool `json:"checkUpdates"`
+		// How the new window looks, all of it
+		Look *look `json:"look"`
 		// Updates: ask GitHub now, or install the newer Ona
 		Check   bool `json:"check"`
 		Install bool `json:"install"`
@@ -244,12 +246,15 @@ func (s *shell) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					*c.to = *c.from
 				}
 			}
+			if body.Look != nil {
+				p.Look = body.Look.sane()
+			}
 		})
 		if err != nil {
 			reply(w, http.StatusInternalServerError, map[string]string{"error": "Couldn't keep it: " + err.Error()})
 			return
 		}
-		reply(w, http.StatusOK, map[string]bool{"closeToTray": p.CloseToTray, "notify": p.Notify, "showSender": p.ShowSender, "startWithWindows": s.sys.startsUp(), "checkUpdates": p.CheckUpdates})
+		reply(w, http.StatusOK, map[string]any{"closeToTray": p.CloseToTray, "notify": p.Notify, "showSender": p.ShowSender, "startWithWindows": s.sys.startsUp(), "checkUpdates": p.CheckUpdates, "look": p.Look})
 	case "/app/update":
 		if s.updates == nil {
 			reply(w, http.StatusOK, updateState{Current: version, Error: "This Ona doesn't look for updates (the offline test)."})

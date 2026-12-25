@@ -780,8 +780,10 @@ type InboxStatus struct {
 	Picture string            `json:"picture,omitempty"`
 	Avatars map[string]string `json:"avatars"`
 	// Inbox relays read, of how many, while Stage is "relays"
-	Relays      [2]int            `json:"relays"`
-	Progress    [2]int            `json:"progress"`
+	Relays   [2]int `json:"relays"`
+	Progress [2]int `json:"progress"`
+	// When your relay was last read (Unix seconds; 0 before the first time)
+	CheckedAt   int64             `json:"checkedAt,omitempty"`
 	Failed      int               `json:"failed"`
 	RelayErrors map[string]string `json:"relayErrors"`
 	Contacts    map[string]string `json:"contacts"`
@@ -852,6 +854,9 @@ func (in *Inbox) Status() InboxStatus {
 	s := InboxStatus{Connecting: in.connecting, AuthURL: in.authURL, ConnectErr: in.connectErr, Address: in.state.Address, Signature: in.state.Signature,
 		Refreshing: in.refreshing, Stage: in.stage, Relays: in.relaysRead, Progress: in.progress, Failed: in.failed, RelayErrors: map[string]string{},
 		Contacts: map[string]string{}, Aliases: map[string]string{}, Known: map[string]bool{}, Blocked: map[string]bool{}, Accepted: map[string]int64{}, Forgotten: map[string]int64{}, Folders: map[string]string{}, Unverified: map[string]string{}, Messages: []Message{}, Reactions: []Reaction{}, Avatars: map[string]string{}, Marks: map[string]Mark{}, Drafts: in.draftList()}
+	if !in.lastLocal.IsZero() {
+		s.CheckedAt = in.lastLocal.Unix()
+	}
 	for k, v := range in.relayErrors {
 		s.RelayErrors[k] = v
 	}

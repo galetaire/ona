@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 )
 
@@ -25,6 +26,41 @@ type prefs struct {
 	// Mail up to here has been notified (or was there before): old mail
 	// isn't news
 	NotifiedUpTo int64 `json:"notifiedUpTo,omitempty"`
+	// How the new window looks (web/desktop.js)
+	Look look `json:"look"`
+}
+
+// look: how you left the new window's panes and list. What's left out is
+// the page's to choose.
+type look struct {
+	Layout      string `json:"layout,omitempty"`  // the message: "side", beside the list, or "below"
+	List        string `json:"list,omitempty"`    // "cards" or "table"
+	Spacing     string `json:"spacing,omitempty"` // "compact", "default" or "relaxed"
+	HideMessage bool   `json:"hideMessage,omitempty"`
+	HideFolders bool   `json:"hideFolders,omitempty"`
+	HideBoxes   bool   `json:"hideBoxes,omitempty"` // Archive's folders, shut
+	// The panes' sizes, in the page's pixels
+	FoldersWidth int `json:"foldersWidth,omitempty"`
+	ListWidth    int `json:"listWidth,omitempty"`
+	ListHeight   int `json:"listHeight,omitempty"`
+}
+
+// sane: l without what the page doesn't know
+func (l look) sane() look {
+	one := func(v *string, of ...string) {
+		if !slices.Contains(of, *v) {
+			*v = ""
+		}
+	}
+	one(&l.Layout, "side", "below")
+	one(&l.List, "cards", "table")
+	one(&l.Spacing, "compact", "default", "relaxed")
+	for _, n := range []*int{&l.FoldersWidth, &l.ListWidth, &l.ListHeight} {
+		if *n < 0 || *n > 10000 {
+			*n = 0
+		}
+	}
+	return l
 }
 
 // prefStore: the choices, read once, saved on each change
@@ -38,6 +74,7 @@ func openPrefs(dataDir string) *prefStore {
 	s := &prefStore{file: filepath.Join(dataDir, prefsFile), p: prefs{CloseToTray: true, Notify: true, ShowSender: true, CheckUpdates: true}}
 	if data, err := os.ReadFile(s.file); err == nil {
 		json.Unmarshal(data, &s.p)
+		s.p.Look = s.p.Look.sane()
 	}
 	return s
 }

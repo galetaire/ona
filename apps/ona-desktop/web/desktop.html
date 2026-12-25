@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ona</title>
+<link rel="icon" href="ona.svg" type="image/svg+xml">
+<script>
+// Settings shows the signature and picture editors in a frame
+// (./#signature, ./#picture): those are in today's inbox page
+const EMBED = false;
+if (/^#(signature|picture)$/.test(location.hash)) location.replace('inbox.html' + location.hash);
+// Light or dark: the saved choice, which Settings and today's page share,
+// else the system's. Before the page paints, so it never flashes the other.
+const themeQuery = matchMedia('(prefers-color-scheme: dark)');
+let paintTheme = () => {};
+function applyTheme() {
+  document.documentElement.dataset.theme = localStorage.getItem('ona-theme') || (themeQuery.matches ? 'dark' : 'light');
+  paintTheme();
+}
+applyTheme();
+themeQuery.addEventListener('change', applyTheme);
+addEventListener('storage', e => { if (e.key === 'ona-theme') applyTheme(); });
+</script>
+<style>
+/* desktop.css */
+</style>
+</head>
+<body>
+<div id="root"><p class="wait">Loading…</p></div>
+<div id="float"></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+/* shared.js */
+/* desktop.js */
+</script>
+</body>
+</html>

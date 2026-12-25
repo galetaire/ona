@@ -12,10 +12,11 @@ and its phases are in `docs/ona-desktop.md`.
 | `hello_windows.go` | Windows Hello's prompt before Ona shows your secret key (WinRT's `UserConsentVerifier`) |
 | `secret_windows.go` | The key kept out of screenshots while shown, and out of the clipboard history when copied |
 | `shell.go` | What the page asks of the app, under `/app/`: your key (`window.OnaSecret`; only the app asks the engine for it, after Windows Hello), saving a file sent to you with Windows' Save dialog (`window.OnaFiles`), Settings' choices and updates, and links out of Ona, opened in your browser |
+| `page.go`, `web/` | The new interface, for the desktop only (`docs/ona-desktop-ui.md`): `desktop.html`, its styles and its script, joined with the script all of Ona's pages share (`packages/ona-relay/web/shared.js`). Shown with `-newui`; today's page is then at `/inbox.html` |
 | `place.go`, `place_windows.go` | The window opens where you left it (`window.json`), or on screen if that monitor is gone |
 | `desktop.go` | Ona's icon in the tray and its menu, closing to the tray, notifications' clicks |
 | `notify.go` | New mail as Windows notifications, by the phone's rule |
-| `prefs.go` | Settings' Notifications tab: the tray, new mail, start with Windows, updates (`desktop.json`) |
+| `prefs.go` | Settings' Notifications tab: the tray, new mail, start with Windows, updates; and how you left the new interface's window: layout, spacing, sizes (`desktop.json`) |
 | `startup_windows.go` | Start with Windows: Ona's value in your account's Run key |
 | `update.go` | Updates: asks GitHub's releases for a newer Ona, believes only a manifest signed with Ona's key, downloads and checks the installer, runs it |
 | `version.go` | Ona for Windows' version, read by the build |
@@ -25,7 +26,8 @@ and its phases are in `docs/ona-desktop.md`.
 | `world.go` | `-offline`: a relay on 127.0.0.1 and two made-up names, `me` and `pal`, to try it without the real network |
 | `resolvers_windows.go` | The DNS servers of the connections that are up, which the Handshake engine asks when its own nameservers don't answer (as on a network that lets devices reach only its resolver) |
 | `icann-tlds.txt` | IANA's TLD list, built in (the same as the Android app's) |
-| `shell_test.go`, `update_test.go` | The page's requests to the app, and updates against a stand-in for GitHub |
+| `shell_test.go`, `page_test.go`, `update_test.go` | The page's requests to the app, the new interface's page in one piece, and updates against a stand-in for GitHub |
+| `tour.go` | `-offline -tour`: shows each view in turn and says its name, for the screenshots GitHub's Mac takes |
 
 Ona keeps its files in `%LOCALAPPDATA%\Ona` (or the folder `-data` names): the
 inbox's state (`inbox.json`), where your mail is kept and how Ona signs
@@ -48,10 +50,15 @@ Ona.exe                       # your Ona
 Ona.exe -offline              # the world of its own, in %LOCALAPPDATA%\Ona-offline
 Ona.exe -offline -selftest    # sends between me and pal without a window
 Ona.exe -offline -notify      # with Windows notifications (registers Ona with Windows); pal writes again after 45 s
+Ona.exe -offline -newui       # the new interface, for reading so far
 Ona.exe -tray                 # in the tray, without the window (as Windows starts it)
 Ona.exe -data <folder>        # another data folder
 Ona.exe -quit                 # quits the Ona running for that data folder (the installer does, before replacing it)
 ```
+
+`-newui` counts only for the copy that starts: if Ona is already running for
+that data folder (look in the tray), opening it again brings its window
+forward as it is. Quit it first, or use `-offline`, which runs beside it.
 
 For the `.exe`'s icon and version, run `go run ./build/syso` first (it writes
 `rsrc_windows_amd64.syso`, which `go build` links in).

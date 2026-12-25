@@ -306,8 +306,14 @@ func TestDesktopPrefs(t *testing.T) {
 		if code != 200 {
 			t.Fatalf("prefs: %d %s", code, out)
 		}
-		var p map[string]bool
-		json.Unmarshal([]byte(out), &p)
+		var all map[string]any
+		json.Unmarshal([]byte(out), &all)
+		p := map[string]bool{}
+		for k, v := range all {
+			if on, ok := v.(bool); ok {
+				p[k] = on
+			}
+		}
 		return p
 	}
 	if p := ask(`{}`); !p["closeToTray"] || !p["notify"] || !p["showSender"] || p["startWithWindows"] {
@@ -318,6 +324,16 @@ func TestDesktopPrefs(t *testing.T) {
 	}
 	if again := openPrefs(filepath.Dir(sh.prefs.file)).get(); again.CloseToTray || again.ShowSender || !again.Notify {
 		t.Errorf("kept: %+v", again)
+	}
+	// The new window's look: kept whole, without what the page doesn't know,
+	// and left alone by the other choices
+	ask(`{"look": {"layout": "below", "list": "tiles", "spacing": "compact", "hideFolders": true, "foldersWidth": 260, "listWidth": -5}}`)
+	ask(`{"notify": true}`)
+	if again, want := openPrefs(filepath.Dir(sh.prefs.file)).get().Look, (look{Layout: "below", Spacing: "compact", HideFolders: true, FoldersWidth: 260}); again != want {
+		t.Errorf("the look kept: %+v, want %+v", again, want)
+	}
+	if _, out := do(sh, "POST", "/app/prefs", `{}`, "X-Ona-Token", sh.token); !strings.Contains(out, `"look":{"layout":"below","spacing":"compact","hideFolders":true,"foldersWidth":260}`) {
+		t.Errorf("the look told to the page: %s", out)
 	}
 	ask(`{"startWithWindows": true}`)
 	if strings.Join(sys.calls, ",") != "start up" {

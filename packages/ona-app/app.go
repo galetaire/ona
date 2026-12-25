@@ -32,6 +32,10 @@ type Config struct {
 	NativeToken string
 	// The page's data-app: "android" or "desktop"
 	App string
+	// The app's own inbox page (made with web.WithShared), served in place of
+	// web.Inbox, which then stays at /inbox.html: Settings' editors open in
+	// it. Empty: web.Inbox
+	Page []byte
 	// The app's pipes, for a signer app (Android only; nil elsewhere)
 	Bridge *AppBridge
 	// Put in both pages' <head>: the app's own script for the page (the
@@ -58,11 +62,17 @@ func New(c Config) (*Engine, error) {
 		e.app = c.App
 		e.page, e.setupPage = web.ForApp(web.Inbox, c.App), web.ForApp(web.Settings, c.App)
 	}
+	if len(c.Page) > 0 {
+		e.page, e.inboxPage = web.ForApp(c.Page, e.app), e.page
+	}
 	if len(c.Head) > 0 {
 		head := func(page []byte) []byte {
 			return bytes.Replace(page, []byte("</head>"), append(append([]byte{}, c.Head...), "</head>"...), 1)
 		}
 		e.page, e.setupPage = head(e.page), head(e.setupPage)
+		if e.inboxPage != nil {
+			e.inboxPage = head(e.inboxPage)
+		}
 	}
 	return e, nil
 }

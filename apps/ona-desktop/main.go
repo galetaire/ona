@@ -54,6 +54,7 @@ func main() {
 	inTray := flag.Bool("tray", false, "start in the tray, without the window (as the system starts it at sign-in)")
 	notify := flag.Bool("notify", false, "with -offline: the system's notifications too, as Ona has without -offline")
 	tour := flag.Bool("tour", false, "with -offline: show the window's main views one after another, saying each on standard output (for screenshots), and quit")
+	newUI := flag.Bool("newui", false, "the new window (docs/ona-desktop-ui.md): folders, list and message together. It only reads, for now")
 	quit := flag.Bool("quit", false, "quit the Ona running for this data folder (the installer, before it replaces Ona)")
 	flag.CommandLine.Parse(launchArgs(os.Args[1:]))
 	if *dataDir != home {
@@ -125,6 +126,9 @@ func main() {
 	}
 	var startTour func() // -tour, once the window is there
 	cfg := onaapp.Config{DataDir: *dataDir, CacheKey: key, Token: sh.token, NativeToken: sh.native, App: "desktop", Head: []byte(pageHead + systemHead(thisSystem()))}
+	if *newUI {
+		cfg.Page = desktopPage
+	}
 	if *offline {
 		w, err := newWorld(*dataDir, cfg)
 		if err != nil {
@@ -143,7 +147,7 @@ func main() {
 		}
 		sh.engine = w.engine
 		if *tour {
-			startTour = func() { go d.tour(w) }
+			startTour = func() { go d.tour(w, *newUI) }
 		}
 		// To see a notification: pal writes again once you've had time to
 		// close the window

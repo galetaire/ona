@@ -69,6 +69,9 @@ type Engine struct {
 	// The inbox and settings pages (web.Inbox, web.Settings), marked as the
 	// app's: "android" offers a signer app beside Clau, and a phone's layout
 	page, setupPage []byte
+	// web.Inbox, at /inbox.html, when the app brings a page of its own (nil
+	// otherwise)
+	inboxPage []byte
 	// "android" or "desktop": what the engine calls the device in what it says
 	app string
 }
@@ -337,6 +340,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Cache-Control", "no-store")
 		w.Write(e.page)
+	case path == "/inbox.html" && e.inboxPage != nil && r.Method == http.MethodGet:
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		h.Set("Cache-Control", "no-store")
+		w.Write(e.inboxPage)
 	case path == "/setup" && r.Method == http.MethodGet:
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Cache-Control", "no-store")
