@@ -379,6 +379,12 @@
   .fmt-sel { border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 13px; padding: 5px 4px; max-width: 10em; field-sizing: content; }
   .fmt-sel option { background: var(--sheet); color: var(--ink); }
   .fmt-sel:hover { background: var(--chip); }
+  /* Safari and the Mac's app draw a select with the system's old bevel: plain
+     there, with an arrow of its own. Only Apple's engine knows this font */
+  @supports (font: -apple-system-body) {
+    .fmt-sel, .fmt-sel:hover, .fmt-sel:focus-visible { -webkit-appearance: none; appearance: none; padding-right: 18px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%237A8BA8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 5px center; }
+  }
   .rich { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
   .rich[data-placeholder]:empty::before { content: attr(data-placeholder); color: var(--muted); }
   .rich td, .rich th { min-width: 4em; }
