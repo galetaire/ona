@@ -96,6 +96,13 @@ func ForApp(page []byte, app string) []byte {
 	return bytes.Replace(page, []byte(`<html lang="en">`), []byte(`<html lang="en" data-app="`+app+`">`), 1)
 }
 
+// Relay is what a browser sees at the relay's own address, which is public:
+// what this is and where to get Ona, never whose relay it is. The logo is
+// drawn in it, so it loads nothing.
+//
+//go:embed relay.html
+var Relay []byte
+
 // Logo is the pages' logo, Windows' drawing (apps/ona-desktop/icons/icon.svg)
 // centred in a square. The Umbrel menu's icon, ona-inbox/ona.svg, is the
 // Android launcher's instead, on its peach square.

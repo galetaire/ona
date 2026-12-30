@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ona inbox</title>
+<meta name="description" content="A Nostr relay for private messages (NIP-17).">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox=%220 -235.5 1257 1257%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg transform=%22translate(-410 -769)%22%3E%3Cpath d=%22M433 910.503C433 842.294 488.294 787 556.503 787L1445.5 787C1513.71 787 1569 842.294 1569 910.503L1569 1404.5C1569 1472.71 1513.71 1528 1445.5 1528L556.503 1528C488.294 1528 433 1472.71 433 1404.5Z%22 fill=%22%23F4F7FB%22 fill-rule=%22evenodd%22/%3E%3Cpath d=%22M435.5 1281.74 435.5 1370.38 438.974 1431.21 468.505 1495.52 503.246 1525.07 602.26 1535.5 887.142 1533.76 1364.84 1528.55 1467.33 1526.81 1521.18 1507.69 1533.34 1485.1 1488.17 1464.24 1430.85 1406.88 1420.43 1328.67 1432.59 1318.24 1479.49 1264.36 1547.23 1245.24 1578.5 1208.74 1568.08 1172.24 1486.43 1114.88 1383.95 1097.5 1290.14 1114.88 1206.76 1146.17 1135.54 1187.88 1055.64 1240.02 965.31 1290.43 887.142 1323.45 802.025 1346.05 701.274 1351.26 605.734 1335.62 508.458 1307.81 459.819 1288.69 435.5 1281.74Z%22 stroke=%22%2314264A%22 stroke-width=%224.58333%22 stroke-miterlimit=%228%22 fill=%22%237FB1DB%22 fill-rule=%22evenodd%22/%3E%3Cpath d=%22M477 858 990.757 1146.92%22 stroke=%22%2314264A%22 stroke-width=%2245.8333%22 stroke-linecap=%22round%22 stroke-miterlimit=%228%22 fill=%22none%22 fill-rule=%22evenodd%22/%3E%3Cpath d=%22M0 0 542.243 288.915%22 stroke=%22%2314264A%22 stroke-width=%2245.8333%22 stroke-linecap=%22round%22 stroke-miterlimit=%228%22 fill=%22none%22 fill-rule=%22evenodd%22 transform=%22matrix(-1 0 0 1 1532.24 858)%22/%3E%3Cpath d=%22M981.395 1281.97C1111.22 1178.93 1260.45 1107.34 1350.73 1104.8%22 stroke=%22%2314264A%22 stroke-width=%2245.8333%22 stroke-linecap=%22round%22 stroke-miterlimit=%228%22 fill=%22none%22 fill-rule=%22evenodd%22/%3E%3Cpath d=%22M20.8685 567.845C-31.1166 379.492 16.6573 162.23 133.017 57.8269%22 stroke=%22%2314264A%22 stroke-width=%2245.8333%22 stroke-linecap=%22round%22 stroke-miterlimit=%228%22 fill=%22none%22 fill-rule=%22evenodd%22 transform=%22matrix(0.21992 -0.975518 -0.975518 -0.21992 1003.96 1428.12)%22/%3E%3Cpath d=%22M433 915.336C433 847.22 488.22 792 556.336 792L1445.66 792C1513.78 792 1569 847.22 1569 915.336L1569 1408.66C1569 1476.78 1513.78 1532 1445.66 1532L556.336 1532C488.22 1532 433 1476.78 433 1408.66Z%22 stroke=%22%2314264A%22 stroke-width=%2245.8333%22 stroke-miterlimit=%228%22 fill=%22none%22 fill-rule=%22evenodd%22/%3E%3Cpath d=%22M1540.8 1476.94C1476.52 1481.02 1422.13 1432.63 1419.34 1368.86 1416.54 1305.1 1466.39 1250.09 1530.68 1246.01 1572.82 1243.33 1612.66 1263.46 1634.85 1298.63%22 stroke=%22%2314264A%22 stroke-width=%2245.8333%22 stroke-linecap=%22round%22 stroke-miterlimit=%228%22 fill=%22none%22 fill-rule=%22evenodd%22/%3E%3Cpath d=%22M15.2891 549.841C-19.0181 385.452 5.72821 195.628 75.8416 85.3544%22 stroke=%22%2314264A%22 stroke-width=%2245.8333%22 stroke-linecap=%22round%22 stroke-miterlimit=%228%22 fill=%22none%22 fill-rule=%22evenodd%22 transform=%22matrix(-0.28931 -0.957235 -0.957235 0.28931 1313.78 1387.36)%22/%3E%3Cpath d=%22M1520 1190.5C1520 1173.66 1532.98 1160 1549 1160 1565.02 1160 1578 1173.66 1578 1190.5 1578 1207.34 1565.02 1221 1549 1221 1532.98 1221 1520 1207.34 1520 1190.5Z%22 fill=%22%237FB1DB%22 fill-rule=%22evenodd%22/%3E%3Cpath d=%22M1359.2 1104.17C1489.54 1093.91 1594.06 1164.25 1643.46 1295.44%22 stroke=%22%2314264A%22 stroke-width=%2245.8333%22 stroke-linecap=%22round%22 stroke-miterlimit=%228%22 fill=%22none%22 fill-rule=%22evenodd%22/%3E%3Cpath d=%22M1214.98 1333.76C1321 1211.11 1483.04 1168.32 1576.89 1238.18 1591.15 1248.79 1603.32 1261.7 1613.12 1276.61%22 stroke=%22%2314264A%22 stroke-width=%2245.8333%22 stroke-linecap=%22round%22 stroke-miterlimit=%228%22 fill=%22none%22 fill-rule=%22evenodd%22/%3E%3Cpath d=%22M1442 1362.5C1442 1310.31 1485.43 1268 1539 1268 1592.57 1268 1636 1310.31 1636 1362.5 1636 1414.69 1592.57 1457 1539 1457 1485.43 1457 1442 1414.69 1442 1362.5Z%22 fill=%22%23ED7D31%22 fill-rule=%22evenodd%22/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  /* What a browser sees at the relay's address. One file that loads nothing
+     else, and says nothing about whose relay it is. */
+  :root {
+    color-scheme: light dark;
+    --harbour: #1E3560; --deep: #14264A; --orange: #ED7D31; --sky: #7FB1DB; --foam: #FBE5D6; --morning: #F4F7FB;
+    --air: var(--morning); --ink: var(--deep); --sun: var(--foam); --near: var(--harbour);
+    font: 400 20px/1.5 "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) { :root { --air: var(--harbour); --ink: var(--morning); --sun: #2B4675; --near: var(--deep); } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--air); color: var(--ink); }
+  main { position: relative; min-height: 100vh; min-height: 100svh; overflow: hidden; display: grid; grid-template-rows: 1fr var(--sea); --sea: clamp(210px, 36vh, 400px); --side: max(24px, calc((100vw - 1080px) / 2)); }
+
+  .say { position: relative; z-index: 4; align-self: center; padding: 48px 0 40px var(--side); }
+  h1 { margin: 0; font-size: clamp(52px, 8.4vw, 108px); line-height: 1; font-weight: 700; letter-spacing: -.035em; white-space: nowrap; }
+  p { margin: 0; text-wrap: balance; }
+  .say p { margin-top: 22px; font-size: clamp(21px, 2.3vw, 28px); line-height: 1.35; max-width: 17em; }
+
+  /* The letter, afloat: the far wave behind it, the near one in front */
+  .sun { position: absolute; z-index: 0; right: calc(var(--side) - 10px); bottom: calc(var(--sea) - 190px); width: 470px; height: 470px; border-radius: 50%; background: var(--sun); }
+  .letter { position: absolute; z-index: 2; right: calc(var(--side) + 5px); bottom: calc(var(--sea) - 92px); width: 440px; transform: rotate(-4deg); animation: settle 1.8s cubic-bezier(.3, 0, .2, 1) both; }
+  @keyframes settle { from { transform: translateY(-16px) rotate(3deg); } 55% { transform: translateY(9px) rotate(-6.5deg); } }
+  @media (prefers-reduced-motion: reduce) { .letter { animation: none; } }
+  .wave { position: absolute; left: 0; width: 100%; min-width: 900px; stroke: var(--deep); stroke-width: 11; }
+  .wave path { vector-effect: non-scaling-stroke; }
+  .far { z-index: 1; bottom: 0; height: calc(var(--sea) + 46px); fill: var(--sky); }
+  .near { z-index: 3; bottom: 0; height: calc(var(--sea) - 34px); fill: var(--near); }
+
+  .go { position: relative; z-index: 4; align-self: end; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 40px; padding: 0 var(--side) clamp(24px, 6vh, 62px); color: var(--morning); font-size: clamp(21px, 2.3vw, 28px); font-weight: 600; }
+  .go a { padding: 8px 0; color: inherit; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 3px; text-underline-offset: 7px; }
+  .go a:hover { text-decoration-thickness: 6px; } .go a:focus-visible { outline: 3px solid var(--sky); outline-offset: 6px; border-radius: 4px; }
+
+  @media (max-width: 1000px) {
+    .letter { width: 40vw; } .sun { width: 44vw; height: 44vw; bottom: calc(var(--sea) - 17vw); right: calc(var(--side) - 2vw); }
+    .say p { max-width: 13em; }
+  }
+  @media (max-width: 640px) {
+    main { --sea: 226px; grid-template-rows: auto 1fr var(--sea); }
+    .say { align-self: start; padding: 56px 24px 0; } .say p { max-width: 17em; } .go { grid-row: 3; padding-bottom: 28px; }
+    .letter { width: min(74vw, 330px); right: 50%; margin-right: calc(min(74vw, 330px) / -2); bottom: calc(var(--sea) - 72px); }
+    .sun { width: min(82vw, 370px); height: min(82vw, 370px); right: 50%; margin-right: calc(min(82vw, 370px) / -2); bottom: calc(var(--sea) - 130px); }
+    .wave { stroke-width: 8; }
+  }
+  /* No height for the picture: the words come first */
+  @media (max-height: 480px) { main { --sea: 130px; } .say { padding-top: 24px; padding-bottom: 16px; } .letter { width: 30vw; } h1 { font-size: 48px; } .say p { margin-top: 10px; } .go { padding-bottom: 14px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="say">
+    <h1>Ona inbox</h1>
+    <p>A Nostr relay for private messages (NIP-17).</p>
+  </div>
+  <div class="sun" aria-hidden="true"></div>
+  <svg class="wave far" viewBox="0 0 1440 400" preserveAspectRatio="none" aria-hidden="true"><path d="M-20 74C140 12 290 8 450 40S780 92 950 50 1270 0 1460 48V430H-20Z"/></svg>
+  <svg class="letter" viewBox="0 0 1257 786" role="img" aria-label="Ona’s logo: a letter on a wave"><g transform="translate(-410 -769)"><path d="M433 910.503C433 842.294 488.294 787 556.503 787L1445.5 787C1513.71 787 1569 842.294 1569 910.503L1569 1404.5C1569 1472.71 1513.71 1528 1445.5 1528L556.503 1528C488.294 1528 433 1472.71 433 1404.5Z" fill="#F4F7FB" fill-rule="evenodd"/><path d="M435.5 1281.74 435.5 1370.38 438.974 1431.21 468.505 1495.52 503.246 1525.07 602.26 1535.5 887.142 1533.76 1364.84 1528.55 1467.33 1526.81 1521.18 1507.69 1533.34 1485.1 1488.17 1464.24 1430.85 1406.88 1420.43 1328.67 1432.59 1318.24 1479.49 1264.36 1547.23 1245.24 1578.5 1208.74 1568.08 1172.24 1486.43 1114.88 1383.95 1097.5 1290.14 1114.88 1206.76 1146.17 1135.54 1187.88 1055.64 1240.02 965.31 1290.43 887.142 1323.45 802.025 1346.05 701.274 1351.26 605.734 1335.62 508.458 1307.81 459.819 1288.69 435.5 1281.74Z" stroke="#14264A" stroke-width="4.58333" stroke-miterlimit="8" fill="#7FB1DB" fill-rule="evenodd"/><path d="M477 858 990.757 1146.92" stroke="#14264A" stroke-width="45.8333" stroke-linecap="round" stroke-miterlimit="8" fill="none" fill-rule="evenodd"/><path d="M0 0 542.243 288.915" stroke="#14264A" stroke-width="45.8333" stroke-linecap="round" stroke-miterlimit="8" fill="none" fill-rule="evenodd" transform="matrix(-1 0 0 1 1532.24 858)"/><path d="M981.395 1281.97C1111.22 1178.93 1260.45 1107.34 1350.73 1104.8" stroke="#14264A" stroke-width="45.8333" stroke-linecap="round" stroke-miterlimit="8" fill="none" fill-rule="evenodd"/><path d="M20.8685 567.845C-31.1166 379.492 16.6573 162.23 133.017 57.8269" stroke="#14264A" stroke-width="45.8333" stroke-linecap="round" stroke-miterlimit="8" fill="none" fill-rule="evenodd" transform="matrix(0.21992 -0.975518 -0.975518 -0.21992 1003.96 1428.12)"/><path d="M433 915.336C433 847.22 488.22 792 556.336 792L1445.66 792C1513.78 792 1569 847.22 1569 915.336L1569 1408.66C1569 1476.78 1513.78 1532 1445.66 1532L556.336 1532C488.22 1532 433 1476.78 433 1408.66Z" stroke="#14264A" stroke-width="45.8333" stroke-miterlimit="8" fill="none" fill-rule="evenodd"/><path d="M1540.8 1476.94C1476.52 1481.02 1422.13 1432.63 1419.34 1368.86 1416.54 1305.1 1466.39 1250.09 1530.68 1246.01 1572.82 1243.33 1612.66 1263.46 1634.85 1298.63" stroke="#14264A" stroke-width="45.8333" stroke-linecap="round" stroke-miterlimit="8" fill="none" fill-rule="evenodd"/><path d="M15.2891 549.841C-19.0181 385.452 5.72821 195.628 75.8416 85.3544" stroke="#14264A" stroke-width="45.8333" stroke-linecap="round" stroke-miterlimit="8" fill="none" fill-rule="evenodd" transform="matrix(-0.28931 -0.957235 -0.957235 0.28931 1313.78 1387.36)"/><path d="M1520 1190.5C1520 1173.66 1532.98 1160 1549 1160 1565.02 1160 1578 1173.66 1578 1190.5 1578 1207.34 1565.02 1221 1549 1221 1532.98 1221 1520 1207.34 1520 1190.5Z" fill="#7FB1DB" fill-rule="evenodd"/><path d="M1359.2 1104.17C1489.54 1093.91 1594.06 1164.25 1643.46 1295.44" stroke="#14264A" stroke-width="45.8333" stroke-linecap="round" stroke-miterlimit="8" fill="none" fill-rule="evenodd"/><path d="M1214.98 1333.76C1321 1211.11 1483.04 1168.32 1576.89 1238.18 1591.15 1248.79 1603.32 1261.7 1613.12 1276.61" stroke="#14264A" stroke-width="45.8333" stroke-linecap="round" stroke-miterlimit="8" fill="none" fill-rule="evenodd"/><path d="M1442 1362.5C1442 1310.31 1485.43 1268 1539 1268 1592.57 1268 1636 1310.31 1636 1362.5 1636 1414.69 1592.57 1457 1539 1457 1485.43 1457 1442 1414.69 1442 1362.5Z" fill="#ED7D31" fill-rule="evenodd"/></g></svg>
+  <svg class="wave near" viewBox="0 0 1440 400" preserveAspectRatio="none" aria-hidden="true"><path d="M-20 40C120 96 260 112 430 74S720 14 890 44 1210 120 1460 52V430H-20Z"/></svg>
+  <div class="go">
+    <p>Connect with a Nostr client.</p>
+    <a href="https://github.com/galetaire/ona" rel="noopener noreferrer">Get Ona</a>
+  </div>
+</main>
+</body>
+</html>

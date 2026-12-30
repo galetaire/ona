@@ -2,6 +2,8 @@ package relay
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -232,3 +234,43 @@ func TestLiveWrapsOnlyReachTheirRecipient(t *testing.T) {
 }
 
 var _ = khatru.GetAuthed
+
+// The relay's address: a page for browsers, a line of text for the rest,
+// the relay's document for Nostr apps, and serve's answers (files) first.
+func TestFrontPage(t *testing.T) {
+	server := httptest.NewServer(Build("", NewRules([]string{newKey().pk}, 0), func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/file" {
+			return false
+		}
+		io.WriteString(w, "a file")
+		return true
+	}))
+	defer server.Close()
+	browser := "text/html,application/xhtml+xml,*/*;q=0.8"
+	const line = "Ona inbox: a Nostr relay for private messages (NIP-17). Connect with a Nostr client.\n"
+	for _, c := range []struct{ path, accept, kind, has string }{
+		{"/", browser, "text/html; charset=utf-8", "<h1>Ona inbox</h1>"},
+		{"/", "", "text/plain; charset=utf-8", line},
+		{"/", "*/*", "text/plain; charset=utf-8", line},
+		{"/other", browser, "text/plain; charset=utf-8", line},
+		{"/", "application/nostr+json", "application/nostr+json", `"name":"Ona inbox"`},
+		{"/file", browser, "text/plain; charset=utf-8", "a file"},
+	} {
+		req, _ := http.NewRequest("GET", server.URL+c.path, nil)
+		if c.accept != "" {
+			req.Header.Set("Accept", c.accept)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != 200 || res.Header.Get("Content-Type") != c.kind || !strings.Contains(string(body), c.has) {
+			t.Errorf("%s for %q: %d %q %.120q", c.path, c.accept, res.StatusCode, res.Header.Get("Content-Type"), body)
+		}
+		if policy := res.Header.Get("Content-Security-Policy"); (c.kind == "text/html; charset=utf-8") != strings.HasPrefix(policy, "default-src 'none'") {
+			t.Errorf("%s for %q: policy %q", c.path, c.accept, policy)
+		}
+	}
+}

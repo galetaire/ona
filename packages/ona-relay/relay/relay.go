@@ -17,6 +17,8 @@ import (
 	"github.com/fiatjaf/khatru/policies"
 	"github.com/nbd-wtf/go-nostr"
 	"github.com/nbd-wtf/go-nostr/nip11"
+
+	"github.com/galetaire/ona/packages/ona-relay/web"
 )
 
 // Build sets up khatru with Ona's rules; relayURL is the address sign-in
@@ -49,9 +51,20 @@ func Build(relayURL string, rules *Rules, serve func(w http.ResponseWriter, r *h
 	)
 	relay.PreventBroadcast = append(relay.PreventBroadcast, rules.PreventBroadcast)
 
-	// A browser opening the relay's address sees what it is
+	// Whoever opens the relay's address sees what it is: a browser as a page,
+	// anything else in a line of text
 	relay.Router().HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if serve != nil && serve(w, r) {
+			return
+		}
+		w.Header().Set("Vary", "Accept")
+		if r.URL.Path == "/" && strings.Contains(r.Header.Get("Accept"), "text/html") {
+			h := w.Header()
+			h.Set("Content-Type", "text/html; charset=utf-8")
+			h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Referrer-Policy", "no-referrer")
+			w.Write(web.Relay)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")

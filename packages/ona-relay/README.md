@@ -304,6 +304,9 @@ hides the real time) but not more than 30 minutes in the future.
   `t` = `upload`, an `x` tag with the file's sha256, not expired) signed by an
   owner key. Anyone may download, as from any Blossom server: the files are
   encrypted.
+- **A browser** that opens the relay's address sees a page saying what it is,
+  with a link to get Ona (`web/relay.html`); anything else gets the same in a
+  line of text. It's public, so it never says whose relay it is.
 
 ## Running it
 
@@ -506,6 +509,7 @@ Four packages:
   Umbrel and the apps (`packages/ona-app`). An app marks
   a page as its own with `data-app` (`android`, `desktop`); `settings.html`
   holds every flavour's sections, each tagged with `data-only`.
+  `relay.html` is the relay's own front page, which loads nothing else.
   - `shared.js`: the part of the inbox page that isn't its screens (names,
     people, conversations, folders, Markdown to safe HTML, writing, drafts,
     sending, the first screen),
