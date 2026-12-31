@@ -247,9 +247,9 @@ func TestFrontPage(t *testing.T) {
 	}))
 	defer server.Close()
 	browser := "text/html,application/xhtml+xml,*/*;q=0.8"
-	const line = "Ona inbox: a Nostr relay for private messages (NIP-17). Connect with a Nostr client.\n"
+	const line = "Ona inbox: a Nostr relay for private mail (NIP-17). Connect with a Nostr client.\n"
 	for _, c := range []struct{ path, accept, kind, has string }{
-		{"/", browser, "text/html; charset=utf-8", "<h1>Ona inbox</h1>"},
+		{"/", browser, "text/html; charset=utf-8", "<p>A Nostr relay for private mail (NIP-17).</p>"},
 		{"/", "", "text/plain; charset=utf-8", line},
 		{"/", "*/*", "text/plain; charset=utf-8", line},
 		{"/other", browser, "text/plain; charset=utf-8", line},

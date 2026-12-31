@@ -68,7 +68,7 @@ func Build(relayURL string, rules *Rules, serve func(w http.ResponseWriter, r *h
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Write([]byte("Ona inbox: a Nostr relay for private messages (NIP-17). Connect with a Nostr client.\n"))
+		w.Write([]byte("Ona inbox: a Nostr relay for private mail (NIP-17). Connect with a Nostr client.\n"))
 	})
 	return relay
 }
