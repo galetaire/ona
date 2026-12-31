@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.65"
+version: "0.2.66"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -34,8 +34,9 @@ support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
   Opening your relay's address in a browser shows a page that says what it
-  is, instead of a line of text. It never says whose relay it is. Mail apps
-  and file downloads work as before.
+  is: a relay for private mail. It never says whose relay it is. Mail apps
+  and file downloads work as before. (New in 0.2.65; this version only
+  changes its wording.)
 
 
   On a computer, Ona opens with its new interface: folders, the list
