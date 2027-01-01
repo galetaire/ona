@@ -164,7 +164,7 @@ func (in *Inbox) avatarURLs(senders map[string]bool) map[string]string {
 // add to your record.
 type PictureUpload struct {
 	URL    string `json:"url"`
-	Field  string `json:"field"`  // pic=<url>
+	Field  string `json:"field"`  // ;pic=<url>, to add at the record's end
 	Record string `json:"record"` // where it goes: your address's record
 }
 
@@ -220,5 +220,5 @@ func (in *Inbox) UploadPicture(data []byte) (PictureUpload, error) {
 		record = in.selfCheck.Owner
 	}
 	in.mu.Unlock()
-	return PictureUpload{URL: link, Field: "pic=" + link, Record: record}, nil
+	return PictureUpload{URL: link, Field: ";pic=" + link, Record: record}, nil
 }

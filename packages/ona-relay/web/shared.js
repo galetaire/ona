@@ -3245,7 +3245,7 @@ function openPicture() {
         try { data = await res.json(); } catch (e) {}
         if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
         $('pic-result').textContent = '';
-        $('pic-out').innerHTML = `<p class="small">Uploaded. Add this to your _nostr record${data.record ? `, <b>${esc(data.record)}</b>` : ''}, beside what's there, separated by a space or “;”:</p>
+        $('pic-out').innerHTML = `<p class="small">Uploaded. Add this at the end of your _nostr record${data.record ? `, <b>${esc(data.record)}</b>` : ''}, with its “;” and no spaces. If the record already has a <b>pic=</b>, take the old one out first:</p>
           <div class="pic-field"><code id="pic-text">${esc(data.field)}</code><button type="button" class="plain" id="pic-copy">Copy</button></div>
           <p class="muted small">Ona reads records again every day, so people see it within a day of the change. A record on the Handshake chain itself takes about 6 hours to change.</p>`;
         $('pic-copy').onclick = async () => {

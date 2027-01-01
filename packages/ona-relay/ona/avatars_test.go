@@ -150,8 +150,13 @@ func TestAvatars(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(up.URL, "/"+sha256Hex(red)) || up.Field != "pic="+up.URL || up.Record != "_nostr.mine" {
+	if !strings.HasSuffix(up.URL, "/"+sha256Hex(red)) || up.Field != ";pic="+up.URL || up.Record != "_nostr.mine" {
 		t.Fatalf("upload: %+v", up)
+	}
+	// Put at a record's end, it gives the picture and keeps the rest
+	before := "v=nostr1;pk=" + me.pk + ";inbox=wss://nos.lol"
+	if r, ok := ParseRecord(before + up.Field); !ok || r.PubKey != me.pk || r.Picture != up.URL || len(r.Inbox) != 1 || r.Inbox[0] != "wss://nos.lol" {
+		t.Errorf("the record with the picture: %v %+v", ok, r)
 	}
 	if kept, err := os.ReadFile(filepath.Join(in.filesDir("sent"), sha256Hex(red))); err != nil || !bytes.Equal(kept, red) {
 		t.Fatalf("kept: %v", err)
