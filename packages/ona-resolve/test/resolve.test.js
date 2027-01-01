@@ -45,6 +45,25 @@ test('records', () => {
   assert.equal(parseRecord('v=nostr1'), null);
 });
 
+test('pictures', async () => {
+  const pic = 'https://ona.galetaire/a.png';
+  assert.equal(parseRecord(`v=nostr1;pk=${KEY}; pic = ${pic} `).pic, pic);
+  // Everything after the first "=" is the address
+  assert.equal(parseRecord(`v=nostr1;pk=${KEY};pic=${pic}?size=2`).pic, `${pic}?size=2`);
+  // A bad picture is left out, and the record still counts
+  for (const bad of ['http://ona.galetaire/a.png', 'javascript:alert(1)', 'https://', 'https://a b', `https://a/${'x'.repeat(2048)}`, '']) {
+    assert.deepEqual(parseRecord(`v=nostr1;pk=${KEY};pic=${bad}`), {pubkey: KEY, relays: [], inbox: [], name: '_'});
+  }
+  // Several records for the same key: the first valid one
+  const both = await resolve('galetaire', {lookupTxt: lookup({
+    '_nostr.galetaire': [`v=nostr1;pk=${KEY};pic=http://a.example/a.png`, `v=nostr1;pk=${KEY};pic=${pic}`, `v=nostr1;pk=${KEY};pic=https://b.example/b.png`],
+  })});
+  assert.equal(both.pic, pic);
+  // None: no pic at all
+  const none = await resolve('galetaire', {lookupTxt: lookup({'_nostr.galetaire': [`v=nostr1;pk=${KEY}`]})});
+  assert.ok(none.ok && !('pic' in none));
+});
+
 test('a validated record resolves', async () => {
   const result = await resolve('Hola@Galetaire', {lookupTxt: lookup({
     'hola._nostr.galetaire': ['google-site-verification=abc', `v=nostr1;pk=${KEY};relays=wss://nos.lol;inbox=wss://ona.galetaire,wss://nos.lol`],

@@ -3,7 +3,7 @@
 Turns a Handshake address such as `hola@galetaire` into the Nostr public key
 and inbox relays its name publishes. It's phase 1 of
 [Ona](../../docs/ona-design.md). The command line finds recipients with it;
-the Umbrel, Windows and Android apps use its Go port
+the Windows, Mac, Linux, Android and Umbrel apps use its Go port
 (`packages/ona-relay/ona/resolve.go`), which runs the same test cases.
 
 The address's name publishes a `_nostr` TXT record, version `nostr1`:
@@ -42,6 +42,7 @@ if (result.ok) {
   result.pubkey; // '42a8…8978', hex
   result.inbox;  // ['wss://ona.galetaire', 'wss://nos.lol']: deliver NIP-17 messages here
   result.relays; // where the key publishes (may be empty)
+  result.pic;    // the https:// address of the owner's picture, or undefined
 } else {
   result.code;   // 'not-validated', 'no-record', …
   result.reason; // a sentence to show people
@@ -94,8 +95,10 @@ back as a result.
 As the spec says: a record counts only if it starts with `v=nostr1`, and its
 `pk` must be 64 hex characters. Unknown keys and spaces are ignored, and a
 record split into several strings is joined first. Relay lists keep only
-`wss://` and `ws://` URLs, each once, without a trailing slash. Several records
-naming the *same* key are combined.
+`wss://` and `ws://` URLs, each once, without a trailing slash. A `pic` that
+isn't an `https://` address is ignored, but not its record. Several records
+naming the *same* key are combined: their relays together, and the first valid
+`pic`.
 
 ## Which resolver to trust
 

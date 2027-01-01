@@ -59,7 +59,20 @@ function relayList(text) {
   return urls;
 }
 
-// One TXT value into {pubkey, relays, inbox, name}, or null if it isn't a
+// The address of a picture: https:// only, as resolve.go does. Anything else
+// is undefined, and the record still counts.
+function pictureUrl(text) {
+  const url = String(text || '');
+  if (url.length > 2048 || /\s/.test(url) || !url.startsWith('https://')) return undefined;
+  try {
+    new URL(url);
+  } catch (e) {
+    return undefined;
+  }
+  return url;
+}
+
+// One TXT value into {pubkey, relays, inbox, name, pic?}, or null if it isn't a
 // valid nostr1 record. It must start with v=nostr1; unknown keys are
 // ignored; spaces around ";", "=" and "," don't matter. name (from name=,
 // "_" when absent) says which address a record at the name itself is for;
@@ -78,7 +91,9 @@ function parseRecord(value) {
   }
   const pubkey = (fields.pk || '').toLowerCase();
   if (!HEX_RE.test(pubkey)) return null;
-  return {pubkey, relays: relayList(fields.relays), inbox: relayList(fields.inbox), name: (fields.name || '').toLowerCase() || '_'};
+  const record = {pubkey, relays: relayList(fields.relays), inbox: relayList(fields.inbox), name: (fields.name || '').toLowerCase() || '_'};
+  const pic = pictureUrl(fields.pic);
+  return pic ? {...record, pic} : record;
 }
 
 // An npub's public key as hex (BIP-173 bech32), or null
@@ -139,9 +154,10 @@ function decide(parsed, answer, atName = false) {
   if (keys.length > 1) {
     return fail('ambiguous', `${owner} names ${keys.length} different keys for ${parsed.address}, so it isn't valid. The name's owner should keep one record.`);
   }
-  // Several records for the same key: their relay lists together
+  // Several records for the same key: their relay lists together, and the first picture
   const merge = list => [...new Set(records.flatMap(r => r[list]))];
-  return {ok: true, ...base, local: parsed.local, name: parsed.name, pubkey: keys[0], inbox: merge('inbox'), relays: merge('relays'), dnssec: true};
+  const pic = records.map(r => r.pic).find(Boolean);
+  return {ok: true, ...base, local: parsed.local, name: parsed.name, pubkey: keys[0], inbox: merge('inbox'), relays: merge('relays'), ...(pic && {pic}), dnssec: true};
 }
 
 // A lookupTxt function that asks a Handshake resolver: "host", "host:port"
@@ -156,7 +172,7 @@ function resolverLookup(server) {
 
 // Resolves an address. options: {resolver} or {lookupTxt: async owner =>
 // {values, authenticated, rcode}}. Returns
-//   {ok: true, address, owner, local, name, pubkey, inbox, relays, dnssec: true}
+//   {ok: true, address, owner, local, name, pubkey, inbox, relays, pic?, dnssec: true}
 // or {ok: false, code, reason, address?, owner?}, where code is one of
 // invalid-address, not-validated, no-record, ambiguous, resolver-error, unreachable.
 // Only a bad options object throws.

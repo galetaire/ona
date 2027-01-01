@@ -31,6 +31,8 @@ export interface Resolved {
   inbox: string[];
   /** Where the key publishes. May be empty. */
   relays: string[];
+  /** The https:// address of the owner's picture, if the record gives a valid one. */
+  pic?: string;
   dnssec: true;
 }
 
@@ -60,7 +62,7 @@ export function createResolver(options: ResolveOptions): {
 export function parseAddress(input: string): {local: string; name: string; address: string; owner: string};
 
 /** name: which address a record at the name itself is for (name=), "_" when absent. */
-export function parseRecord(value: string): {pubkey: string; relays: string[]; inbox: string[]; name: string} | null;
+export function parseRecord(value: string): {pubkey: string; relays: string[]; inbox: string[]; name: string; pic?: string} | null;
 
 export function resolverLookup(server: string): (owner: string) => Promise<TxtAnswer>;
 
