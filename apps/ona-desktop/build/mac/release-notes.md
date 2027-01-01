@@ -1,6 +1,6 @@
 Ona for Mac VERSION (beta): private mail between Handshake names, on your Mac. One app for Apple Silicon and Intel Macs, on macOS 12 Monterey and later.
 
-**New in this version:** the reactions to a message sit beside its date, next to the button to react.
+**New in this version:** Ona can write to names whose Nostr record gives the key as an npub, as well as in hex. An npub typed wrong is ignored, never taken for someone else's key.
 
 **Ona opens with its new interface:** folders, the list and the message side by side, tabs, a right-click menu, dragging to folders, sorting, a quick filter, and a window of its own to write in. Your mail, drafts and settings are the same.
 
