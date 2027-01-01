@@ -4,7 +4,7 @@ name: Ona
 tagline: Private messages to your Handshake name, with your own inbox relay
 icon: https://raw.githubusercontent.com/galetaire/ona/main/ona-inbox/ona.svg
 category: networking
-version: "0.2.67"
+version: "0.2.68"
 port: 4847
 description: >-
   Ona lets people send private messages to your Handshake name, like
@@ -33,9 +33,10 @@ repo: https://github.com/galetaire/ona
 support: https://github.com/galetaire/ona/issues
 gallery: []
 releaseNotes: >-
-  Ona can write to names whose Nostr record gives the key as an npub, as
-  well as in hex. An npub typed wrong is ignored, never taken for someone
-  else's key.
+  Fixed: what Ona tells you to add to your record after you upload a
+  picture. It said a space would do, but only ";" works: with a space, people
+  may not find your address or your inbox relays. If you added a picture,
+  check that your record has a ";" just before pic=.
 
 
   On a computer, Ona opens with its new interface: folders, the list

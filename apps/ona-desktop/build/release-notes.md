@@ -1,6 +1,6 @@
 Ona for Windows VERSION: private mail between Handshake names, on your PC.
 
-**New in this version:** Ona can write to names whose Nostr record gives the key as an npub, as well as in hex. An npub typed wrong is ignored, never taken for someone else's key.
+**Fixed in this version:** what Ona tells you to add to your record after you upload a picture. It said a space would do, but only `;` works: with a space, people may not find your address or your inbox relays. If you added a picture, check that your record has a `;` just before `pic=`.
 
 **Ona opens with its new interface:** folders, the list and the message side by side, tabs, a right-click menu, dragging to folders, sorting, a quick filter, and a window of its own to write in. Your mail, drafts and settings are the same.
 
