@@ -4,7 +4,7 @@ package ona
 // looked up as the TXT record hola._nostr.galetaire through a validating
 // resolver (Dit on the Umbrel), and only answers it validated with DNSSEC
 // count. The record format is NOSTR-RECORD.md in github.com/galetaire/castell:
-//   v=nostr1;pk=<hex>;relays=<wss,...>;inbox=<wss,...>
+//   v=nostr1;pk=<npub or hex>;relays=<wss,...>;inbox=<wss,...>
 // Without a valid _nostr record, the TXT record at the name itself counts
 // too, which can be on the Handshake chain (no nameserver needed): records
 // there say which address they're for with name=<local>, and for the bare
@@ -134,8 +134,8 @@ func ParseRecord(value string) (Record, bool) {
 			}
 		}
 	}
-	pk := strings.ToLower(fields["pk"])
-	if !hexKeyRE.MatchString(pk) {
+	pk, ok := recordKey(fields["pk"])
+	if !ok {
 		return Record{}, false
 	}
 	name := strings.ToLower(fields["name"])
@@ -143,6 +143,23 @@ func ParseRecord(value string) (Record, bool) {
 		name = "_"
 	}
 	return Record{PubKey: pk, Relays: relayList(fields["relays"]), Inbox: relayList(fields["inbox"]), Name: name, Picture: fields["pic"]}, true
+}
+
+// recordKey turns a record's pk, an npub or 64 hex characters, into hex.
+func recordKey(text string) (string, bool) {
+	text = strings.ToLower(text)
+	if hexKeyRE.MatchString(text) {
+		return text, true
+	}
+	if len(text) != 63 || !strings.HasPrefix(text, "npub1") {
+		return "", false
+	}
+	_, data, err := nip19.Decode(text)
+	if err != nil {
+		return "", false
+	}
+	pk, ok := data.(string)
+	return pk, ok && hexKeyRE.MatchString(pk)
 }
 
 // parseNostrName reads nostr.name's record at the name itself, for the bare

@@ -89,8 +89,10 @@ function parseRecord(value) {
       if (!(key in fields)) fields[key] = part.slice(at + 1).trim();
     }
   }
-  const pubkey = (fields.pk || '').toLowerCase();
-  if (!HEX_RE.test(pubkey)) return null;
+  // pk is an npub or 64 hex characters; from here on it's hex
+  const pk = (fields.pk || '').toLowerCase();
+  const pubkey = HEX_RE.test(pk) ? pk : npubKey(pk);
+  if (!pubkey) return null;
   const record = {pubkey, relays: relayList(fields.relays), inbox: relayList(fields.inbox), name: (fields.name || '').toLowerCase() || '_'};
   const pic = pictureUrl(fields.pic);
   return pic ? {...record, pic} : record;

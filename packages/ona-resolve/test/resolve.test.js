@@ -39,9 +39,12 @@ test('records', () => {
   assert.equal(parseRecord(`v=nostr2;pk=${KEY}`), null);
   assert.equal(parseRecord(`pk=${KEY};v=nostr1`), null);
   assert.equal(parseRecord(`v=nostr10;pk=${KEY}`), null);
-  // A key that isn't 64 hex characters, or an npub
+  // An npub is the same key; with a typing mistake it's none, and an nsec never is
+  assert.equal(parseRecord('v=nostr1;pk=npub1g25pn33456mw5z0x9hlne3utmuytf5q2fvph3ylq4n2knahk39uq6er745').pubkey, '42a819c635a6b6ea09e62dff3cc78bdf08b4d00a4b037893e0acd569f6f68978');
+  assert.equal(parseRecord('v=nostr1;pk=npub1g25qn33456mw5z0x9hlne3utmuytf5q2fvph3ylq4n2knahk39uq6er745'), null);
+  assert.equal(parseRecord('v=nostr1;pk=nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5'), null);
+  // A key that isn't 64 hex characters
   assert.equal(parseRecord(`v=nostr1;pk=${KEY.slice(1)}`), null);
-  assert.equal(parseRecord('v=nostr1;pk=npub1sg6plzptd64u62a878hep2kev88swjh3tw00gjsfl8f237lmu63q0uf63m'), null);
   assert.equal(parseRecord('v=nostr1'), null);
 });
 

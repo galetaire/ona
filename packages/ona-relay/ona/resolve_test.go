@@ -74,12 +74,17 @@ func TestRecords(t *testing.T) {
 	if r, _ := ParseRecord("v=nostr1;pk=" + testKey + ";inbox=https://example.com,wss://nos.lol,,wss://bad url"); !reflect.DeepEqual(r.Inbox, []string{"wss://nos.lol"}) {
 		t.Errorf("inbox: %v", r.Inbox)
 	}
+	// An npub is the same key
+	if r, _ := ParseRecord("v=nostr1;pk=npub1g25pn33456mw5z0x9hlne3utmuytf5q2fvph3ylq4n2knahk39uq6er745"); r.PubKey != "42a819c635a6b6ea09e62dff3cc78bdf08b4d00a4b037893e0acd569f6f68978" {
+		t.Errorf("npub: %+v", r)
+	}
 	// The first pk wins
 	if r, _ := ParseRecord("v=nostr1;pk=" + testKey + ";pk=" + testOther); r.PubKey != testKey {
 		t.Error("first pk")
 	}
 	for _, bad := range []string{"v=nostr2;pk=" + testKey, "pk=" + testKey + ";v=nostr1", "v=nostr10;pk=" + testKey,
-		"v=nostr1;pk=" + testKey[1:], "v=nostr1;pk=npub1sg6plzptd64u62a878hep2kev88swjh3tw00gjsfl8f237lmu63q0uf63m", "v=nostr1"} {
+		"v=nostr1;pk=" + testKey[1:], "v=nostr1;pk=npub1g25qn33456mw5z0x9hlne3utmuytf5q2fvph3ylq4n2knahk39uq6er745",
+		"v=nostr1;pk=nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5", "v=nostr1"} {
 		if _, ok := ParseRecord(bad); ok {
 			t.Errorf("%q parsed", bad)
 		}

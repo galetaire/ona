@@ -93,7 +93,8 @@ back as a result.
 ### Reading records
 
 As the spec says: a record counts only if it starts with `v=nostr1`, and its
-`pk` must be 64 hex characters. Unknown keys and spaces are ignored, and a
+`pk` must be an `npub` with a correct checksum or 64 hex characters; the result
+is always hex. Unknown keys and spaces are ignored, and a
 record split into several strings is joined first. Relay lists keep only
 `wss://` and `ws://` URLs, each once, without a trailing slash. A `pic` that
 isn't an `https://` address is ignored, but not its record. Several records
